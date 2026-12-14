@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ALPINE STEEP 3D — Ski Freeride &amp; Freestyle Sans Serveur</title>
+  <meta name="description" content="Jeu de ski 3D freeride et freestyle inspiré de Steep, 100% autonome sans serveur et optimisé pour Chromebook." />
+  <link rel="icon" href="data:," />
+  <style>/* __STYLES__ */</style>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="gl-canvas" aria-label="Vue 3D du massif alpin"></canvas>
+    <div id="vignette-layer"></div>
+    <div id="gforce-flash"></div>
+
+    <!-- ===== DROP ZONE / MENU SCREEN ===== -->
+    <section id="screen-menu" aria-label="Sélection de Drop Zone">
+      <header class="menu-header">
+        <div class="brand-block">
+          <div class="brand-eyebrow">MASSIF DU MONT-BLANC • EXPÉDITION 3 842 M</div>
+          <h1 class="brand-title">ALPINE <span>STEEP</span> 3D</h1>
+          <p class="brand-subtitle">
+            Descente freeride 3D ouverte sur 4,2 km : crêtes rocheuses, couloirs glacés, snowpark sculpté,
+            forêts de sapins enneigés et village alpin. Aucune connexion ni serveur requis.
+          </p>
+        </div>
+        <div class="serverless-badges">
+          <div class="spec-chip">WebGL2 Natif • Sans Serveur</div>
+          <div class="spec-chip">Optimisé Chromebook 60 FPS</div>
+          <div class="spec-chip" id="gpu-badge">Détection GPU…</div>
+        </div>
+      </header>
+
+      <main class="menu-body">
+        <div>
+          <p class="section-label">Choisir une Drop Zone</p>
+          <div class="zone-grid" id="zone-grid">
+            <button type="button" class="zone-card active" data-zone="0">
+              <div class="zone-top">
+                <span class="zone-alt">ALT. 3 842 M • 4 100 M</span>
+                <span class="zone-medal" id="medal-zone-0">Nouveau</span>
+              </div>
+              <h2 class="zone-name">Freeride Intégral — L'Aiguille</h2>
+              <p class="zone-desc">Départ hélico au sommet : poudreuse profonde, barres rocheuses, snowpark et vallée savoyarde.</p>
+              <div class="zone-meta">
+                <span>Objectif : Score Freestyle</span>
+                <span class="tabular" id="best-zone-0">Record : 0 pts</span>
+              </div>
+            </button>
+
+            <button type="button" class="zone-card" data-zone="1">
+              <div class="zone-top">
+                <span class="zone-alt">ALT. 2 620 M • 1 350 M</span>
+                <span class="zone-medal" id="medal-zone-1">Nouveau</span>
+              </div>
+              <h2 class="zone-name">Snowpark d'Argentière</h2>
+              <p class="zone-desc">Enchaînement de Big Air, tables sculptées et tremplins de poudreuse pour enchaîner flips et grabs.</p>
+              <div class="zone-meta">
+                <span>Objectif : Or 14 000 pts</span>
+                <span class="tabular" id="best-zone-1">Record : 0 pts</span>
+              </div>
+            </button>
+
+            <button type="button" class="zone-card" data-zone="2">
+              <div class="zone-top">
+                <span class="zone-alt">ALT. 3 320 M • 18 PORTES</span>
+                <span class="zone-medal" id="medal-zone-2">Nouveau</span>
+              </div>
+              <h2 class="zone-name">Descente Chrono — Slalom Géant</h2>
+              <p class="zone-desc">Tracez à plus de 125 km/h entre les 18 arches de course dans le glacier et la forêt subalpine.</p>
+              <div class="zone-meta">
+                <span>Objectif : Or &lt; 52.0 s</span>
+                <span class="tabular" id="best-zone-2">Record : --</span>
+              </div>
+            </button>
+
+            <button type="button" class="zone-card" data-zone="3">
+              <div class="zone-top">
+                <span class="zone-alt">ALT. 3 680 M • EXTRÊME</span>
+                <span class="zone-medal" id="medal-zone-3">Nouveau</span>
+              </div>
+              <h2 class="zone-name">Couloir de l'Extrême</h2>
+              <p class="zone-desc">Pente vertigineuse, barres granitiques et sapins serrés. Réceptions millimétrées exigées.</p>
+              <div class="zone-meta">
+                <span>Objectif : Or 16 000 pts</span>
+                <span class="tabular" id="best-zone-3">Record : 0 pts</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <aside class="config-panel">
+          <div>
+            <p class="section-label">Ambiance Alpine &amp; Météo</p>
+            <div class="seg-group" id="weather-group">
+              <button type="button" class="seg-btn active" data-weather="0">Soleil Alpin</button>
+              <button type="button" class="seg-btn" data-weather="1">Heure Dorée</button>
+              <button type="button" class="seg-btn" data-weather="2">Blizzard</button>
+              <button type="button" class="seg-btn" data-weather="3">Aurore Nocturne</button>
+            </div>
+          </div>
+
+          <div>
+            <p class="section-label">Profil Performance (Chromebook)</p>
+            <div class="seg-group seg-group-3" id="quality-group">
+              <button type="button" class="seg-btn" data-quality="0">Éco Chromebook</button>
+              <button type="button" class="seg-btn active" data-quality="1">Équilibré</button>
+              <button type="button" class="seg-btn" data-quality="2">Ultra Alpin</button>
+            </div>
+          </div>
+
+          <div class="controls-summary">
+            <div class="ctrl-row"><span>Carving / Spin</span><span><span class="kbd">Q</span> <span class="kbd">D</span> / <span class="kbd">←</span> <span class="kbd">→</span></span></div>
+            <div class="ctrl-row"><span>Schuss / Flip</span><span><span class="kbd">Z</span> <span class="kbd">S</span> / <span class="kbd">↑</span> <span class="kbd">↓</span></span></div>
+            <div class="ctrl-row"><span>Ollie / Saut</span><span class="kbd">Espace</span></div>
+            <div class="ctrl-row"><span>Grabs</span><span><span class="kbd">Shift</span> <span class="kbd">E</span> <span class="kbd">F</span></span></div>
+            <div class="ctrl-row"><span>Caméra / GoPro</span><span class="kbd">C</span></div>
+            <div class="ctrl-row"><span>Mode Drone / Balise</span><span><span class="kbd">P</span> / <span class="kbd">R</span></span></div>
+          </div>
+
+          <button type="button" class="btn-primary" id="btn-start-run">DROP IN — LANCER LA DESCENTE</button>
+        </aside>
+      </main>
+
+      <footer class="menu-footer">
+        <span>Compatible AZERTY (ZQSD) • QWERTY (WASD) • Flèches • Tactile • Manette</span>
+        <span id="audio-status-menu">Audio procédural prêt (activé au départ)</span>
+      </footer>
+    </section>
+
+    <!-- ===== IN-GAME HUD ===== -->
+    <section id="hud" class="hidden" aria-label="Télémétrie de descente">
+      <div class="hud-top">
+        <div class="hud-panel hud-run-info">
+          <div class="hud-zone-title" id="hud-zone-name">FREERIDE INTÉGRAL</div>
+          <div class="hud-metrics-row">
+            <div class="metric-pair">
+              <span class="metric-label">Altitude</span>
+              <span class="metric-val tabular" id="hud-alt">3 842 m</span>
+            </div>
+            <div class="metric-pair">
+              <span class="metric-label">Chrono</span>
+              <span class="metric-val tabular" id="hud-time">00:00.0</span>
+            </div>
+            <div class="metric-pair hidden" id="hud-gates-box">
+              <span class="metric-label">Portes</span>
+              <span class="metric-val tabular" id="hud-gates">0 / 18</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="hud-progress"></div>
+          </div>
+        </div>
+
+        <div class="hud-toolbar">
+          <div class="fps-pill tabular" id="hud-fps">60 FPS</div>
+          <button type="button" class="hud-btn" id="btn-cam" title="Changer de caméra (C)">Caméra : Poursuite</button>
+          <button type="button" class="hud-btn" id="btn-weather-hud" title="Changer météo (M)">Soleil</button>
+          <button type="button" class="hud-btn" id="btn-touch-toggle" title="Contrôles tactiles">Tactile</button>
+          <button type="button" class="hud-btn" id="btn-mute" title="Son ON/OFF">Son : ON</button>
+          <button type="button" class="hud-btn" id="btn-drone" title="Mode Drone Photo (P)">Drone [P]</button>
+          <button type="button" class="hud-btn" id="btn-menu-hud" title="Menu principal (Échap)">Menu</button>
+        </div>
+      </div>
+
+      <div class="hud-center-alerts">
+        <div class="trick-live-box hidden" id="hud-trick-box">
+          <div class="trick-name" id="hud-trick-name">BACKFLIP + MUTE GRAB</div>
+          <div class="trick-pts tabular" id="hud-trick-pts">+1 250 PTS</div>
+        </div>
+        <div id="hud-toast-stack"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-panel speed-panel">
+          <div class="speed-readout">
+            <span class="speed-number tabular" id="hud-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="stance-row">
+            <span class="stance-tag" id="hud-stance">GLISSE</span>
+            <span class="tabular" id="hud-air-time">AIR 0.0 s</span>
+          </div>
+          <div class="gforce-bar-wrap">
+            <div class="gforce-header">
+              <span>Stabilité / Force-G</span>
+              <span class="tabular" id="hud-gforce-txt">100%</span>
+            </div>
+            <div class="gforce-track">
+              <div class="gforce-fill" id="hud-gforce-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-panel score-panel">
+          <div class="score-header">
+            <span class="metric-label">Score Freestyle</span>
+            <span class="mult-badge tabular" id="hud-mult">x1.0</span>
+          </div>
+          <div class="score-value tabular" id="hud-score">0</div>
+          <div class="medal-targets tabular" id="hud-medal-targets">
+            <span id="target-bronze">Bronze 4k</span>
+            <span id="target-silver">Argent 9k</span>
+            <span id="target-gold">Or 15k</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TOUCH CONTROLS (CHROMEBOOK HYBRIDE / TABLETTE) ===== -->
+    <div id="touch-controls" class="hidden">
+      <div class="touch-pad-left">
+        <button type="button" class="touch-btn" data-key="left">◀</button>
+        <button type="button" class="touch-btn" data-key="right">▶</button>
+        <button type="button" class="touch-btn" data-key="up">SCHUSS</button>
+        <button type="button" class="touch-btn" data-key="down">FREIN</button>
+      </div>
+      <div class="touch-pad-right">
+        <button type="button" class="touch-btn" data-key="grab">GRAB</button>
+        <button type="button" class="touch-btn" data-key="jump">SAUT</button>
+      </div>
+    </div>
+
+    <!-- ===== DRONE / PHOTO MODE BAR ===== -->
+    <div id="drone-hud" class="hidden">
+      <strong>MODE DRONE PHOTO</strong>
+      <span><span class="kbd">ZQSD</span> Déplacer</span>
+      <span><span class="kbd">Espace</span>/<span class="kbd">C</span> Monter/Descendre</span>
+      <span><span class="kbd">Souris</span> Orienter</span>
+      <span><span class="kbd">H</span> Masquer HUD</span>
+      <button type="button" class="btn-secondary" id="btn-exit-drone">Reprendre [P]</button>
+    </div>
+
+    <!-- ===== WIPEOUT / CRASH OVERLAY ===== -->
+    <section id="screen-wipeout" class="overlay-modal hidden" aria-label="Chute">
+      <div class="modal-card">
+        <div class="modal-kicker">CHUTE • IMPACT CRITIQUE</div>
+        <h2 class="modal-title" id="wipeout-title">WIPEOUT !</h2>
+        <p class="modal-subtitle" id="wipeout-reason">Impact trop violent à la réception.</p>
+        <div class="stats-grid">
+          <div class="stat-cell">
+            <div class="stat-cell-label">Combo perdu</div>
+            <div class="stat-cell-value tabular" id="wipeout-lost">0 pts</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-cell-label">Vitesse au choc</div>
+            <div class="stat-cell-value tabular" id="wipeout-speed">0 km/h</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btn-respawn-marker">Repartir de la balise [Espace]</button>
+          <button type="button" class="btn-secondary" id="btn-restart-wipeout">Recommencer [R]</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== FINISH / SUMMARY OVERLAY ===== -->
+    <section id="screen-finish" class="overlay-modal hidden" aria-label="Fin de descente">
+      <div class="modal-card">
+        <div class="modal-kicker">ARRIVÉE VALLÉE • 1 420 M</div>
+        <h2 class="modal-title" id="finish-zone-title">DESCENTE TERMINÉE</h2>
+        <div class="medal-banner" id="finish-medal-banner">Médaille obtenue : Or</div>
+        <div class="stats-grid">
+          <div class="stat-cell">
+            <div class="stat-cell-label">Score Final</div>
+            <div class="stat-cell-value tabular" id="finish-score">0 pts</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-cell-label">Chrono</div>
+            <div class="stat-cell-value tabular" id="finish-time">00:00.0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-cell-label">Vitesse Max</div>
+            <div class="stat-cell-value tabular" id="finish-max-speed">0 km/h</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-cell-label">Meilleur Trick</div>
+            <div class="stat-cell-value" id="finish-best-trick">Aucun</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btn-replay">Rejouer cette Drop Zone</button>
+          <button type="button" class="btn-secondary" id="btn-back-menu">Changer de Drop Zone</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>/* __BUNDLE__ */</script>
+</body>
+</html>
