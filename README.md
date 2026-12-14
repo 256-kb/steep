@@ -1,21 +1,17 @@
-# ALPINE STEEP 3D — Sans Serveur (Serverless)
+# POUDREUSE — Ski 3D Sans Serveur
 
-Jeu de ski freeride & freestyle 3D inspiré de *Steep*, fonctionnant **100 % hors-ligne et sans serveur** directement depuis un navigateur (ChromeOS / Chromebook, Linux, Windows, macOS).
+Jeu de ski freeride 3D minimaliste avec **physique de neige poudreuse déformable en temps réel** (sillons 3D creusés sous chaque ski et bourrelets latéraux), 5 thèmes atmosphériques (*Zénith*, *Golden Hour*, *Crépuscule*, *Minuit*, *Jour Blanc*) et optimisation 60 FPS pour Chromebook.
 
-## Jouer en ligne (GitHub Pages)
-- **Jouer directement** : https://256-kb.github.io/steep/
-
-## Jouer sans serveur sur Chromebook
-1. Téléchargez ou ouvrez directement le fichier autonome `index.html` (double-clic dans l'application *Fichiers* de ChromeOS — aucune connexion ni serveur local nécessaire).
-2. Choisissez votre **Drop Zone** (Freeride Intégral 3 842 m, Snowpark d'Argentière, Descente Chrono 18 Portes ou Couloir de l'Extrême) et votre profil **Éco Chromebook** / **Équilibré** / **Ultra Alpin**.
+## Jouer directement
+- **En ligne (GitHub Pages)** : https://256kb.xyz/steep/
+- **Hors-ligne sans serveur** : ouvrez simplement le fichier autonome `index.html` dans votre navigateur.
 
 ## Commandes
-- **Carving / Spin** : `Q` / `D` (AZERTY) ou `A` / `D` (QWERTY) ou `←` / `→`
-- **Schuss Aéro / Frontflip** : `Z` / `W` ou `↑`
-- **Freinage / Backflip** : `S` ou `↓`
-- **Ollie / Saut** : `Espace` (maintenir brièvement pour charger)
-- **Grabs en l'air** : `Shift` (Mute), `E` (Method), `F` (Tail)
-- **Caméra Poursuite / GoPro Casque** : `C`
-- **Mode Drone Photo (Pause)** : `P` (`ZQSD` + Souris + `H` pour masquer l'interface)
-- **Météo / Heure du jour** : `M`
-- **Recommencer / Balise** : `R`
+- **Virer / Carving / Spin** : `←` `→` ou `Q` `D` (AZERTY) / `A` `D` (QWERTY)
+- **Schuss / Frontflip** : `↑` ou `Z` / `W`
+- **Freiner / Backflip** : `↓` ou `S`
+- **Sauter** : `Espace`
+- **Thème visuel** : `T`
+- **Caméra (Poursuite / GoPro)** : `C`
+- **Recentrer sur la pente** : `R`
+- **Menu** : `Échap`

@@ -1,4 +1,4 @@
-/* src/math.js — Zero-GC Float32Array 3D math + deterministic procedural noise */
+/* src/math.js — Zero-GC Float32Array 3D math + shared CPU/GPU 256x256 deterministic noise table */
 const AlpineMath = (() => {
   const DEG2RAD = Math.PI / 180;
   const RAD2DEG = 180 / Math.PI;
@@ -26,6 +26,78 @@ const AlpineMath = (() => {
     return a;
   }
 
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Deterministic 256x256 noise table uploaded verbatim as R8 texture to GPU
+  const NOISE_SIZE = 256;
+  const NOISE_MASK = 255;
+  const NOISE_TABLE = new Uint8Array(NOISE_SIZE * NOISE_SIZE);
+  {
+    const rng = mulberry32(133742);
+    for (let i = 0; i < NOISE_TABLE.length; i++) {
+      NOISE_TABLE[i] = Math.floor(rng() * 256);
+    }
+  }
+
+  function hash2(ix, iz) {
+    return NOISE_TABLE[((iz & NOISE_MASK) << 8) | (ix & NOISE_MASK)] / 255.0;
+  }
+
+  // Exact match to GLSL noise2D()
+  function noise2D(x, z) {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const fx = x - ix;
+    const fz = z - iz;
+    const ux = fx * fx * (3.0 - 2.0 * fx);
+    const uz = fz * fz * (3.0 - 2.0 * fz);
+
+    const a = hash2(ix, iz);
+    const b = hash2(ix + 1, iz);
+    const c = hash2(ix, iz + 1);
+    const d = hash2(ix + 1, iz + 1);
+
+    return (a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz) * 2.0 - 1.0;
+  }
+
+  function fbm2D(x, z, octaves = 4) {
+    let sum = 0.0;
+    let amp = 0.5;
+    let freq = 1.0;
+    let norm = 0.0;
+    for (let i = 0; i < octaves; i++) {
+      sum += amp * noise2D(x * freq, z * freq);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.02;
+    }
+    return sum / norm;
+  }
+
+  function ridged2D(x, z, octaves = 3) {
+    let sum = 0.0;
+    let amp = 0.5;
+    let freq = 1.0;
+    let norm = 0.0;
+    for (let i = 0; i < octaves; i++) {
+      const n = 1.0 - Math.abs(noise2D(x * freq, z * freq));
+      sum += amp * n * n;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.08;
+    }
+    return sum / norm;
+  }
+
   function mat4Create() {
     const out = new Float32Array(16);
     out[0] = 1; out[5] = 1; out[10] = 1; out[15] = 1;
@@ -33,10 +105,8 @@ const AlpineMath = (() => {
   }
 
   function mat4Identity(out) {
-    out[0] = 1; out[1] = 0; out[2] = 0; out[3] = 0;
-    out[4] = 0; out[5] = 1; out[6] = 0; out[7] = 0;
-    out[8] = 0; out[9] = 0; out[10] = 1; out[11] = 0;
-    out[12] = 0; out[13] = 0; out[14] = 0; out[15] = 1;
+    out.fill(0);
+    out[0] = 1; out[5] = 1; out[10] = 1; out[15] = 1;
     return out;
   }
 
@@ -111,11 +181,8 @@ const AlpineMath = (() => {
     let xy = uz * zx - ux * zz;
     let xz = ux * zy - uy * zx;
     len = Math.hypot(xx, xy, xz);
-    if (len < 1e-6) {
-      xx = 1; xy = 0; xz = 0;
-    } else {
-      xx /= len; xy /= len; xz /= len;
-    }
+    if (len < 1e-6) { xx = 1; xy = 0; xz = 0; }
+    else { xx /= len; xy /= len; xz /= len; }
 
     const yx = zy * xz - zz * xy;
     const yy = zz * xx - zx * xz;
@@ -145,14 +212,8 @@ const AlpineMath = (() => {
     const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
     const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
     if (out !== a) out.set(a);
-    out[4] = a10 * c + a20 * s;
-    out[5] = a11 * c + a21 * s;
-    out[6] = a12 * c + a22 * s;
-    out[7] = a13 * c + a23 * s;
-    out[8] = a20 * c - a10 * s;
-    out[9] = a21 * c - a11 * s;
-    out[10] = a22 * c - a12 * s;
-    out[11] = a23 * c - a13 * s;
+    out[4] = a10 * c + a20 * s; out[5] = a11 * c + a21 * s; out[6] = a12 * c + a22 * s; out[7] = a13 * c + a23 * s;
+    out[8] = a20 * c - a10 * s; out[9] = a21 * c - a11 * s; out[10] = a22 * c - a12 * s; out[11] = a23 * c - a13 * s;
     return out;
   }
 
@@ -161,14 +222,8 @@ const AlpineMath = (() => {
     const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
     const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
     if (out !== a) out.set(a);
-    out[0] = a00 * c - a20 * s;
-    out[1] = a01 * c - a21 * s;
-    out[2] = a02 * c - a22 * s;
-    out[3] = a03 * c - a23 * s;
-    out[8] = a00 * s + a20 * c;
-    out[9] = a01 * s + a21 * c;
-    out[10] = a02 * s + a22 * c;
-    out[11] = a03 * s + a23 * c;
+    out[0] = a00 * c - a20 * s; out[1] = a01 * c - a21 * s; out[2] = a02 * c - a22 * s; out[3] = a03 * c - a23 * s;
+    out[8] = a00 * s + a20 * c; out[9] = a01 * s + a21 * c; out[10] = a02 * s + a22 * c; out[11] = a03 * s + a23 * c;
     return out;
   }
 
@@ -177,27 +232,12 @@ const AlpineMath = (() => {
     const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
     const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
     if (out !== a) out.set(a);
-    out[0] = a00 * c + a10 * s;
-    out[1] = a01 * c + a11 * s;
-    out[2] = a02 * c + a12 * s;
-    out[3] = a03 * c + a13 * s;
-    out[4] = a10 * c - a00 * s;
-    out[5] = a11 * c - a01 * s;
-    out[6] = a12 * c - a02 * s;
-    out[7] = a13 * c - a03 * s;
-    return out;
-  }
-
-  function mat4Scale(out, a, x, y, z) {
-    if (out !== a) out.set(a);
-    out[0] *= x; out[1] *= x; out[2] *= x; out[3] *= x;
-    out[4] *= y; out[5] *= y; out[6] *= y; out[7] *= y;
-    out[8] *= z; out[9] *= z; out[10] *= z; out[11] *= z;
+    out[0] = a00 * c + a10 * s; out[1] = a01 * c + a11 * s; out[2] = a02 * c + a12 * s; out[3] = a03 * c + a13 * s;
+    out[4] = a10 * c - a00 * s; out[5] = a11 * c - a01 * s; out[6] = a12 * c - a02 * s; out[7] = a13 * c - a03 * s;
     return out;
   }
 
   function mat4FromBasis(out, rx, ry, rz, ux, uy, uz, fx, fy, fz, px, py, pz) {
-    // Column 0: right, Column 1: up, Column 2: -forward (since -Z is forward in RH)
     out[0] = rx; out[1] = ry; out[2] = rz; out[3] = 0;
     out[4] = ux; out[5] = uy; out[6] = uz; out[7] = 0;
     out[8] = -fx; out[9] = -fy; out[10] = -fz; out[11] = 0;
@@ -205,76 +245,14 @@ const AlpineMath = (() => {
     return out;
   }
 
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a |= 0;
-      a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function hash2(ix, iz) {
-    let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
-    n = (n ^ (n >>> 13)) | 0;
-    n = Math.imul(n, 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  }
-
-  function noise2D(x, z) {
-    const ix = Math.floor(x);
-    const iz = Math.floor(z);
-    const fx = x - ix;
-    const fz = z - iz;
-    const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
-    const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
-
-    const a = hash2(ix, iz);
-    const b = hash2(ix + 1, iz);
-    const c = hash2(ix, iz + 1);
-    const d = hash2(ix + 1, iz + 1);
-
-    return (a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz) * 2 - 1;
-  }
-
-  function fbm2D(x, z, octaves = 4, lacunarity = 2.02, gain = 0.5) {
-    let sum = 0;
-    let amp = 0.5;
-    let freq = 1;
-    let norm = 0;
-    for (let i = 0; i < octaves; i++) {
-      sum += amp * noise2D(x * freq, z * freq);
-      norm += amp;
-      amp *= gain;
-      freq *= lacunarity;
-    }
-    return sum / norm;
-  }
-
-  function ridged2D(x, z, octaves = 4) {
-    let sum = 0;
-    let amp = 0.5;
-    let freq = 1;
-    let norm = 0;
-    for (let i = 0; i < octaves; i++) {
-      const n = 1 - Math.abs(noise2D(x * freq, z * freq));
-      sum += amp * n * n;
-      norm += amp;
-      amp *= 0.5;
-      freq *= 2.1;
-    }
-    return sum / norm;
-  }
-
   return {
     DEG2RAD, RAD2DEG,
+    NOISE_SIZE, NOISE_TABLE,
     clamp, lerp, smoothstep, damp, wrapAngle,
+    mulberry32, hash2, noise2D, fbm2D, ridged2D,
     mat4Create, mat4Identity, mat4Copy, mat4Multiply,
     mat4Perspective, mat4Ortho, mat4LookAt,
-    mat4Translate, mat4RotateX, mat4RotateY, mat4RotateZ, mat4Scale,
-    mat4FromBasis,
-    mulberry32, hash2, noise2D, fbm2D, ridged2D
+    mat4Translate, mat4RotateX, mat4RotateY, mat4RotateZ,
+    mat4FromBasis
   };
 })();

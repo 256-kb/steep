@@ -1,391 +1,222 @@
-/* src/terrain.js — 4.4km alpine mountain generator, static chunk VAOs, snowpark kickers, and instanced props */
+/* src/terrain.js — Infinite shared CPU/GPU mountain + multi-res follower mesh + cell-streamed props */
 const AlpineTerrain = (() => {
-  const Z_START = 80;
-  const Z_END = -4320;
-  const STRIP_LEN = 200; // 22 strips total
-  const NUM_STRIPS = Math.ceil((Z_START - Z_END) / STRIP_LEN);
-  const CORE_HALF_W = 164;
-  const CORE_STEP = 4; // 82 columns = 4m grid in playable corridor
-  const WING_STEPS = [200, 245, 300, 365, 440, 530];
+  const GRID_N = 181; // 181x181 vertices, 0.22m fine center resolution for 3D snow deformation
+  const FINE_HALF = 42; // 42 steps * 0.22m = +/- 9.24m crisp ski zone
+  const FINE_STEP = 0.22;
+  const CELL_SIZE = 38;
 
-  // 4 Mega Snowpark Kickers (zCenter, halfWidth, rampLen, height)
-  const KICKERS = [
-    { xOff: -12, z: -2160, hw: 11, len: 24, h: 4.8 },
-    { xOff:  14, z: -2420, hw: 12, len: 26, h: 5.8 },
-    { xOff: -8,  z: -2690, hw: 13, len: 28, h: 6.8 },
-    { xOff:  6,  z: -2970, hw: 14, len: 30, h: 7.4 }
-  ];
-
-  // Cliff Drops in Glacier zone (drop along Z creating steep natural launch lips)
-  const CLIFFS = [
-    { xOff: -22, z: -1180, hw: 24, depth: 7.5 },
-    { xOff:  28, z: -1490, hw: 26, depth: 8.8 },
-    { xOff: -14, z: -1790, hw: 28, depth: 9.5 }
-  ];
-
-  function getCenterlineX(z) {
-    return Math.sin(z * 0.0021) * 56 + Math.sin(z * 0.00085 + 1.1) * 34;
+  function centerX(z) {
+    return Math.sin(z * 0.0022) * 55.0 + Math.sin(z * 0.0009 + 1.3) * 35.0;
   }
 
-  function getHeightRaw(x, z) {
-    // Base descent slope from summit (z=0 -> ~985m) to valley (z=-4150 -> ~35m)
-    const distDown = Math.max(0, -z);
-    // Steep summit & couloir, flowing mid-glacier, groomed park, gentle valley runout
-    const steepZone = AlpineMath.smoothstep(200, 1200, distDown) * (1 - AlpineMath.smoothstep(2100, 3200, distDown));
-    let y = 985 - distDown * 0.228 - Math.max(0, 220 - distDown) * 0.14;
-    // Extra vertical drop in steep couloir / glacier section
-    y -= AlpineMath.smoothstep(350, 2100, distDown) * 75;
-    // Flatten gently in village valley
-    y += AlpineMath.smoothstep(3300, 4150, distDown) * 65;
-
-    const cx = getCenterlineX(z);
-    const dx = x - cx;
+  // Exact match to SHARED_NOISE_GLSL mountainHeight()
+  function getHeight(x, z, lodDist = 0) {
+    const baseY = 600.0 + z * 0.245;
+    const dx = x - centerX(z);
     const absDx = Math.abs(dx);
 
-    // Valley U-shape walls: wide bowl at top, dramatic mountain walls outside playable corridor
-    const bowlWidth = 92 + AlpineMath.smoothstep(1800, 3600, distDown) * 45;
-    const wallT = Math.max(0, absDx - bowlWidth * 0.55);
-    y += Math.pow(wallT / 44, 1.75) * 18.5;
+    const wallT = Math.max(0.0, absDx - 48.0);
+    const valleyU = Math.pow(wallT / 42.0, 1.75) * 16.5;
 
-    // Large alpine ridges & bowls (attenuated near snowpark center)
-    const parkFlatten = 1.0 - AlpineMath.smoothstep(1950, 2120, distDown) * (1.0 - AlpineMath.smoothstep(3100, 3280, distDown)) * 0.78 * (1.0 - AlpineMath.smoothstep(18, 52, absDx));
-    const macroNoise = AlpineMath.fbm2D(x * 0.0055, z * 0.0055, 4) * 26.0 * (0.42 + 0.58 * steepZone) * parkFlatten;
-    const ridgeNoise = (AlpineMath.ridged2D(x * 0.011 + 4.3, z * 0.011 - 2.1, 3) - 0.35) * 11.5 * (0.35 + 0.65 * AlpineMath.smoothstep(45, 160, absDx));
-    const rollers = Math.sin(z * 0.028 + x * 0.012) * 2.2 * parkFlatten;
+    const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * 20.0;
+    const rollers = Math.sin(z * 0.026 + x * 0.012) * 2.1 * (1.0 - AlpineMath.smoothstep(45.0, 110.0, absDx));
+    const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
+    const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * 1.45 * detailAmp;
+    const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * 38.0 * AlpineMath.smoothstep(55.0, 155.0, absDx);
 
-    y += macroNoise + ridgeNoise + rollers;
-
-    // Outer mountain peak walls outside 165m
-    if (absDx > 155) {
-      const outer = (absDx - 155) / 100;
-      const spire = AlpineMath.ridged2D(x * 0.014, z * 0.014, 3) * 75;
-      y += outer * outer * 62 + spire * Math.min(1.5, outer);
-    }
-
-    // Sculpted Snowpark Kickers (smooth ramp up toward -Z, sharp lip, clean landing slope)
-    for (let i = 0; i < KICKERS.length; i++) {
-      const k = KICKERS[i];
-      const kz = z - k.z; // positive uphill of lip, negative downhill
-      if (Math.abs(kz) < k.len + 12) {
-        const kx = x - (getCenterlineX(k.z) + k.xOff);
-        const wx = 1.0 - AlpineMath.smoothstep(k.hw * 0.65, k.hw, Math.abs(kx));
-        if (wx > 0.001) {
-          if (kz >= 0 && kz <= k.len) {
-            // Smooth upward ramp reaching lip at kz=0
-            const t = 1.0 - kz / k.len;
-            y += Math.pow(t, 1.55) * k.h * wx;
-          } else if (kz < 0 && kz > -10) {
-            // Crisp lip drop into landing transition
-            const dropT = 1.0 - (-kz / 10);
-            y += Math.pow(dropT, 2.2) * (k.h * 0.25) * wx;
-          }
-        }
-      }
-    }
-
-    // Natural Glacier Cliff Drops (steep downward step creating cliff jump!)
-    for (let i = 0; i < CLIFFS.length; i++) {
-      const c = CLIFFS[i];
-      const cz = z - c.z;
-      if (Math.abs(cz) < 26) {
-        const kx = x - (getCenterlineX(c.z) + c.xOff);
-        const wx = 1.0 - AlpineMath.smoothstep(c.hw * 0.6, c.hw, Math.abs(kx));
-        if (wx > 0.001) {
-          // Raised cornice shelf just above cz=0, sharp drop below cz=0
-          const shelf = AlpineMath.smoothstep(18, 2, cz) * (cz > 0 ? 1 : 0);
-          const drop = AlpineMath.smoothstep(2, -12, cz);
-          y += (shelf * 2.2 - drop * c.depth) * wx;
-        }
-      }
-    }
-
-    return y;
+    return baseY + valleyU + macro + rollers + micro + ridge;
   }
 
-  function getTerrainSample(x, z) {
-    const h = getHeightRaw(x, z);
-    const eps = 0.65;
-    const hx = getHeightRaw(x + eps, z) - getHeightRaw(x - eps, z);
-    const hz = getHeightRaw(x, z + eps) - getHeightRaw(x, z - eps);
-    let nx = -hx / (2 * eps);
+  function getSample(x, z) {
+    const h = getHeight(x, z, 0);
+    const eps = 0.55;
+    const hx = getHeight(x + eps, z, 0) - getHeight(x - eps, z, 0);
+    const hz = getHeight(x, z + eps, 0) - getHeight(x, z - eps, 0);
+    let nx = -hx / (2.0 * eps);
     let ny = 1.0;
-    let nz = -hz / (2 * eps);
-    const invLen = 1.0 / Math.hypot(nx, ny, nz);
-    nx *= invLen; ny *= invLen; nz *= invLen;
+    let nz = -hz / (2.0 * eps);
+    const inv = 1.0 / Math.hypot(nx, ny, nz);
+    nx *= inv; ny *= inv; nz *= inv;
 
-    const distDown = Math.max(0, -z);
-    const dx = Math.abs(x - getCenterlineX(z));
-    const inParkZ = AlpineMath.smoothstep(1960, 2080, distDown) * (1.0 - AlpineMath.smoothstep(3140, 3260, distDown));
-    const pisteMask = inParkZ * (1.0 - AlpineMath.smoothstep(24, 44, dx));
+    const rockSteep = 1.0 - ny;
+    const snowMask = AlpineMath.smoothstep(0.28, 0.12, rockSteep);
+    const depthVar = 0.72 + 0.28 * (0.5 + 0.5 * AlpineMath.noise2D(x * 0.035, z * 0.035));
+    const powderDepth = 0.34 * snowMask * depthVar;
 
-    const inGlacierZ = AlpineMath.smoothstep(860, 1020, distDown) * (1.0 - AlpineMath.smoothstep(1960, 2120, distDown));
-    const glacierMask = inGlacierZ * AlpineMath.clamp(0.4 + 0.6 * (1.0 - ny) * 3.0, 0, 1);
-
-    return { height: h, nx, ny, nz, pisteMask, glacierMask };
+    return { height: h, nx, ny, nz, snowMask, powderDepth };
   }
 
   function getAltitudeMeters(y) {
-    // Map world Y (~985 summit .. ~35 valley) to Mont-Blanc style 3842m .. 1420m
-    const t = AlpineMath.clamp((y - 35) / (985 - 35), 0, 1.15);
-    return Math.round(1420 + t * (3842 - 1420));
+    return Math.max(400, Math.round(2600 + y * 1.05));
   }
 
-  function buildStripMesh(zMax, zMin) {
-    const rows = 51; // 200m / 50 = 4m step
-    const coreCols = (CORE_HALF_W * 2) / CORE_STEP + 1; // 83 cols
-    const totalCols = coreCols + WING_STEPS.length * 2;
-    const xOffsets = new Float32Array(totalCols);
+  // Build single continuous non-uniform follower grid VAO (localXZ vec2)
+  function createFollowerGrid(gl) {
+    const halfIdx = (GRID_N - 1) / 2; // 90
+    const coords = new Float32Array(GRID_N);
+    coords[halfIdx] = 0;
 
-    let ci = 0;
-    for (let i = WING_STEPS.length - 1; i >= 0; i--) xOffsets[ci++] = -WING_STEPS[i];
-    for (let x = -CORE_HALF_W; x <= CORE_HALF_W; x += CORE_STEP) xOffsets[ci++] = x;
-    for (let i = 0; i < WING_STEPS.length; i++) xOffsets[ci++] = WING_STEPS[i];
+    let pos = 0;
+    for (let k = 1; k <= halfIdx; k++) {
+      let step = FINE_STEP;
+      if (k > FINE_HALF) {
+        const m = k - FINE_HALF; // 1..48
+        step = FINE_STEP + 0.0135 * m * m;
+      }
+      pos += step;
+      coords[halfIdx + k] = pos;
+      coords[halfIdx - k] = -pos;
+    }
 
-    // Stride 10: pos(3), norm(3), data(4)
-    const verts = new Float32Array(rows * totalCols * 10);
-    const indices = new Uint32Array((rows - 1) * (totalCols - 1) * 6);
-
+    const verts = new Float32Array(GRID_N * GRID_N * 2);
     let vi = 0;
-    for (let r = 0; r < rows; r++) {
-      const z = AlpineMath.lerp(zMax, zMin, r / (rows - 1));
-      const cx = getCenterlineX(z);
-      for (let c = 0; c < totalCols; c++) {
-        const wx = cx + xOffsets[c];
-        const s = getTerrainSample(wx, z);
-        // Curvature AO approximation
-        const hAvg = (getHeightRaw(wx - 4, z) + getHeightRaw(wx + 4, z) + getHeightRaw(wx, z - 4) + getHeightRaw(wx, z + 4)) * 0.25;
-        const ao = AlpineMath.clamp(1.0 + (s.height - hAvg) * 0.08, 0.55, 1.10);
-
-        verts[vi++] = wx;
-        verts[vi++] = s.height;
+    for (let r = 0; r < GRID_N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < GRID_N; c++) {
+        verts[vi++] = coords[c];
         verts[vi++] = z;
-        verts[vi++] = s.nx;
-        verts[vi++] = s.ny;
-        verts[vi++] = s.nz;
-        verts[vi++] = ao;
-        verts[vi++] = s.pisteMask;
-        verts[vi++] = s.glacierMask;
-        verts[vi++] = 0;
       }
     }
 
+    const indices = new Uint16Array((GRID_N - 1) * (GRID_N - 1) * 6);
     let ii = 0;
-    for (let r = 0; r < rows - 1; r++) {
-      for (let c = 0; c < totalCols - 1; c++) {
-        const a = r * totalCols + c;
+    for (let r = 0; r < GRID_N - 1; r++) {
+      for (let c = 0; c < GRID_N - 1; c++) {
+        const a = r * GRID_N + c;
         const b = a + 1;
-        const d = a + totalCols;
+        const d = a + GRID_N;
         const e = d + 1;
-        indices[ii++] = a; indices[ii++] = b; indices[ii++] = d;
-        indices[ii++] = b; indices[ii++] = e; indices[ii++] = d;
+        // (+Z) x (+X) = +Y upward
+        indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+        indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
       }
     }
 
-    return { vertices: verts, indices, indexCount: indices.length, zMax, zMin };
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+
+    return { vao, indexCount: indices.length };
   }
 
-  function createTerrainBuffers(gl) {
-    const strips = [];
-    for (let i = 0; i < NUM_STRIPS; i++) {
-      const zMax = Z_START - i * STRIP_LEN;
-      const zMin = zMax - STRIP_LEN;
-      const data = buildStripMesh(zMax, zMin);
+  // Deterministic cell cache for trees, rocks, and chalets along the infinite descent
+  const cellCache = new Map();
 
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      const vbo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, data.vertices, gl.STATIC_DRAW);
-      const ibo = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.indices, gl.STATIC_DRAW);
+  function getCellData(cx, cz) {
+    const key = `${cx}_${cz}`;
+    if (cellCache.has(key)) return cellCache.get(key);
 
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
-      gl.bindVertexArray(null);
-
-      strips.push({ vao, indexCount: data.indexCount, zMax, zMin });
-    }
-    return strips;
-  }
-
-  // Build deterministic spatial-bucketed props (trees, rocks, chalets, pylons, flags, slalom gates)
-  function buildWorldProps() {
-    const rng = AlpineMath.mulberry32(20261214);
-    const buckets = Array.from({ length: NUM_STRIPS }, () => ({
-      trees: [],
-      rocks: [],
-      chalets: [],
-      pylons: [],
-      flags: [],
-      gates: [],
-      colliders: []
-    }));
-    const gatesList = [];
-
-    function bucketIdx(z) {
-      return AlpineMath.clamp(Math.floor((Z_START - z) / STRIP_LEN), 0, NUM_STRIPS - 1);
+    // Keep cache bounded
+    if (cellCache.size > 260) {
+      const firstKey = cellCache.keys().next().value;
+      cellCache.delete(firstKey);
     }
 
-    function pushProp(type, x, y, z, scale, yaw, tiltX, tiltZ, variant, colRadius = 0, colH = 0) {
-      const bi = bucketIdx(z);
-      buckets[bi][type].push(x, y, z, scale, yaw, tiltX, tiltZ, variant);
-      if (colRadius > 0) {
-        buckets[bi].colliders.push({ x, y, z, r: colRadius, h: colH, type });
-      }
+    const seed = ((cx * 73856093) ^ (cz * 19349663) ^ 987654321) >>> 0;
+    const rng = AlpineMath.mulberry32(seed);
+    const trees = [];
+    const rocks = [];
+    const chalets = [];
+    const colliders = [];
+
+    const x0 = cx * CELL_SIZE;
+    const z0 = cz * CELL_SIZE;
+
+    // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
+    const treeTries = 7;
+    for (let i = 0; i < treeTries; i++) {
+      const x = x0 + rng() * CELL_SIZE;
+      const z = z0 + rng() * CELL_SIZE;
+      // Clear spawn corridor around (centerX(-20), -20)
+      if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
+
+      const distCenter = Math.abs(x - centerX(z));
+      if (distCenter > 155) continue;
+      // More trees on the valley flanks, open powder line near center
+      if (distCenter < 20 && rng() < 0.80) continue;
+
+      const s = getSample(x, z);
+      if (s.ny < 0.78) continue;
+
+      const scale = 0.85 + rng() * 0.95;
+      trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
+      colliders.push({ x, y: s.height, z, r: 0.55 * scale, h: 6.2 * scale, type: 'tree' });
     }
 
-    // 1. Snowpark Kicker Marker Flags & Drop Zone Start Markers
-    for (const k of KICKERS) {
-      const cx = getCenterlineX(k.z) + k.xOff;
-      for (const side of [-1, 1]) {
-        for (const dz of [0, k.len * 0.55]) {
-          const fx = cx + side * (k.hw - 0.5);
-          const fz = k.z + dz;
-          const fy = getHeightRaw(fx, fz);
-          pushProp('flags', fx, fy, fz, 1.15, side > 0 ? 0 : Math.PI, 0, 0, 0.5);
-        }
-      }
-    }
-    for (const dzStart of [-54, -438, -998, -2028]) {
-      const cx = getCenterlineX(dzStart);
-      for (const side of [-1, 1]) {
-        const fx = cx + side * 8.5;
-        const fy = getHeightRaw(fx, dzStart);
-        pushProp('flags', fx, fy, dzStart, 1.25, side > 0 ? 0 : Math.PI, 0, 0, 0.8);
-      }
-    }
+    // Anchored Granite Boulders
+    for (let i = 0; i < 2; i++) {
+      const x = x0 + rng() * CELL_SIZE;
+      const z = z0 + rng() * CELL_SIZE;
+      if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
+      const distCenter = Math.abs(x - centerX(z));
+      if (distCenter < 18 && rng() < 0.75) continue;
+      if (distCenter > 170) continue;
 
-    // 2. 18 Slalom Géant Gates (Course zone z: -1080 to -3920)
-    for (let i = 0; i < 18; i++) {
-      const t = i / 17;
-      const gz = AlpineMath.lerp(-1120, -3900, t);
-      const sway = (i % 2 === 0 ? 1 : -1) * (18 + Math.sin(i * 1.4) * 10);
-      const gx = getCenterlineX(gz) + sway;
-      const s = getTerrainSample(gx, gz);
-      const nextCx = getCenterlineX(gz - 20);
-      const yaw = Math.atan2(nextCx - getCenterlineX(gz), -20);
-      pushProp('gates', gx, s.height, gz, 1.0, yaw, 0, 0, i / 18);
-      gatesList.push({ index: i, x: gx, y: s.height, z: gz, width: 5.4, passed: false });
-    }
-
-    // 3. Chairlift Pylons parallel to the slope (z: -1650 to -3950)
-    for (let pz = -1650; pz >= -3950; pz -= 85) {
-      const px = getCenterlineX(pz) + 56;
-      const s = getTerrainSample(px, pz);
-      pushProp('pylons', px, s.height - 0.2, pz, 1.0, 0, 0, 0, 0.5, 0.9, 10.5);
-    }
-
-    // 4. Savoyard Chalets in the Valley Village (z: -3220 to -4140)
-    for (let cz = -3250; cz >= -4120; cz -= 95) {
-      const cx = getCenterlineX(cz);
-      for (const side of [-1, 1]) {
-        const offset = 36 + rng() * 32;
-        const x = cx + side * offset;
-        const z = cz + (rng() - 0.5) * 35;
-        const s = getTerrainSample(x, z);
-        if (s.ny > 0.84) {
-          const scale = 1.05 + rng() * 0.35;
-          const yaw = (side > 0 ? -0.4 : 0.4) + (rng() - 0.5) * 0.5;
-          pushProp('chalets', x, s.height - 0.35, z, scale, yaw, 0, 0, rng(), 3.4 * scale, 5.2 * scale);
-        }
-      }
-    }
-
-    // 5. Alpine Granite Boulders (~480)
-    for (let i = 0; i < 480; i++) {
-      const z = -60 - rng() * 4050;
-      const cx = getCenterlineX(z);
-      const sideBias = rng() < 0.72 ? (rng() < 0.5 ? -1 : 1) * (20 + rng() * 95) : (rng() - 0.5) * 38;
-      const x = cx + sideBias;
-      // Keep snowpark runway clear
-      if (z < -2020 && z > -3180 && Math.abs(x - cx) < 28) continue;
-      // Keep slalom gates clear
-      let nearGate = false;
-      for (let g = 0; g < gatesList.length; g++) {
-        if (Math.abs(z - gatesList[g].z) < 16 && Math.abs(x - gatesList[g].x) < 12) { nearGate = true; break; }
-      }
-      if (nearGate) continue;
-
-      const s = getTerrainSample(x, z);
+      const s = getSample(x, z);
       if (s.ny < 0.68) continue;
-      const scale = 0.85 + rng() * 2.2 + (Math.abs(x - cx) > 65 ? 1.1 : 0);
-      const embedDepth = (0.42 + (1.0 - s.ny) * 1.65) * scale;
-      pushProp(
-        'rocks',
-        x, s.height - embedDepth, z,
-        scale, rng() * Math.PI * 2, (rng() - 0.5) * 0.25, (rng() - 0.5) * 0.25,
-        rng(),
-        1.05 * scale, 1.35 * scale
-      );
+
+      const scale = 0.8 + rng() * 1.9;
+      const embed = (0.46 + (1.0 - s.ny) * 1.6) * scale;
+      rocks.push(x, s.height - embed, z, scale, rng() * Math.PI * 2, 0, 0, rng());
+      colliders.push({ x, y: s.height - embed, z, r: 1.0 * scale, h: 1.4 * scale, type: 'rock' });
     }
 
-    // 6. Snow-capped Pine Forest (~1,750 trees: sparse alpine flanks from z=-140, dense subalpine below z=-850)
-    for (let i = 0; i < 1850; i++) {
-      const z = -140 - rng() * 4060;
-      const cx = getCenterlineX(z);
-      const spread = 165;
-      const dx = (rng() * 2 - 1) * spread;
-      const x = cx + dx;
-
-      // Upper altitude: keep trees on outer flanks so high summit stays open & alpine
-      if (z > -820 && Math.abs(dx) < 26) continue;
-      // Clear central snowpark & valley piste corridors, leave exciting freeride glades!
-      const inPark = (z < -2000 && z > -3220 && Math.abs(dx) < 34);
-      const inValleyCenter = (z <= -3220 && Math.abs(dx) < 22);
-      const inSummitClear = (Math.abs(dx) < 14 && rng() < 0.75);
-      if (inPark || inValleyCenter || inSummitClear) continue;
-
-      // Keep lift line clear
-      if (Math.abs(dx - 56) < 10) continue;
-
-      // Keep slalom gates clear
-      let nearGate = false;
-      for (let g = 0; g < gatesList.length; g++) {
-        if (Math.abs(z - gatesList[g].z) < 18 && Math.abs(x - gatesList[g].x) < 12) { nearGate = true; break; }
+    // Occasional quiet Alpine Chalet on flat valley shelves
+    if (rng() < 0.10) {
+      const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
+      const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
+      const distCenter = Math.abs(x - centerX(z));
+      if (distCenter > 30 && distCenter < 85 && Math.abs(z + 20) > 45) {
+        const s = getSample(x, z);
+        if (s.ny > 0.88) {
+          const scale = 1.0 + rng() * 0.25;
+          const yaw = (x > centerX(z) ? -0.45 : 0.45) + (rng() - 0.5) * 0.3;
+          chalets.push(x, s.height - 0.35, z, scale, yaw, 0, 0, rng());
+          colliders.push({ x, y: s.height, z, r: 3.2 * scale, h: 5.0 * scale, type: 'chalet' });
+        }
       }
-      if (nearGate) continue;
-
-      const s = getTerrainSample(x, z);
-      if (s.ny < 0.78) continue; // trees don't grow on sheer vertical rock cliffs
-
-      const scale = (z > -820 ? 0.65 + rng() * 0.55 : 0.95 + rng() * 0.95);
-      pushProp(
-        'trees',
-        x, s.height - 0.15, z,
-        scale, rng() * Math.PI * 2, (rng() - 0.5) * 0.08, (rng() - 0.5) * 0.08,
-        rng(),
-        0.55 * scale, 6.2 * scale
-      );
     }
 
-    for (let i = 0; i < buckets.length; i++) {
-      const b = buckets[i];
-      b.trees = new Float32Array(b.trees);
-      b.rocks = new Float32Array(b.rocks);
-      b.chalets = new Float32Array(b.chalets);
-      b.pylons = new Float32Array(b.pylons);
-      b.flags = new Float32Array(b.flags);
-      b.gates = new Float32Array(b.gates);
-    }
+    const cell = {
+      trees: new Float32Array(trees),
+      rocks: new Float32Array(rocks),
+      chalets: new Float32Array(chalets),
+      colliders
+    };
+    cellCache.set(key, cell);
+    return cell;
+  }
 
-    return { buckets, gatesList };
+  function gatherCells(centerXPos, centerZPos, radius) {
+    const minCx = Math.floor((centerXPos - radius) / CELL_SIZE);
+    const maxCx = Math.floor((centerXPos + radius) / CELL_SIZE);
+    const minCz = Math.floor((centerZPos - radius) / CELL_SIZE);
+    const maxCz = Math.floor((centerZPos + radius) / CELL_SIZE);
+    const list = [];
+    for (let cz = minCz; cz <= maxCz; cz++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        list.push(getCellData(cx, cz));
+      }
+    }
+    return list;
   }
 
   return {
-    Z_START,
-    Z_END,
-    STRIP_LEN,
-    NUM_STRIPS,
-    getCenterlineX,
-    getHeightRaw,
-    getTerrainSample,
+    FINE_STEP,
+    CELL_SIZE,
+    centerX,
+    getHeight,
+    getSample,
     getAltitudeMeters,
-    createTerrainBuffers,
-    buildWorldProps
+    createFollowerGrid,
+    gatherCells
   };
 })();
