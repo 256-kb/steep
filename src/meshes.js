@@ -75,43 +75,51 @@ const AlpineMeshes = (() => {
   function createPineTreeMesh() {
     const mb = new MeshBuilder();
     const trunkCol = [0.24, 0.17, 0.12];
-    const pineDeep = [0.09, 0.22, 0.15];
-    const pineTop  = [0.13, 0.30, 0.19];
-    const snowCol  = [0.91, 0.95, 0.99];
+    const pineDeep = [0.08, 0.21, 0.14];
+    const pineTop  = [0.12, 0.29, 0.18];
+    const snowCol  = [0.92, 0.96, 1.00];
 
-    mb.addCylinder(0, -0.5, 1.8, 0, 0.26, 0.12, 7, trunkCol, 0.05, 0);
+    // Grand sapin alpin (~11.5 m de base -> 12 à 24 m avec l'échelle) sans AUCUNE face superposée (zéro z-fighting!)
+    mb.addCylinder(0, -0.8, 3.0, 0, 0.36, 0.16, 7, trunkCol, 0.05, 0);
 
     const tiers = [
-      { yBase: 1.0,  yTip: 3.1, r: 1.72, segs: 11, droop: 0.32 },
-      { yBase: 2.15, yTip: 4.1, r: 1.42, segs: 10, droop: 0.27 },
-      { yBase: 3.25, yTip: 5.05, r: 1.12, segs: 9, droop: 0.22 },
-      { yBase: 4.25, yTip: 5.9, r: 0.82, segs: 8,  droop: 0.16 },
-      { yBase: 5.15, yTip: 6.75, r: 0.50, segs: 7, droop: 0.11 }
+      { yBase: 1.8, yTip: 5.2,  r: 2.55, segs: 10, droop: 0.48 },
+      { yBase: 3.6, yTip: 6.8,  r: 2.15, segs: 10, droop: 0.42 },
+      { yBase: 5.3, yTip: 8.2,  r: 1.72, segs: 9,  droop: 0.34 },
+      { yBase: 6.8, yTip: 9.5,  r: 1.28, segs: 8,  droop: 0.26 },
+      { yBase: 8.2, yTip: 10.6, r: 0.86, segs: 7,  droop: 0.18 },
+      { yBase: 9.4, yTip: 11.7, r: 0.46, segs: 6,  droop: 0.10 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
       const tip = [0, tr.yTip, 0];
-      const under = [0, tr.yBase + 0.1, 0];
-      const ring = [];
-      const snowRing = [];
+      const under = [0, tr.yBase + 0.15, 0];
+      const lowRing = [];
+      const midRing = [];
 
       for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.35;
-        const sc = (i % 2 === 0) ? 1.06 : 0.80;
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.4;
+        const sc = (i % 2 === 0) ? 1.08 : 0.80;
         const r = tr.r * sc;
         const d = tr.droop * sc;
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
-        ring.push([x, tr.yBase - d, z]);
-        snowRing.push([x * 0.95, tr.yBase - d + 0.08, z * 0.95]);
+        const y0 = tr.yBase - d;
+        lowRing.push([x, y0, z]);
+        // Jointure propre à 46% de hauteur : bas vert, chapeau haut enneigé — zéro chevauchement !
+        const f = 0.46;
+        midRing.push([x * (1 - f), y0 + (tr.yTip - y0) * f, z * (1 - f)]);
       }
 
       for (let i = 0; i < tr.segs; i++) {
         const j = (i + 1) % tr.segs;
-        mb.addTriangle(ring[i], ring[j], under, pineDeep, 0.05, 0);
-        mb.addTriangle(ring[j], ring[i], tip, pineTop, 0.08, 0);
-        mb.addTriangle(snowRing[j], snowRing[i], [0, tr.yTip + 0.08, 0], snowCol, 0.22, 0);
+        // Dessous vert foncé
+        mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
+        // Bande inférieure verte (quad)
+        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], pineTop, 0.08, 0);
+        // Calotte supérieure blanche enneigée (triangle jusqu'à la pointe)
+        mb.addTriangle(midRing[j], midRing[i], tip, snowCol, 0.22, 0);
       }
     }
     return mb.toData();

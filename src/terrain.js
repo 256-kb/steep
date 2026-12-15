@@ -172,7 +172,7 @@ const AlpineTerrain = (() => {
     if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
     const z0 = slot * map.kickPeriod + 32.0;
     if (z0 > -45.0) return null;
-    const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1; // -1 left, 0 center, +1 right
+    const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
     const scale = (map.kick / 4.2) * hVar;
@@ -180,63 +180,77 @@ const AlpineTerrain = (() => {
     const sp0 = pisteSplit(z0);
     const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
     const x0 = centerX(z0) + br0;
-    const z1 = z0 - L;
-    const sp1 = pisteSplit(z1);
-    const br1 = sp1 > 4.0 ? (lane >= 0 ? sp1 : -sp1) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
-    const x1 = centerX(z1) + br1;
+    const spNext = pisteSplit(z0 - 14.0);
+    const brNext = spNext > 4.0 ? (lane >= 0 ? spNext : -spNext) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
+    const xDir = (centerX(z0 - 14.0) + brNext) - x0;
+    const dLen = Math.hypot(xDir, 14.0) || 14.0;
+    const ux = xDir / dLen, uz = -14.0 / dLen;
+    const x1 = x0 + ux * L, z1 = z0 + uz * L;
     const y0 = getBaseHeight(x0, z0, 0);
     const y1 = getBaseHeight(x1, z1, 0);
-    const dx = x1 - x0, dy = y1 - y0, dz = -L;
-    const horiz = Math.hypot(dx, dz);
-    const yaw = Math.atan2(-dx, -dz);
-    const pitch = Math.atan2(dy, horiz);
-    return { x0, y0, z0, y1, scale, L, W: 3.7 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+    const dy = y1 - y0;
+    const yaw = Math.atan2(-ux, -uz);
+    const pitch = Math.atan2(dy, L);
+    return { x0, y0, z0, y1, scale, L, W: 3.8 * scale, WB: 5.6 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+  }
+
+  function evalRampSurface(x, z, rx0, ry0, rz0, ry1, scale, yaw, pitch) {
+    const L = 14.0 * scale, W = 3.8 * scale, WB = 5.6 * scale, apron = 3.5 * scale;
+    const wx = x - rx0, wz = z - rz0;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const lx = wx * cy - wz * sy;
+    const lz = wx * sy + wz * cy;
+    const absLx = Math.abs(lx);
+    if (absLx > WB || lz > apron || lz < -L) return -1e9;
+    let deckY;
+    if (lz > 0) {
+      // Entry apron smoothly rising from buried front
+      const ta = 1.0 - lz / apron;
+      deckY = ry0 - 0.85 * scale * (1.0 - ta);
+    } else {
+      const t = -lz / L;
+      deckY = ry0 + (ry1 - ry0) * t + Math.pow(t, 1.7) * 4.2 * scale * Math.cos(pitch);
+    }
+    if (absLx <= W) return deckY;
+    // Flared side embankment slopes down cleanly from W to WB
+    const sideT = 1.0 - (absLx - W) / (WB - W);
+    return ry0 - 2.0 * scale + (deckY - (ry0 - 2.0 * scale)) * sideT;
   }
 
   function getHeight(x, z, lodDist = 0) {
-    const base = getBaseHeight(x, z, lodDist);
+    let h = getBaseHeight(x, z, lodDist);
     if (map.openMountain) {
       const r = Math.hypot(x, z);
-      if (r < 80) return base;
+      if (r < 75) return h;
       const ri = Math.round(r / 132) * 6;
-      if (ri < 4) return base;
+      if (ri < 4) return h;
       const rr = ri * 22;
-      if (Math.abs(r - rr) > 16) return base;
+      if (Math.abs(r - rr) > 18) return h;
       const ang = Math.atan2(x, -z);
       const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
       for (let pi = 0; pi < 4; pi++) {
         const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
-        if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 6.5) continue;
+        if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 7.5) continue;
         const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
         const aC2 = pAngles[pi] + Math.sin((rr + 11.0) * 0.0045) * 0.14;
         const rx1 = Math.sin(aC2) * (rr + 11.0), rz1 = -Math.cos(aC2) * (rr + 11.0);
         const ry0 = getBaseHeight(rx0, rz0, 0), ry1 = getBaseHeight(rx1, rz1, 0);
         const ddx = rx1 - rx0, ddy = ry1 - ry0, ddz = rz1 - rz0;
         const yaw = Math.atan2(-ddx, -ddz), pitch = Math.atan2(ddy, Math.hypot(ddx, ddz));
-        const wx = x - rx0, wz = z - rz0;
-        const lx = wx * Math.cos(yaw) - wz * Math.sin(yaw);
-        const lz = wx * Math.sin(yaw) + wz * Math.cos(yaw);
-        const sc = 0.78, L = 14.0 * sc, W = 3.8 * sc;
-        if (Math.abs(lx) <= W && lz <= 0 && lz >= -L) {
-          const t = -lz / L;
-          return Math.max(base, ry0 + (ry1 - ry0) * t + Math.pow(t, 1.7) * 4.2 * sc * Math.cos(pitch));
-        }
+        const rh = evalRampSurface(x, z, rx0, ry0, rz0, ry1, 0.78, yaw, pitch);
+        if (rh > h) h = rh;
       }
-      return base;
+      return h;
     }
-    if (map.kick <= 0 || z > -40.0) return base;
-    const slot = Math.floor(z / map.kickPeriod);
-    const r = getRampAt(slot);
-    if (!r) return base;
-    const wx = x - r.x0, wz = z - r.z0;
-    const lx = wx * r.cosY - wz * r.sinY;
-    const lz = wx * r.sinY + wz * r.cosY;
-    if (Math.abs(lx) <= r.W && lz <= 0 && lz >= -r.L) {
-      const t = -lz / r.L;
-      const rampY = r.y0 + (r.y1 - r.y0) * t + Math.pow(t, 1.7) * 4.2 * r.scale * Math.cos(r.pitch);
-      return Math.max(base, rampY);
+    if (map.kick <= 0 || z > -35.0) return h;
+    const baseSlot = Math.floor(z / map.kickPeriod);
+    for (let ds = -1; ds <= 1; ds++) {
+      const r = getRampAt(baseSlot + ds);
+      if (!r) continue;
+      const rh = evalRampSurface(x, z, r.x0, r.y0, r.z0, r.y1, r.scale, r.yaw, r.pitch);
+      if (rh > h) h = rh;
     }
-    return base;
+    return h;
   }
 
   function uploadMapUniforms(gl, loc) {
@@ -440,12 +454,45 @@ const AlpineTerrain = (() => {
       }
     }
 
+    const clearZones = []; // Empêche les arbres/rochers d'apparaître dans les maisons, la station ou les pylônes
+    if (map.openMountain) {
+      clearZones.push([0, 14, 15.0], [-20, 12, 7.5], [20, 12, 7.5], [-25, -4, 7.5], [25, -4, 7.5], [-16, 26, 7.5], [16, 26, 7.5]);
+    }
+    // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
+    const hwP = pisteHalfW();
+    if (rng() < map.chalets) {
+      const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
+      const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
+      const distCenter = Math.abs(x - centerX(z));
+      const farFromPiste = map.openMountain
+        ? (Math.hypot(x, z) > 120 && openPisteMask(x, z) < 0.01)
+        : (distToCorridorPiste(x, z) > hwP + 12 && distCenter < 115 && Math.abs(z + 20) > 55 && Math.abs(x - (centerX(z) + liftOffsetX())) > 14);
+      if (farFromPiste) {
+        const s = getSample(x, z);
+        if (s.ny > 0.88) {
+          const scale = 1.0 + rng() * 0.25;
+          const yaw = (x > centerX(z) ? -0.45 : 0.45) + (rng() - 0.5) * 0.3;
+          chalets.push(x, s.height - 0.35, z, scale, yaw, 0, 0, rng());
+          colliders.push({ x, y: s.height, z, r: 3.2 * scale, h: 5.0 * scale, type: 'chalet' });
+          clearZones.push([x, z, 8.0 * scale]);
+        }
+      }
+    }
+    const hitsClearZone = (px, pz) => {
+      for (let j = 0; j < clearZones.length; j++) {
+        const cz = clearZones[j];
+        const dx = px - cz[0], dz = pz - cz[1];
+        if (dx * dx + dz * dz < cz[2] * cz[2]) return true;
+      }
+      return false;
+    };
+
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
     const treeTries = Math.round(14 * map.trees);
-    const hwP = pisteHalfW();
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
+      if (hitsClearZone(x, z)) continue;
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
       let onSplitIsland = false;
@@ -465,9 +512,9 @@ const AlpineTerrain = (() => {
       const s = getSample(x, z);
       if (s.ny < (map.openMountain ? 0.66 : 0.74)) continue;
 
-      const scale = 0.85 + rng() * 1.05;
+      const scale = 1.05 + rng() * 1.00;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
-      colliders.push({ x, y: s.height, z, r: 0.55 * scale, h: 6.2 * scale, type: 'tree' });
+      colliders.push({ x, y: s.height, z, r: 0.65 * scale, h: 11.5 * scale, type: 'tree' });
       if (onSplitIsland && rng() < 0.28) {
         const nz = z + 2.3;
         const ns = getSample(x, nz);
@@ -480,6 +527,7 @@ const AlpineTerrain = (() => {
     for (let i = 0, nRocks = Math.round(2 * map.rocks); i < nRocks; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
+      if (hitsClearZone(x, z)) continue;
       if (map.openMountain) {
         if (Math.hypot(x, z) < 50 || openPisteMask(x, z) > 0.15) continue;
       } else {
@@ -498,21 +546,7 @@ const AlpineTerrain = (() => {
       colliders.push({ x, y: s.height - embed, z, r: 1.0 * scale, h: 1.4 * scale, type: 'rock' });
     }
 
-    // Occasional quiet Alpine Chalet on flat valley shelves
-    if (rng() < map.chalets) {
-      const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
-      const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
-      const distCenter = Math.abs(x - centerX(z));
-      if (map.openMountain ? (Math.hypot(x, z) > 110) : (distCenter > 30 && distCenter < 85 && Math.abs(z + 20) > 45)) {
-        const s = getSample(x, z);
-        if (s.ny > 0.88) {
-          const scale = 1.0 + rng() * 0.25;
-          const yaw = (x > centerX(z) ? -0.45 : 0.45) + (rng() - 0.5) * 0.3;
-          chalets.push(x, s.height - 0.35, z, scale, yaw, 0, 0, rng());
-          colliders.push({ x, y: s.height, z, r: 3.2 * scale, h: 5.0 * scale, type: 'chalet' });
-        }
-      }
-    }
+
 
 
     // Pylônes et câbles du télésiège (tous les 75m, câbles exacts de poulie à poulie)
