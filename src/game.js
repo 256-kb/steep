@@ -207,7 +207,8 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
-      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 10),
+      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 12),
+      groomers:    createInstancedProp(AlpineMeshes.createGroomerMesh(), 8),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
@@ -218,8 +219,8 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'groomers', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'groomers', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
 
 
     // Transparent reflective Alpine lake water disc VAO
@@ -1173,6 +1174,63 @@ const AlpineGame = (() => {
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, ch.instData.subarray(0, ch.active * 8));
         }
       }
+      // Dameuses animées en train de damer la neige (Easy, Normal, Snowpark, Libre)
+      const gr = props.groomers;
+      gr.active = 0;
+      const curMap = AlpineTerrain.getMap();
+      if (curMap.id === 'easy' || curMap.id === 'normal' || curMap.id === 'snowpark' || curMap.id === 'libre') {
+        const gSpeed = 5.2;
+        if (curMap.openMountain) {
+          // 4 dameuses (une par piste du mode Libre, qui descendent et remontent doucement)
+          const pAng = [0.0, -1.5708, 1.5708, Math.PI];
+          for (let i = 0; i < 4 && gr.active < gr.maxCount; i++) {
+            const rr = 85 + ((globalTime * gSpeed + i * 115) % 420);
+            const a0 = pAng[i] + Math.sin(rr * 0.0045) * 0.14;
+            const dx0 = Math.sin(a0), dz0 = -Math.cos(a0);
+            const rx0 = Math.cos(a0), rz0 = Math.sin(a0);
+            const side = (i % 2 === 0 ? 1 : -1) * 7.5;
+            const gx = dx0 * rr + rx0 * side, gz = dz0 * rr + rz0 * side;
+            const gx2 = gx + dx0 * 4.0, gz2 = gz + dz0 * 4.0;
+            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const idx = gr.active * 8;
+            gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
+            gr.instData[idx + 3] = 1.0;
+            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), -(gz2 - gz));
+            gr.instData[idx + 5] = Math.atan2(gy2 - gy, 4.0);
+            gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
+            gr.active++;
+          }
+        } else {
+          // Dameuses longeant le bord de piste devant le joueur (tous les 260 m)
+          const gSpace = 260;
+          const zBase = Math.floor(cz / gSpace) * gSpace;
+          const shift = (globalTime * gSpeed) % gSpace;
+          const hw = AlpineTerrain.pisteHalfW();
+          for (let k = -2; k <= 1 && gr.active < gr.maxCount; k++) {
+            const gz = zBase + k * gSpace - shift;
+            if (gz > -65) continue;
+            const side = ((Math.abs(Math.floor(gz / gSpace)) % 2 === 0) ? 1 : -1);
+            const sp0 = AlpineTerrain.pisteSplit(gz);
+            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.58);
+            const gz2 = gz - 4.0;
+            const sp1 = AlpineTerrain.pisteSplit(gz2);
+            const gx2 = AlpineTerrain.centerX(gz2) + side * (sp1 + hw * 0.58);
+            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const idx = gr.active * 8;
+            gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
+            gr.instData[idx + 3] = 1.0;
+            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), 4.0);
+            gr.instData[idx + 5] = Math.atan2(gy2 - gy, Math.hypot(gx2 - gx, 4.0));
+            gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
+            gr.active++;
+          }
+        }
+        if (gr.active > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gr.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, gr.instData.subarray(0, gr.active * 8));
+        }
+      }
+
     }
 
     const camPos = [0, 606, -10];

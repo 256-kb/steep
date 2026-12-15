@@ -540,19 +540,20 @@ const AlpineMeshes = (() => {
   }
 
   function createTunnelMesh() {
-    // Vrai tunnel alpin de 36 m dans la roche et la neige (largeur 11 m, hauteur 6.4 m, lumières chaudes au plafond)
+    // Vrai "Black Hole" : tunnel de ski style tunnel de train (42 m, neige au sol, voûte sombre, lumières chaudes)
     const mb = new MeshBuilder();
-    const rockOut  = [0.28, 0.30, 0.35];
-    const rockDark = [0.15, 0.17, 0.21];
+    const rockOut  = [0.27, 0.29, 0.34];
+    const stoneRim = [0.40, 0.42, 0.46];
+    const vaultIn  = [0.10, 0.11, 0.14];
     const snowCap  = [0.93, 0.96, 1.00];
-    const lampCol  = [1.00, 0.84, 0.48];
-    const portal   = [0.92, 0.36, 0.12];
+    const lampCol  = [1.00, 0.85, 0.45];
+    const portal   = [0.92, 0.34, 0.12];
 
-    const L = 36.0;
-    const rInX = 5.6, rInY = 6.2;
-    const rOutX = 9.4, rOutY = 9.8;
-    const segs = 10;
-    const baseB = -4.5;
+    const L = 42.0;
+    const rInX = 5.8, rInY = 6.2;
+    const rOutX = 11.2, rOutY = 10.6;
+    const segs = 12;
+    const baseB = -5.5;
 
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI;
@@ -565,28 +566,64 @@ const AlpineMeshes = (() => {
       const ox0 = -c0 * rOutX, oy0 = s0 * rOutY;
       const ox1 = -c1 * rOutX, oy1 = s1 * rOutY;
 
-      // Inner dark stone vault (facing inward toward the skier!)
-      mb.addQuad([ix0, iy0, 0], [ix1, iy1, 0], [ix1, iy1, -L], [ix0, iy0, -L], rockDark, 0.12, 0);
-      // Outer sculpted mountain arch (snow on top, granite rock on flanks)
-      const isTop = (s0 + s1) * 0.5 > 0.62;
-      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ox0, oy0, -L], [ox1, oy1, -L], isTop ? snowCap : rockOut, isTop ? 0.2 : 0.1, 0);
-      // Front portal ring (+Z) & Exit portal ring (-Z)
-      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ix1, iy1, 0], [ix0, iy0, 0], rockOut, 0.12, 0);
-      mb.addQuad([ix0, iy0, -L], [ix1, iy1, -L], [ox1, oy1, -L], [ox0, oy0, -L], rockOut, 0.12, 0);
+      // Inner dark stone vault — INWARD normal so 100% visible when skiing inside the tunnel!
+      mb.addQuad([ix1, iy1, 0], [ix0, iy0, 0], [ix0, iy0, -L], [ix1, iy1, -L], vaultIn, 0.10, 0);
+      // Outer sculpted snowy mountain ridge arch — OUTWARD normal!
+      const isTop = (s0 + s1) * 0.5 > 0.52;
+      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], isTop ? snowCap : rockOut, isTop ? 0.20 : 0.10, 0);
+      // Train-tunnel style stone portal facade at entry (+Z) & exit (-Z)
+      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], stoneRim, 0.14, 0);
+      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], stoneRim, 0.14, 0);
     }
 
-    // Buried side rock walls down to -4.5m so tunnel sits solid in any slope
+    // Thick buried side embankments down to -5.5m so tunnel sits seamlessly in the mountain
     for (const side of [-1, 1]) {
       const ix = side * rInX, ox = side * rOutX;
-      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.4, L, rockOut, 0.1, 0);
+      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.5, L, rockOut, 0.1, 0);
     }
 
-    // Orange alpine safety portal markers on entry + glowing ceiling lights inside!
-    mb.addBox(-rInX - 0.3, 2.2, 0.08, 0.45, 4.4, 0.16, portal, 0.25, 0.35);
-    mb.addBox( rInX + 0.3, 2.2, 0.08, 0.45, 4.4, 0.16, portal, 0.25, 0.35);
-    for (const lz of [-5.0, -13.0, -21.0, -29.0]) {
-      mb.addBox(0, rInY - 0.18, lz, 1.4, 0.16, 0.45, lampCol, 0.4, 1.0);
+    // Entry portal trim & glowing interior ceiling lamps
+    mb.addBox(-rInX - 0.35, 2.3, 0.12, 0.55, 4.6, 0.22, portal, 0.25, 0.35);
+    mb.addBox( rInX + 0.35, 2.3, 0.12, 0.55, 4.6, 0.22, portal, 0.25, 0.35);
+    for (const lz of [-5.0, -13.0, -21.0, -29.0, -37.0]) {
+      mb.addBox(0, rInY - 0.16, lz, 1.5, 0.16, 0.55, lampCol, 0.4, 1.0);
     }
+    return mb.toData();
+  }
+
+  function createGroomerMesh() {
+    // Dameuse alpine rouge (PistenBully) avec chenilles, cabine vitrée, gyrophare orange, phares, lame avant & fraise arrière
+    const mb = new MeshBuilder();
+    const red    = [0.86, 0.16, 0.13];
+    const dark   = [0.13, 0.15, 0.18];
+    const steel  = [0.46, 0.50, 0.56];
+    const glass  = [0.16, 0.24, 0.34];
+    const beacon = [1.00, 0.62, 0.08];
+    const light  = [1.00, 0.96, 0.80];
+
+    // Twin wide caterpillar tracks (chenilles)
+    for (const sx of [-1.45, 1.45]) {
+      mb.addBox(sx, 0.42, 0.0, 0.95, 0.82, 4.2, dark, 0.18, 0);
+      mb.addBox(sx, 0.42, 0.0, 1.00, 0.14, 3.8, steel, 0.35, 0);
+    }
+    // Red chassis & rear engine deck
+    mb.addBox(0, 1.05, 0.35, 2.1, 0.72, 3.6, red, 0.32, 0);
+    // Forward panoramic operator cab
+    mb.addBox(0, 1.92, -0.75, 1.95, 1.15, 1.75, red, 0.32, 0);
+    mb.addBox(0, 2.00, -1.64, 1.72, 0.76, 0.08, glass, 0.92, 0.08);
+    mb.addBox(-0.99, 2.00, -0.75, 0.06, 0.72, 1.35, glass, 0.92, 0.06);
+    mb.addBox( 0.99, 2.00, -0.75, 0.06, 0.72, 1.35, glass, 0.92, 0.06);
+    // Glowing orange roof beacons & front headlights
+    mb.addBox(-0.55, 2.66, -0.75, 0.26, 0.28, 0.26, beacon, 0.5, 1.0);
+    mb.addBox( 0.55, 2.66, -0.75, 0.26, 0.28, 0.26, beacon, 0.5, 1.0);
+    mb.addBox(-0.68, 2.38, -1.66, 0.26, 0.18, 0.08, light, 0.5, 1.0);
+    mb.addBox( 0.68, 2.38, -1.66, 0.26, 0.18, 0.08, light, 0.5, 1.0);
+    // Front curved snow-plow blade (lame avant)
+    mb.addBox(0, 0.62, -2.55, 4.3, 1.05, 0.18, steel, 0.45, 0);
+    mb.addBox(0, 0.55, -2.15, 0.22, 0.22, 0.85, dark, 0.3, 0);
+    // Rear wide corduroy snow-tiller finisher (fraise arrière)
+    mb.addBox(0, 0.38, 2.65, 4.5, 0.48, 0.95, red, 0.28, 0);
+    mb.addBox(0, 0.18, 3.05, 4.6, 0.22, 0.35, dark, 0.2, 0);
     return mb.toData();
   }
 
@@ -606,6 +643,7 @@ const AlpineMeshes = (() => {
     createRampMesh,
     createStationMesh,
     createLakeMesh,
-    createTunnelMesh
+    createTunnelMesh,
+    createGroomerMesh
   };
 })();

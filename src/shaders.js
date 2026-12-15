@@ -98,9 +98,9 @@ const AlpineShaders = (() => {
         float macro = fbm2D(xz * 0.0026) * 20.0 * tSlope;
         float detailAmp = 1.0 - smoothstep(90.0, 240.0, lodDist);
         float micro = fbm2D(xz * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(xz) * 0.65);
-        // Massifs alpins 3D réels tout autour à l'horizon (Distant Horizons jusqu'à 8.5 km!)
-        float farRing = smoothstep(580.0, 1450.0, r);
-        float farPeaks = (ridged2D(xz * 0.00062 + vec2(3.1, -2.4)) * 780.0 + ridged2D(xz * 0.0014 - vec2(1.8, 4.2)) * 280.0 - 180.0) * farRing;
+        // Massifs alpins 3D réels AU LOIN uniquement (r > 1450m) pour que les pistes descendent toujours !
+        float farRing = smoothstep(1450.0, 2600.0, r);
+        float farPeaks = (ridged2D(xz * 0.00055 + vec2(3.1, -2.4)) * 920.0 + ridged2D(xz * 0.0012 - vec2(1.8, 4.2)) * 320.0) * farRing;
         return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
       }
       float baseY = 600.0 + xz.y * uMapA.x;
@@ -128,7 +128,7 @@ const AlpineShaders = (() => {
       }
 
       // Hautes chaînes alpines 3D réelles au-delà de la vallée (Distant Horizons 8.5 km!)
-      float farMtn = smoothstep(260.0, 900.0, absDx);
+      float farMtn = smoothstep(380.0, 1150.0, absDx);
       float farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
       return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif;
     }

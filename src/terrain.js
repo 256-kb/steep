@@ -139,8 +139,8 @@ const AlpineTerrain = (() => {
       const macro = AlpineMath.fbm2D(x * 0.0026, z * 0.0026) * 20.0 * tSlope;
       const detailAmp = 1.0 - AlpineMath.smoothstep(90.0, 240.0, lodDist);
       const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(x, z) * 0.65);
-      const farRing = AlpineMath.smoothstep(580.0, 1450.0, r);
-      const farPeaks = (AlpineMath.ridged2D(x * 0.00062 + 3.1, z * 0.00062 - 2.4) * 780.0 + AlpineMath.ridged2D(x * 0.0014 - 1.8, z * 0.0014 + 4.2) * 280.0 - 180.0) * farRing;
+      const farRing = AlpineMath.smoothstep(1450.0, 2600.0, r);
+      const farPeaks = (AlpineMath.ridged2D(x * 0.00055 + 3.1, z * 0.00055 - 2.4) * 920.0 + AlpineMath.ridged2D(x * 0.0012 - 1.8, z * 0.0012 + 4.2) * 320.0) * farRing;
       return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
     }
     const baseY = 600.0 + z * map.slope;
@@ -165,7 +165,7 @@ const AlpineTerrain = (() => {
       cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
     }
 
-    const farMtn = AlpineMath.smoothstep(260.0, 900.0, absDx);
+    const farMtn = AlpineMath.smoothstep(380.0, 1150.0, absDx);
     const farMassif = (AlpineMath.ridged2D(x * 0.00068 + 1.4, z * 0.00068 - 3.1) * 740.0 + AlpineMath.ridged2D(x * 0.0016 - 2.2, z * 0.0016 + 2.7) * 240.0) * farMtn;
     return baseY + valleyU + macro + rollers + micro + ridge + cliff + farMassif;
   }
@@ -369,7 +369,7 @@ const AlpineTerrain = (() => {
       }
     }
     const indices = [];
-    const innerHole = 1050.0; // leave hole inside near terrain so near & distant grids never z-fight!
+    const innerHole = 1430.0; // exact seam outside near terrain (~1450m) -> zero mountains inside mountains!
     for (let r = 0; r < N - 1; r++) {
       for (let c = 0; c < N - 1; c++) {
         const cx = (coords[c] + coords[c + 1]) * 0.5;
@@ -538,28 +538,45 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Tunnels de ski 3D ("Black Wall") qui traversent la roche et la neige directement sur la piste !
-    if (!map.openMountain && map.id !== 'snowpark' && map.id !== 'extreme') {
-      const tStep = 460;
-      const tMin = Math.floor((z0 - 40) / tStep);
+    // Tunnels "Black Hole" (style tunnel de train enneigé) sur Snowpark, Easy, Normal, Hard et Libre !
+    if (!map.openMountain && map.id !== 'extreme') {
+      const tStep = 420;
+      const tMin = Math.floor((z0 - 50) / tStep);
       const tMax = Math.floor((z0 + CELL_SIZE) / tStep);
       for (let tk = tMin; tk <= tMax; tk++) {
         if (tk >= 0) continue;
-        const tz0 = tk * tStep + 120;
-        if (tz0 > -180 || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
+        const tz0 = tk * tStep + 140;
+        if (tz0 > -150 || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
         const tsp = pisteSplit(tz0);
         const tx0 = centerX(tz0) + (tsp > 4 ? tsp : 0);
         if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
-        const tz1 = tz0 - 36.0;
+        const tz1 = tz0 - 42.0;
         const tsp1 = pisteSplit(tz1);
         const tx1 = centerX(tz1) + (tsp1 > 4 ? tsp1 : 0);
         const ty0 = getBaseHeight(tx0, tz0, 0);
         const ty1 = getBaseHeight(tx1, tz1, 0);
-        const dx = tx1 - tx0, dy = ty1 - ty0, dz = -36.0;
+        const dx = tx1 - tx0, dy = ty1 - ty0, dz = -42.0;
         const horiz = Math.hypot(dx, dz);
         const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, horiz);
-        tunnels.push(tx0, ty0, tz0, horiz / 36.0, yaw, pitch, 0, 0);
-        clearZones.push([tx0, tz0 - 18, 22.0]);
+        tunnels.push(tx0, ty0, tz0, horiz / 42.0, yaw, pitch, 0, 0);
+        clearZones.push([tx0, tz0 - 21, 26.0]);
+      }
+    } else if (map.openMountain) {
+      // Tunnels "Black Hole" sur les 4 pistes du mode Libre (à 220 m et 540 m du sommet)
+      const pAnglesT = [0.0, -1.5708, 1.5708, Math.PI];
+      for (const rr of [220, 540]) {
+        for (let pi = 0; pi < 4; pi++) {
+          const a0 = pAnglesT[pi] + Math.sin(rr * 0.0045) * 0.14;
+          const tx0 = Math.sin(a0) * rr, tz0 = -Math.cos(a0) * rr;
+          if (tx0 < x0 || tx0 >= x0 + CELL_SIZE || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
+          const a1 = pAnglesT[pi] + Math.sin((rr + 42.0) * 0.0045) * 0.14;
+          const tx1 = Math.sin(a1) * (rr + 42.0), tz1 = -Math.cos(a1) * (rr + 42.0);
+          const ty0 = getBaseHeight(tx0, tz0, 0), ty1 = getBaseHeight(tx1, tz1, 0);
+          const dx = tx1 - tx0, dy = ty1 - ty0, dz = tz1 - tz0;
+          const horiz = Math.hypot(dx, dz);
+          tunnels.push(tx0, ty0, tz0, horiz / 42.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 26.0]);
+        }
       }
     }
     // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
@@ -823,6 +840,8 @@ const AlpineTerrain = (() => {
     FINE_STEP,
     CELL_SIZE,
     centerX,
+    pisteSplit,
+    pisteHalfW,
     getHeight,
     MAPS,
     setMap,
