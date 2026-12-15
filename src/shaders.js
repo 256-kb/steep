@@ -82,6 +82,20 @@ const AlpineShaders = (() => {
       return (1.0 - smoothstep(9.5, 16.5, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
+    float tunnelMountainRidge(vec2 xz) {
+      if (uMapD.w > 0.5 || uMapA.y < 15.0 || xz.y > -200.0) return 0.0;
+      float tk = floor((xz.y - 180.0) / 1050.0);
+      if (tk >= 0.0) return 0.0;
+      float zStart = tk * 1050.0 + 180.0;
+      float zEnd = zStart - 112.0;
+      float longM = smoothstep(zStart + 26.0, zStart - 10.0, xz.y) * smoothstep(zEnd - 26.0, zEnd + 10.0, xz.y);
+      if (longM <= 0.001) return 0.0;
+      float sp = corridorSplit(xz.y);
+      float cx = centerX(xz.y) + (sp > 4.0 ? sp : 0.0);
+      float latM = 1.0 - smoothstep(22.0, 88.0, abs(xz.x - cx));
+      return longM * latM * 24.0;
+    }
+
     float mountainHeight(vec2 xz, float lodDist) {
       if (uMapD.w > 0.5) {
         // Vraie montagne alpine à 4 grands versants et 4 arêtes radiales depuis le sommet (0, 0)
@@ -130,7 +144,8 @@ const AlpineShaders = (() => {
       // Hautes chaînes alpines 3D réelles au-delà de la vallée (Distant Horizons 8.5 km!)
       float farMtn = smoothstep(380.0, 1150.0, absDx);
       float farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
-      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif;
+      float tunOver = tunnelMountainRidge(xz);
+      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif + tunOver;
     }
   `;
 
@@ -517,14 +532,12 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
-      // Vrai éclairage souterrain dans les tunnels Black Hole : bloque le soleil + projette des halos chauds sous chaque lampe !
-      if (uTunnelSpan.z > 0.5 && vWorldPos.z <= uTunnelSpan.x && vWorldPos.z >= uTunnelSpan.y) {
+      // Perçage réel de la bouche d'entrée/sortie dans la montagne (le tunnel 3D prend le relais à l'intérieur!)
+      if (uTunnelSpan.z > 0.5 && vWorldPos.z <= uTunnelSpan.x + 2.0 && vWorldPos.z >= uTunnelSpan.y - 2.0) {
         float tCenter = abs(vWorldPos.x - uTunnelSpan.w);
-        float inTun = smoothstep(7.2, 5.2, tCenter) * smoothstep(uTunnelSpan.x, uTunnelSpan.x - 4.0, vWorldPos.z) * smoothstep(uTunnelSpan.y, uTunnelSpan.y + 4.0, vWorldPos.z);
-        if (inTun > 0.01) {
-          float lampPool = pow(0.5 + 0.5 * cos((vWorldPos.z - uTunnelSpan.x) * 0.4488), 4.0);
-          vec3 tunColor = albedo * (vec3(0.08, 0.09, 0.12) + vec3(1.00, 0.74, 0.36) * (0.28 + 1.15 * lampPool));
-          color = mix(color, tunColor, inTun * 0.94);
+        // Coupe proprement l'ouverture du tunnel à travers la paroi de montagne (la montagne reste pleine au-dessus!)
+        if (tCenter < 6.0 && (vWorldPos.z > uTunnelSpan.x - 14.0 || vWorldPos.z < uTunnelSpan.y + 14.0)) {
+          discard;
         }
       }
 

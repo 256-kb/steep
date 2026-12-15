@@ -1181,10 +1181,10 @@ const AlpineGame = (() => {
       if (curMap.id === 'easy' || curMap.id === 'normal' || curMap.id === 'snowpark' || curMap.id === 'libre') {
         const gSpeed = 5.2;
         if (curMap.openMountain) {
-          // 4 dameuses (une par piste du mode Libre, qui descendent et remontent doucement)
-          const pAng = [0.0, -1.5708, 1.5708, Math.PI];
-          for (let i = 0; i < 4 && gr.active < gr.maxCount; i++) {
-            const rr = 85 + ((globalTime * gSpeed + i * 115) % 420);
+          // 1 seule dameuse en mode Libre (sur la piste Sud, en dehors du tunnel)
+          const pAng = [0.0];
+          for (let i = 0; i < 1 && gr.active < gr.maxCount; i++) {
+            const rr = 75 + ((globalTime * gSpeed) % 165);
             const a0 = pAng[i] + Math.sin(rr * 0.0045) * 0.14;
             const dx0 = Math.sin(a0), dz0 = -Math.cos(a0);
             const rx0 = Math.cos(a0), rz0 = Math.sin(a0);
@@ -1203,14 +1203,16 @@ const AlpineGame = (() => {
             gr.active++;
           }
         } else {
-          // Dameuses longeant le bord de piste devant le joueur (tous les 260 m)
-          const gSpace = 260;
+          // 1 seule dameuse rare tous les 1 600 m (jamais dans les tunnels)
+          const gSpace = 1600;
           const zBase = Math.floor(cz / gSpace) * gSpace;
           const shift = (globalTime * gSpeed) % gSpace;
           const hw = AlpineTerrain.pisteHalfW();
-          for (let k = -2; k <= 1 && gr.active < gr.maxCount; k++) {
+          for (let k = -1; k <= 0 && gr.active < gr.maxCount; k++) {
             const gz = zBase + k * gSpace - shift;
-            if (gz > -65) continue;
+            if (gz > -90) continue;
+            const gTun = AlpineTerrain.getTunnelSpanForZ(gz);
+            if (gTun && gz <= gTun.zStart + 25 && gz >= gTun.zEnd - 25) continue;
             const side = ((Math.abs(Math.floor(gz / gSpace)) % 2 === 0) ? 1 : -1);
             const sp0 = AlpineTerrain.pisteSplit(gz);
             const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.42);

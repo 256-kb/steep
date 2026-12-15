@@ -109,10 +109,10 @@ const AlpineTerrain = (() => {
     if (tk >= 0) return null;
     const zStart = tk * TUNNEL_STEP + 180;
     const zEnd = zStart - TUNNEL_LEN;
-    if (z <= zStart + 18 && z >= zEnd - 18) {
+    if (z <= zStart + 220 && z >= zEnd - 80) {
       const sp = pisteSplit(z);
       const cx = centerX(z) + (sp > 4 ? sp : 0);
-      return { zStart, zEnd, cx, halfW: 5.7, active: z <= zStart && z >= zEnd };
+      return { zStart, zEnd, cx, halfW: 5.7, active: z <= zStart && z >= zEnd, near: z <= zStart + 20 && z >= zEnd - 20 };
     }
     return null;
   }
@@ -193,6 +193,7 @@ const AlpineTerrain = (() => {
     if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
     const z0 = slot * map.kickPeriod + 32.0;
     if (z0 > -45.0) return null;
+    const t0 = getTunnelSpanForZ(z0), t1 = getTunnelSpanForZ(z0 - 18); if ((t0 && t0.near) || (t1 && t1.near)) return null;
     const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
@@ -498,6 +499,8 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
+          const inLibreTun = (pi === 0 || pi === 1) && rr >= 255 && rr <= 385;
+          if (inLibreTun) continue;
           // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
           if (ri >= 4 && ri % 6 === 0) {
             const aC = baseA + Math.sin(rr * 0.0045) * 0.14;
@@ -648,7 +651,7 @@ const AlpineTerrain = (() => {
         // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
         if (dP < hwP + 1.8) continue;
         const tnChk = getTunnelSpanForZ(z);
-        if (tnChk && Math.abs(x - tnChk.cx) < 26.0) continue;
+        if (tnChk && tnChk.near && Math.abs(x - tnChk.cx) < 26.0) continue;
         onSplitIsland = pisteSplit(z) > 10 && distCenter < pisteSplit(z) - hwP * 0.5;
       }
 
@@ -723,6 +726,7 @@ const AlpineTerrain = (() => {
     const cpMax = Math.floor(-z0 / 120);
     for (let k = cpMin; k <= cpMax; k++) {
       const cp = getCheckpointAt(k);
+      const tc = getTunnelSpanForZ(cp.z); if (tc && tc.near) continue;
       if (cp.z >= z0 && cp.z < z0 + CELL_SIZE && cp.x >= x0 && cp.x < x0 + CELL_SIZE) {
         checkpoints.push(cp.x, cp.y, cp.z, 1.0, cp.yaw, 0, 0, k);
       }
@@ -753,7 +757,7 @@ const AlpineTerrain = (() => {
       const rMax = Math.floor((z0 + CELL_SIZE - 0.001) / rStep);
       for (let k = rMin; k <= rMax; k++) {
         const rz0 = k * rStep - 22;
-        if (rz0 > -55) continue;
+        const tr0 = getTunnelSpanForZ(rz0), tr1 = getTunnelSpanForZ(rz0 - 14); if (rz0 > -55 || (tr0 && tr0.near) || (tr1 && tr1.near)) continue;
         if (rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
         const kAbs = Math.abs(k);
         const rLane = ((kAbs + Math.floor(kAbs * 0.7) + 1) % 3) - 1; // -1, 0, +1
@@ -784,7 +788,7 @@ const AlpineTerrain = (() => {
       const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
       for (let k = nMin; k <= nMax; k++) {
         const nz = k * netStep;
-        if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
+        const tnN = getTunnelSpanForZ(nz); if (nz < z0 || nz >= z0 + CELL_SIZE || (tnN && tnN.near)) continue;
         const edge0 = pisteSplit(nz) + hwP + 1.2;
         const nz1 = nz - 10.0;
         const edge1 = pisteSplit(nz1) + hwP + 1.2;
@@ -801,8 +805,9 @@ const AlpineTerrain = (() => {
         }
       }
 
-      // Jalons de piste le long des bords (suivent aussi les bifurcations)
+      // Jalons de piste le long des bords (hors tunnels)
       const mz = z0 + CELL_SIZE * 0.5;
+      const tnM = getTunnelSpanForZ(mz); if (!(tnM && tnM.near)) {
       const edgeOff = pisteSplit(mz) + hwP + 0.4;
       for (const side of [-1, 1]) {
         const mx = centerX(mz) + side * edgeOff;
@@ -810,6 +815,7 @@ const AlpineTerrain = (() => {
           const ms = getBaseHeight(mx, mz, 0);
           markers.push(mx, ms, mz, 1.0, 0, 0, 0, 0);
         }
+      }
       }
     }
 
