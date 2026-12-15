@@ -540,21 +540,22 @@ const AlpineMeshes = (() => {
   }
 
   function createTunnelMesh() {
-    // Segment de tunnel souterrain courbe de 14 m (la vraie montagne 3D passe AU-DESSUS, et le tunnel a son propre sol enneigé éclairé!)
+    // Segment de tunnel souterrain détaillé de 14.5 m : la VRAIE neige (avec tes traces!) passe au sol à l'intérieur !
     const mb = new MeshBuilder();
-    const stoneRim = [0.34, 0.36, 0.41];
-    const vaultDk  = [0.07, 0.08, 0.10];
-    const vaultLit = [0.22, 0.18, 0.14];
-    const snowLit  = [0.96, 0.84, 0.62]; // neige éclairée directement sous la lampe chaude
-    const snowMid  = [0.46, 0.44, 0.42]; // transition pénombre
-    const snowDk   = [0.18, 0.21, 0.27]; // neige dans l'ombre entre deux lampes
+    const rockDark = [0.18, 0.20, 0.25];
+    const rockMid  = [0.27, 0.29, 0.34];
+    const snowTop  = [0.92, 0.96, 1.00];
+    const vaultDk  = [0.07, 0.08, 0.11];
+    const vaultRib = [0.15, 0.17, 0.21];
+    const vaultLit = [0.26, 0.21, 0.15];
     const lampCol  = [1.00, 0.86, 0.48];
-    const stripe   = [0.92, 0.34, 0.12];
+    const stripe   = [0.94, 0.36, 0.12];
 
     const L = 14.6;
-    const rInX = 6.0, rInY = 6.2;
-    const rRimX = 8.4, rRimY = 8.4;
+    const rInX = 6.2, rInY = 6.4;
+    const rOutX = 24.0, rOutY = 17.5; // Vaste masse montagneuse roche+neige fixe en 3D (zéro clignotement!)
     const segs = 12;
+    const baseB = -6.5;
 
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI;
@@ -564,35 +565,81 @@ const AlpineMeshes = (() => {
 
       const ix0 = -c0 * rInX, iy0 = s0 * rInY;
       const ix1 = -c1 * rInX, iy1 = s1 * rInY;
-      const ox0 = -c0 * rRimX, oy0 = s0 * rRimY;
-      const ox1 = -c1 * rRimX, oy1 = s1 * rRimY;
+      const ox0 = -c0 * rOutX, oy0 = Math.pow(s0, 0.80) * rOutY - (1.0 - s0) * 3.8;
+      const ox1 = -c1 * rOutX, oy1 = Math.pow(s1, 0.80) * rOutY - (1.0 - s1) * 3.8;
 
-      // Inner dark stone vault split into 3 bands along Z so middle under the lamp visibly glows warm!
-      const isUpper = (s0 + s1) * 0.5 > 0.65;
+      // Dark stone arched interior vault with warm lit zone under the ceiling lamp
+      const isUpper = (s0 + s1) * 0.5 > 0.62;
       mb.addQuad([ix1, iy1,  0.0], [ix0, iy0,  0.0], [ix0, iy0, -4.5], [ix1, iy1, -4.5], vaultDk, 0.08, 0.0);
-      mb.addQuad([ix1, iy1, -4.5], [ix0, iy0, -4.5], [ix0, iy0, -10.1], [ix1, iy1, -10.1], isUpper ? vaultLit : vaultDk, 0.10, isUpper ? 0.22 : 0.04);
+      mb.addQuad([ix1, iy1, -4.5], [ix0, iy0, -4.5], [ix0, iy0, -10.1], [ix1, iy1, -10.1], isUpper ? vaultLit : vaultDk, 0.10, isUpper ? 0.30 : 0.04);
       mb.addQuad([ix1, iy1,-10.1], [ix0, iy0,-10.1], [ix0, iy0, -L], [ix1, iy1, -L], vaultDk, 0.08, 0.0);
 
-      // Thick stone collar rim framing the mountain hole cleanly (hidden inside the mountain on interior segments)
-      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], stoneRim, 0.14, 0);
-      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], stoneRim, 0.14, 0);
-      // Outer shell so no sky leaks if mountain crest dips slightly
-      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], stoneRim, 0.10, 0);
+      // Structural concrete arch ribs inside the tunnel (every 7m) for rich architectural detail!
+      for (const rz of [-2.2, -11.8]) {
+        const rx0 = -c0 * (rInX - 0.24), ry0 = s0 * (rInY - 0.24);
+        const rx1 = -c1 * (rInX - 0.24), ry1 = s1 * (rInY - 0.24);
+        mb.addQuad([rx1, ry1, rz], [rx0, ry0, rz], [rx0, ry0, rz - 0.55], [rx1, ry1, rz - 0.55], vaultRib, 0.12, 0.02);
+      }
+
+      // Sculpted rocky mountain ridge exterior with snow-covered crest
+      const midS = (s0 + s1) * 0.5;
+      const extCol = midS > 0.65 ? snowTop : (midS > 0.38 ? rockMid : rockDark);
+      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], extCol, midS > 0.65 ? 0.18 : 0.08, 0);
+      // Rock wall skirts on front/back of segment (hidden between segments, solid mountain cliff at portals)
+      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], rockMid, 0.10, 0);
+      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], rockMid, 0.10, 0);
     }
 
-    // Illuminated snow floor inside the tunnel (warm glowing pool right under the overhead lamp, dark between lamps!)
-    const fY = 0.05;
-    mb.addQuad([-rInX, fY,  0.0], [rInX, fY,  0.0], [rInX, fY, -3.2], [-rInX, fY, -3.2], snowDk,  0.12, 0.04);
-    mb.addQuad([-rInX, fY, -3.2], [rInX, fY, -3.2], [rInX, fY, -5.4], [-rInX, fY, -5.4], snowMid, 0.18, 0.22);
-    mb.addQuad([-rInX, fY, -5.4], [rInX, fY, -5.4], [rInX, fY, -9.2], [-rInX, fY, -9.2], snowLit, 0.24, 0.52);
-    mb.addQuad([-rInX, fY, -9.2], [rInX, fY, -9.2], [rInX, fY,-11.4], [-rInX, fY,-11.4], snowMid, 0.18, 0.22);
-    mb.addQuad([-rInX, fY,-11.4], [rInX, fY,-11.4], [rInX, fY, -L],   [-rInX, fY, -L],   snowDk,  0.12, 0.04);
-
-    // Reflective orange guide strips along inner walls + glowing ceiling lamp fixture
+    // Buried rocky side walls down to -6.5m + snowbanks along lower interior tunnel edges + reflective guide strips
     for (const side of [-1, 1]) {
-      mb.addBox(side * (rInX - 0.08), 1.05, -L * 0.5, 0.10, 0.14, L * 0.55, stripe, 0.3, 0.65);
+      const ix = side * rInX, ox = side * rOutX;
+      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.5, L, rockDark, 0.08, 0);
+      // Lower snowbank trim tucked along tunnel wall base
+      mb.addBox(side * (rInX - 0.35), 0.22, -L * 0.5, 0.72, 0.45, L, snowTop, 0.16, 0.08);
+      // Reflective orange guide strip + cable conduit
+      mb.addBox(side * (rInX - 0.08), 1.25, -L * 0.5, 0.10, 0.14, L * 0.60, stripe, 0.3, 0.75);
     }
-    mb.addBox(0, rInY - 0.16, -L * 0.5, 2.0, 0.18, 0.85, lampCol, 0.5, 1.0);
+
+    // Detailed ceiling lamp housing + bright warm glowing diffuser
+    mb.addBox(0, rInY - 0.10, -L * 0.5, 2.3, 0.14, 1.0, vaultRib, 0.3, 0);
+    mb.addBox(0, rInY - 0.22, -L * 0.5, 2.0, 0.16, 0.80, lampCol, 0.5, 1.0);
+    return mb.toData();
+  }
+
+  function createTunnelPortalMesh() {
+    // Entrée/sortie monumentale de tunnel de train en pierre de taille avec voussoirs, murs d'aile, chevrons & projecteurs !
+    const mb = new MeshBuilder();
+    const stoneLt  = [0.46, 0.48, 0.52];
+    const stoneDk  = [0.28, 0.30, 0.35];
+    const snowCap  = [0.93, 0.96, 1.00];
+    const orange   = [0.94, 0.34, 0.10];
+    const white    = [0.96, 0.97, 0.99];
+    const lamp     = [1.00, 0.88, 0.52];
+
+    const rInX = 6.1, rInY = 6.3, rArchX = 7.7, rArchY = 7.9;
+    const segs = 12;
+    // Heavy stone voussoir arch ring proud of the mountain face (+0.85m forward)
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI, a1 = ((i + 1) / segs) * Math.PI;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const col = (i % 2 === 0) ? stoneLt : stoneDk;
+      const ix0 = -c0 * rInX, iy0 = s0 * rInY, ix1 = -c1 * rInX, iy1 = s1 * rInY;
+      const ox0 = -c0 * rArchX, oy0 = s0 * rArchY, ox1 = -c1 * rArchX, oy1 = s1 * rArchY;
+      mb.addQuad([ox1, oy1, 0.85], [ox0, oy0, 0.85], [ix0, iy0, 0.85], [ix1, iy1, 0.85], col, 0.16, 0);
+      mb.addQuad([ox0, oy0, 0.85], [ox1, oy1, 0.85], [ox1, oy1, -0.4], [ox0, oy0, -0.4], col, 0.14, 0);
+      mb.addQuad([ix1, iy1, 0.85], [ix0, iy0, 0.85], [ix0, iy0, -0.4], [ix1, iy1, -0.4], stoneDk, 0.12, 0);
+    }
+    // Stone parapet lintel on top of the arch + snow ledge + glowing keystone floodlight
+    mb.addBox(0, rArchY + 0.35, 0.35, 16.4, 1.15, 1.35, stoneLt, 0.15, 0);
+    mb.addBox(0, rArchY + 1.05, 0.35, 16.8, 0.38, 1.55, snowCap, 0.22, 0);
+    mb.addBox(0, rInY + 0.55, 0.92, 2.4, 0.45, 0.25, lamp, 0.5, 1.0);
+    // Wing retaining walls & high-visibility alpine orange/white entry chevrons
+    for (const side of [-1, 1]) {
+      mb.addBox(side * 8.6, 2.2, 0.45, 3.2, 10.2, 1.4, stoneDk, 0.14, 0);
+      mb.addBox(side * 6.55, 2.2, 0.95, 0.65, 4.4, 0.18, orange, 0.28, 0.45);
+      mb.addBox(side * 6.55, 3.0, 1.02, 0.68, 0.55, 0.08, white, 0.25, 0.35);
+      mb.addBox(side * 6.55, 1.4, 1.02, 0.68, 0.55, 0.08, white, 0.25, 0.35);
+    }
     return mb.toData();
   }
 
@@ -691,6 +738,7 @@ const AlpineMeshes = (() => {
     createStationMesh,
     createLakeMesh,
     createTunnelMesh,
+    createTunnelPortalMesh,
     createGroomerMesh
   };
 })();

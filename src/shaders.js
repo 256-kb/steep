@@ -82,20 +82,6 @@ const AlpineShaders = (() => {
       return (1.0 - smoothstep(9.5, 16.5, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
-    float tunnelMountainRidge(vec2 xz) {
-      if (uMapD.w > 0.5 || uMapA.y < 15.0 || xz.y > -200.0) return 0.0;
-      float tk = floor((xz.y - 180.0) / 1050.0);
-      if (tk >= 0.0) return 0.0;
-      float zStart = tk * 1050.0 + 180.0;
-      float zEnd = zStart - 112.0;
-      float longM = smoothstep(zStart + 26.0, zStart - 10.0, xz.y) * smoothstep(zEnd - 26.0, zEnd + 10.0, xz.y);
-      if (longM <= 0.001) return 0.0;
-      float sp = corridorSplit(xz.y);
-      float cx = centerX(xz.y) + (sp > 4.0 ? sp : 0.0);
-      float latM = 1.0 - smoothstep(22.0, 88.0, abs(xz.x - cx));
-      return longM * latM * 24.0;
-    }
-
     float mountainHeight(vec2 xz, float lodDist) {
       if (uMapD.w > 0.5) {
         // Vraie montagne alpine à 4 grands versants et 4 arêtes radiales depuis le sommet (0, 0)
@@ -144,8 +130,7 @@ const AlpineShaders = (() => {
       // Hautes chaînes alpines 3D réelles au-delà de la vallée (Distant Horizons 8.5 km!)
       float farMtn = smoothstep(380.0, 1150.0, absDx);
       float farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
-      float tunOver = tunnelMountainRidge(xz);
-      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif + tunOver;
+      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif;
     }
   `;
 
@@ -350,6 +335,7 @@ const AlpineShaders = (() => {
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
+    out float vInTunnel;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -377,6 +363,22 @@ const AlpineShaders = (() => {
       occ = max(occ, smoothstep(0.0, 16.0, h2));
       occ = max(occ, smoothstep(0.0, 26.0, h3));
       vMtnShadow = 1.0 - occ * 0.68;
+      // Exact curving underground tunnel detection per-vertex (works in every curve & before entering!)
+      vInTunnel = 0.0;
+      if (uMapD.w < 0.5 && uMapA.y >= 15.0 && xz.y < -220.0) {
+        float tkT = floor((xz.y - 180.0) / 1050.0);
+        if (tkT < 0.0) {
+          float zS = tkT * 1050.0 + 180.0;
+          float zE = zS - 112.0;
+          if (xz.y <= zS && xz.y >= zE) {
+            float spT = corridorSplit(xz.y);
+            float cxT = centerX(xz.y) + (spT > 4.0 ? spT : 0.0);
+            float inX = smoothstep(7.2, 5.2, abs(xz.x - cxT));
+            float inZ = smoothstep(zS, zS - 3.5, xz.y) * smoothstep(zE, zE + 3.5, xz.y);
+            vInTunnel = inX * inZ;
+          }
+        }
+      }
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -407,6 +409,7 @@ const AlpineShaders = (() => {
     in float vPowderMask;
     in float vPisteMask;
     in float vMtnShadow;
+    in float vInTunnel;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -423,7 +426,6 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
-    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 
@@ -532,13 +534,13 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
-      // Perçage réel de la bouche d'entrée/sortie dans la montagne (le tunnel 3D prend le relais à l'intérieur!)
-      if (uTunnelSpan.z > 0.5 && vWorldPos.z <= uTunnelSpan.x + 2.0 && vWorldPos.z >= uTunnelSpan.y - 2.0) {
-        float tCenter = abs(vWorldPos.x - uTunnelSpan.w);
-        // Coupe proprement l'ouverture du tunnel à travers la paroi de montagne (la montagne reste pleine au-dessus!)
-        if (tCenter < 6.0 && (vWorldPos.z > uTunnelSpan.x - 14.0 || vWorldPos.z < uTunnelSpan.y + 14.0)) {
-          discard;
-        }
+      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (marche de loin, dans les virages et à Minuit!)
+      if (vInTunnel > 0.01) {
+        // Halos chauds réguliers tous les 14 m sous chaque lampe du plafond (alignés sur les segments du tunnel)
+        float phase = (vWorldPos.z - 180.0) * (6.2831853 / 14.0);
+        float lampPool = pow(0.5 - 0.5 * cos(phase), 2.2);
+        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.24 + 1.35 * lampPool)) * troughAO;
+        color = mix(color, tunSnow, vInTunnel * 0.96);
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
@@ -611,7 +613,6 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
-    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 

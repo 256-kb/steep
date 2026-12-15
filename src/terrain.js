@@ -434,6 +434,7 @@ const AlpineTerrain = (() => {
     const lakes = [];
     const lakeWaters = [];
     const tunnels = [];
+    const tunnelPortals = [];
     const pylons = [];
     const cables = [];
     const checkpoints = [];
@@ -579,8 +580,11 @@ const AlpineTerrain = (() => {
           const ty1 = getBaseHeight(tx1, tz1, 0);
           const dx = tx1 - tx0, dy = ty1 - ty0, dz = -14.0;
           const horiz = Math.hypot(dx, dz);
-          tunnels.push(tx0, ty0, tz0, horiz / 14.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
-          clearZones.push([tx0, tz0 - 7, 26.0]);
+          const tYaw = Math.atan2(-dx, -dz), tPitch = Math.atan2(dy, horiz);
+          tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYaw, tPitch, 0, 0);
+          if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYaw, tPitch, 0, 0);
+          if (seg === 7) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYaw + Math.PI, -tPitch, 0, 0);
+          clearZones.push([tx0, tz0 - 7, 28.0]);
         }
       }
     } else if (map.openMountain) {
@@ -597,8 +601,11 @@ const AlpineTerrain = (() => {
           const ty0 = getBaseHeight(tx0, tz0, 0), ty1 = getBaseHeight(tx1, tz1, 0);
           const dx = tx1 - tx0, dy = ty1 - ty0, dz = tz1 - tz0;
           const horiz = Math.hypot(dx, dz);
-          tunnels.push(tx0, ty0, tz0, horiz / 14.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
-          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 24.0]);
+          const tYawL = Math.atan2(-dx, -dz), tPitchL = Math.atan2(dy, horiz);
+          tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYawL, tPitchL, 0, 0);
+          if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYawL, tPitchL, 0, 0);
+          if (seg === 5) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYawL + Math.PI, -tPitchL, 0, 0);
+          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 26.0]);
         }
       }
     }
@@ -827,6 +834,7 @@ const AlpineTerrain = (() => {
       lakes: new Float32Array(lakes),
       lakeWaters: new Float32Array(lakeWaters),
       tunnels: new Float32Array(tunnels),
+      tunnelPortals: new Float32Array(tunnelPortals),
       pylons: new Float32Array(pylons),
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),
