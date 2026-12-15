@@ -4776,13 +4776,20 @@ const AlpineGame = (() => {
       trk.R = curR;
     }
 
+    // Suspension / amortisseur caméra 3e personne (ressort amorti)
+    let camSpringY = 0, camSpringVel = 0, camShake = 0, camFovKick = 0, camRoll = 0;
+
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
-      onJump: () => AlpineAudio.playPowderThump(0.25),
-      onRail: () => AlpineAudio.playRail(),
+      onJump: () => { AlpineAudio.playPowderThump(0.25); camSpringVel += 1.8; },
+      onRail: () => { AlpineAudio.playRail(); camSpringVel -= 2.2; },
       onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
+        const imp = AlpineMath.clamp(impactRel / 11, 0.28, 1.9);
+        camSpringVel -= (3.0 + imp * 5.6);
+        camShake = Math.min(1.0, camShake + Math.max(0, imp - 0.55) * 0.28);
+        camFovKick = Math.min(0.10, camFovKick + imp * 0.032);
         const st = physics.state;
         const count = Math.min(20, Math.round(8 + impactRel));
         for (let i = 0; i < count; i++) {
@@ -4875,6 +4882,7 @@ const AlpineGame = (() => {
       nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
+      camSpringY = 0; camSpringVel = 0; camShake = 0; camFovKick = 0; camRoll = 0;
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       el.menu.classList.add('hidden');
@@ -5565,24 +5573,41 @@ const AlpineGame = (() => {
         camUp[0] = ux; camUp[1] = uy; camUp[2] = uz;
         camFov = AlpineMath.damp(camFov, (86 + AlpineMath.clamp(st.speedKmh / 140, 0, 1) * 12) * AlpineMath.DEG2RAD, 8, dt);
       } else {
+        // Amortisseur ressort-masse sur l'axe vertical (rebond fluide à la réception)
+        const springF = -58.0 * camSpringY - 8.6 * camSpringVel;
+        camSpringVel += springF * dt;
+        camSpringY = AlpineMath.clamp(camSpringY + camSpringVel * dt, -1.05, 0.75);
+        camShake = AlpineMath.damp(camShake, 0, 14, dt);
+        camFovKick = AlpineMath.damp(camFovKick, 0, 7, dt);
+
         const vLen = Math.hypot(st.vx, st.vz);
         const dirX = vLen > 2 ? st.vx / vLen : Math.sin(st.theta);
         const dirZ = vLen > 2 ? st.vz / vLen : -Math.cos(st.theta);
-        const dist = st.tuck ? 5.3 : 6.2;
+        const airPull = st.grounded ? 0 : Math.min(1.1, st.airTime * 0.9);
+        const dist = (st.tuck ? 5.3 : 6.2) + airPull + camSpringY * 0.35;
         const tx = st.x - dirX * dist;
         const tz = st.z - dirZ * dist;
         const gH = AlpineTerrain.getHeight(tx, tz, 0);
-        const ty = Math.max(gH + 1.75, st.y + (st.grounded ? 2.75 : 3.1));
+        const baseTy = Math.max(gH + 1.75, st.y + (st.grounded ? 2.75 : 2.95));
 
-        camPos[0] = AlpineMath.damp(camPos[0], tx, 11, dt);
-        camPos[1] = AlpineMath.damp(camPos[1], ty, 9, dt);
-        camPos[2] = AlpineMath.damp(camPos[2], tz, 11, dt);
+        camPos[0] = AlpineMath.damp(camPos[0], tx, 8.2, dt);
+        camPos[1] = AlpineMath.damp(camPos[1], baseTy, st.grounded ? 8.5 : 5.8, dt);
+        camPos[2] = AlpineMath.damp(camPos[2], tz, 8.2, dt);
 
-        camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0, 14, dt);
-        camLook[1] = AlpineMath.damp(camLook[1], st.y + 0.95, 14, dt);
-        camLook[2] = AlpineMath.damp(camLook[2], st.z + dirZ * 9.0, 14, dt);
-        camUp[0] = 0; camUp[1] = 1; camUp[2] = 0;
-        camFov = AlpineMath.damp(camFov, (54 + AlpineMath.clamp((st.speedKmh - 20) / 115, 0, 1) * 17) * AlpineMath.DEG2RAD, 6, dt);
+        // Applique le débattement de l'amortisseur + légère secousse sur gros choc (sans jamais traverser la neige)
+        const joltX = camShake > 0.01 ? (Math.sin(globalTime * 68) * camShake * 0.14) : 0;
+        const joltY = camShake > 0.01 ? (Math.cos(globalTime * 82) * camShake * 0.12) : 0;
+        camPos[0] += joltX;
+        camPos[1] = Math.max(gH + 0.85, camPos[1] + camSpringY * 0.85 + joltY);
+
+        camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0, 12, dt);
+        camLook[1] = AlpineMath.damp(camLook[1], st.y + 0.95 + camSpringY * 0.32, 12, dt);
+        camLook[2] = AlpineMath.damp(camLook[2], st.z + dirZ * 9.0, 12, dt);
+
+        camRoll = AlpineMath.damp(camRoll, st.grounded ? -st.carveTilt * 0.055 : 0, 7, dt);
+        camUp[0] = Math.sin(camRoll); camUp[1] = Math.cos(camRoll); camUp[2] = 0;
+        const baseFov = (54 + AlpineMath.clamp((st.speedKmh - 20) / 115, 0, 1) * 17) * AlpineMath.DEG2RAD;
+        camFov = AlpineMath.damp(camFov, baseFov + camFovKick, 7, dt);
       }
 
       updateSnowParticles(dt, q.snowRate, liveTheme.whiteout, liveTheme.night);
