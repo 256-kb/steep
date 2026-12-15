@@ -1112,7 +1112,7 @@ const AlpineShaders = (() => {
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
 
     float centerX(float z) {
-      return sin(z * 0.0028) * 92.0 + sin(z * 0.0011 + 1.3) * 62.0 + cos(z * 0.0058) * 20.0;
+      return sin(z * 0.0046) * 110.0 + sin(z * 0.0105 + 0.8) * 38.0 + cos(z * 0.0019) * 70.0;
     }
 
     float corridorSplit(float z) {
@@ -1164,8 +1164,11 @@ const AlpineShaders = (() => {
       float dx = xz.x - centerX(xz.y);
       float absDx = abs(dx);
 
+      // Flanc de vraie montagne asymétrique (un côté montagneux, l'autre plus ouvert sur la vallée, alternant au fil des virages)
+      float sideBias = sin(xz.y * 0.0018) * 0.42;
+      float asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
       float wallT = max(0.0, absDx - uMapA.y);
-      float valleyU = pow(wallT / uMapA.z, 1.75) * uMapA.w;
+      float valleyU = pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult;
 
       float macro = fbm2D(xz * 0.006) * uMapB.x;
       float rollers = sin(xz.y * 0.026 + xz.x * 0.012) * uMapB.y * (1.0 - smoothstep(uMapA.y - 3.0, uMapA.y + 62.0, absDx));
@@ -2244,8 +2247,14 @@ const AlpineMeshes = (() => {
     const snowTop  = [0.94, 0.97, 1.00];
     const snowSide = [0.80, 0.87, 0.96];
     const lipMark  = [0.94, 0.36, 0.14];
-    const L = 14.0, W = 3.7, H = 4.2, B = -3.8;
+    const L = 14.0, W = 3.8, WB = 5.6, H = 4.2, B = -5.5;
     const steps = 10;
+
+    // Buried entry apron (z = +3.5 down at y = -0.85 rising smoothly to z = 0, y = 0) so front never pokes out!
+    mb.addQuad([-W, -0.85, 3.5], [W, -0.85, 3.5], [W, 0, 0], [-W, 0, 0], snowTop, 0.16, 0);
+    mb.addQuad([-WB, B, 0], [-WB, B, 3.5], [-W, -0.85, 3.5], [-W, 0, 0], snowSide, 0.12, 0);
+    mb.addQuad([ WB, B, 3.5], [ WB, B, 0], [ W, 0, 0], [ W, -0.85, 3.5], snowSide, 0.12, 0);
+    mb.addQuad([-WB, B, 3.5], [WB, B, 3.5], [W, -0.85, 3.5], [-W, -0.85, 3.5], snowSide, 0.12, 0);
 
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps;
@@ -2254,11 +2263,9 @@ const AlpineMeshes = (() => {
       const y1 = Math.pow(t1, 1.7) * H;
       // Top riding deck (+Y outward)
       mb.addQuad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], snowTop, 0.18, 0);
-      // Left sidewall (-X outward)
-      mb.addQuad([-W, B, z1], [-W, B, z0], [-W, y0, z0], [-W, y1, z1], snowSide, 0.12, 0);
-      // Right sidewall (+X outward)
-      mb.addQuad([ W, B, z0], [ W, B, z1], [ W, y1, z1], [ W, y0, z0], snowSide, 0.12, 0);
-      // Crisp orange snowpark edge markers on the upper half near the lip
+      // Flared snow embankments buried deep (-5.5m) into the mountainside
+      mb.addQuad([-WB, B, z1], [-WB, B, z0], [-W, y0, z0], [-W, y1, z1], snowSide, 0.12, 0);
+      mb.addQuad([ WB, B, z0], [ WB, B, z1], [ W, y1, z1], [ W, y0, z0], snowSide, 0.12, 0);
       if (i >= steps - 3) {
         for (const side of [-1, 1]) {
           const xIn = side * (W - 0.24), xOut = side * (W + 0.03);
@@ -2267,52 +2274,77 @@ const AlpineMeshes = (() => {
         }
       }
     }
-    // Back-face at lip (-Z outward)
-    mb.addQuad([W, B, -L], [-W, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
-    // Front buried skirt (+Z outward)
-    mb.addQuad([-W, B, 0], [W, B, 0], [W, 0, 0], [-W, 0, 0], snowSide, 0.12, 0);
-    // Bottom cap (-Y outward)
-    mb.addQuad([-W, B, -L], [W, B, -L], [W, B, 0], [-W, B, 0], snowSide, 0.10, 0);
+    // Back-face at lip (-Z outward) + bottom cap (-Y outward)
+    mb.addQuad([WB, B, -L], [-WB, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
+    mb.addQuad([-WB, B, -L], [WB, B, -L], [WB, B, 3.5], [-WB, B, 3.5], snowSide, 0.10, 0);
     return mb.toData();
   }
 
-
   function createStationMesh() {
     const mb = new MeshBuilder();
-    const stone  = [0.36, 0.39, 0.44];
+    const stone  = [0.35, 0.38, 0.43];
     const wood   = [0.46, 0.29, 0.17];
-    const steel  = [0.22, 0.25, 0.30];
+    const woodDk = [0.30, 0.18, 0.10];
+    const steel  = [0.21, 0.24, 0.29];
     const snow   = [0.93, 0.96, 1.00];
-    const win    = [1.00, 0.78, 0.40];
-    const accent = [0.88, 0.26, 0.16];
+    const win    = [1.00, 0.80, 0.42];
+    const accent = [0.88, 0.24, 0.15];
+    const glass  = [0.18, 0.28, 0.38];
 
-    // Large stone foundation & ski terrace
-    mb.addBox(0, -0.4, 0, 16.0, 3.2, 10.5, stone, 0.10, 0);
-    // Main timber & glass upper lodge
-    mb.addBox(0, 3.1, 0, 14.6, 3.8, 9.2, wood, 0.12, 0);
-    // Panoramic warm glowing windows (front & back)
-    for (const sx of [-4.6, -1.6, 1.6, 4.6]) {
-      mb.addBox(sx, 3.2,  4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
-      mb.addBox(sx, 3.2, -4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
+    // Deep stone base + wide wooden panoramic terrace extending in front (-Z)
+    mb.addBox(0, -1.0, 0, 17.5, 4.4, 11.5, stone, 0.10, 0);
+    mb.addBox(0, 1.25, -7.8, 17.5, 0.35, 4.4, woodDk, 0.12, 0);
+    // Terrace wooden railing posts & handrail
+    for (const rx of [-8.2, -5.5, -2.8, 2.8, 5.5, 8.2]) {
+      mb.addBox(rx, 1.9, -9.8, 0.14, 1.1, 0.14, woodDk, 0.1, 0);
     }
-    // Red alpine station fascia band
-    mb.addBox(0, 5.15, 0, 15.2, 0.55, 9.8, accent, 0.25, 0.15);
-    // Cantilevered gondola arrival canopy on front (-Z side)
-    mb.addBox(0, 4.9, -6.4, 9.0, 0.35, 3.6, steel, 0.35, 0);
-    mb.addCylinder(-4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
-    mb.addCylinder( 4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
-    // Pitched snow-covered alpine roof
-    const ex = 8.4, ey = 5.3, ry = 8.4, rz = 5.6;
+    mb.addBox(-5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
+    mb.addBox( 5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
+    // Two terrace picnic tables + alpine umbrellas
+    for (const tx of [-5.8, 5.8]) {
+      mb.addBox(tx, 1.95, -7.8, 1.8, 0.10, 1.0, wood, 0.12, 0);
+      mb.addCylinder(tx, 1.4, 3.6, -7.8, 0.05, 0.05, 6, steel, 0.3, 0);
+      mb.addBox(tx, 3.65, -7.8, 2.4, 0.14, 2.4, accent, 0.2, 0.05);
+    }
+
+    // Main two-level timber & glass summit station lodge
+    mb.addBox(0, 3.4, 0, 15.6, 4.2, 9.6, wood, 0.12, 0);
+    // Panoramic warm glowing windows on all 4 sides
+    for (const sx of [-5.2, -2.0, 2.0, 5.2]) {
+      mb.addBox(sx, 3.4,  4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
+      mb.addBox(sx, 3.4, -4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
+    }
+    for (const sz of [-2.2, 2.2]) {
+      mb.addBox(-7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
+      mb.addBox( 7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
+    }
+    // Red & white alpine station fascia band
+    mb.addBox(0, 5.65, 0, 16.2, 0.65, 10.2, accent, 0.25, 0.16);
+    mb.addBox(0, 5.65, -5.14, 6.4, 0.42, 0.08, snow, 0.2, 0.25);
+
+    // Gondola arrival bay canopy + steel overhead beam + parked red gondola cabin!
+    mb.addBox(0, 5.3, -6.9, 8.2, 0.36, 4.6, steel, 0.35, 0);
+    mb.addCylinder(-3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
+    mb.addCylinder( 3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
+    // Red gondola cabin suspended under the canopy
+    mb.addCylinder(0, 4.2, 5.2, -7.0, 0.07, 0.07, 6, steel, 0.4, 0);
+    mb.addBox(0, 2.9, -7.0, 2.2, 2.1, 1.8, accent, 0.35, 0.08);
+    mb.addBox(0, 3.15, -7.0, 2.26, 0.95, 1.55, glass, 0.85, 0.15);
+
+    // Pitched snow-covered alpine roof + chimney
+    const ex = 9.0, ey = 5.8, ry = 9.1, rz = 6.0;
     mb.addQuad([-ex, ey, rz], [0, ry, rz], [0, ry, -rz], [-ex, ey, -rz], steel, 0.15, 0);
     mb.addQuad([0, ry, rz], [ex, ey, rz], [ex, ey, -rz], [0, ry, -rz], steel, 0.15, 0);
-    mb.addQuad([-ex - 0.1, ey + 0.32, rz + 0.1], [0, ry + 0.32, rz + 0.1], [0, ry + 0.32, -rz - 0.1], [-ex - 0.1, ey + 0.32, -rz - 0.1], snow, 0.22, 0);
-    mb.addQuad([0, ry + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, -rz - 0.1], [0, ry + 0.32, -rz - 0.1], snow, 0.22, 0);
-    // Roof gables
-    mb.addTriangle([-7.3, 5.3, 4.6], [7.3, 5.3, 4.6], [0, 8.2, 4.6], wood, 0.1, 0);
-    mb.addTriangle([7.3, 5.3, -4.6], [-7.3, 5.3, -4.6], [0, 8.2, -4.6], wood, 0.1, 0);
+    mb.addQuad([-ex - 0.1, ey + 0.36, rz + 0.1], [0, ry + 0.36, rz + 0.1], [0, ry + 0.36, -rz - 0.1], [-ex - 0.1, ey + 0.36, -rz - 0.1], snow, 0.22, 0);
+    mb.addQuad([0, ry + 0.36, rz + 0.1], [ex + 0.1, ey + 0.36, rz + 0.1], [ex + 0.1, ey + 0.36, -rz - 0.1], [0, ry + 0.36, -rz - 0.1], snow, 0.22, 0);
+    mb.addTriangle([-7.8, 5.8, 4.8], [7.8, 5.8, 4.8], [0, 8.9, 4.8], wood, 0.1, 0);
+    mb.addTriangle([7.8, 5.8, -4.8], [-7.8, 5.8, -4.8], [0, 8.9, -4.8], wood, 0.1, 0);
+    mb.addBox(-4.6, 8.2, 1.8, 1.1, 2.8, 1.1, stone, 0.1, 0);
+
     // Summit weather/radio antenna mast with glowing beacon
-    mb.addCylinder(5.5, 6.2, 12.2, 0, 0.10, 0.05, 6, steel, 0.4, 0);
-    mb.addBox(5.5, 12.4, 0, 0.30, 0.30, 0.30, [1.0, 0.35, 0.15], 0.5, 1.0);
+    mb.addCylinder(5.8, 6.8, 13.8, 0, 0.11, 0.05, 6, steel, 0.4, 0);
+    mb.addBox(5.8, 11.4, 0, 1.6, 0.08, 0.08, steel, 0.4, 0);
+    mb.addBox(5.8, 14.0, 0, 0.34, 0.34, 0.34, [1.0, 0.35, 0.15], 0.5, 1.0);
     return mb.toData();
   }
 
@@ -2902,7 +2934,7 @@ const AlpineTerrain = (() => {
 
   function centerX(z) {
     if (map && map.openMountain) return 0.0;
-    return Math.sin(z * 0.0028) * 92.0 + Math.sin(z * 0.0011 + 1.3) * 62.0 + Math.cos(z * 0.0058) * 20.0;
+    return Math.sin(z * 0.0046) * 110.0 + Math.sin(z * 0.0105 + 0.8) * 38.0 + Math.cos(z * 0.0019) * 70.0;
   }
 
   function pisteSplit(z) {
@@ -3040,8 +3072,10 @@ const AlpineTerrain = (() => {
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
 
+    const sideBias = Math.sin(z * 0.0018) * 0.42;
+    const asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
     const wallT = Math.max(0.0, absDx - map.valleyHalf);
-    const valleyU = Math.pow(wallT / map.valleyW, 1.75) * map.valleyH;
+    const valleyU = Math.pow(wallT / map.valleyW, 1.65) * map.valleyH * asymMult;
 
     const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * map.macro;
     const rollers = Math.sin(z * 0.026 + x * 0.012) * map.roll * (1.0 - AlpineMath.smoothstep(map.valleyHalf - 3.0, map.valleyHalf + 62.0, absDx));
@@ -3088,6 +3122,35 @@ const AlpineTerrain = (() => {
 
   function getHeight(x, z, lodDist = 0) {
     const base = getBaseHeight(x, z, lodDist);
+    if (map.openMountain) {
+      const r = Math.hypot(x, z);
+      if (r < 80) return base;
+      const ri = Math.round(r / 132) * 6;
+      if (ri < 4) return base;
+      const rr = ri * 22;
+      if (Math.abs(r - rr) > 16) return base;
+      const ang = Math.atan2(x, -z);
+      const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
+      for (let pi = 0; pi < 4; pi++) {
+        const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
+        if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 6.5) continue;
+        const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
+        const aC2 = pAngles[pi] + Math.sin((rr + 11.0) * 0.0045) * 0.14;
+        const rx1 = Math.sin(aC2) * (rr + 11.0), rz1 = -Math.cos(aC2) * (rr + 11.0);
+        const ry0 = getBaseHeight(rx0, rz0, 0), ry1 = getBaseHeight(rx1, rz1, 0);
+        const ddx = rx1 - rx0, ddy = ry1 - ry0, ddz = rz1 - rz0;
+        const yaw = Math.atan2(-ddx, -ddz), pitch = Math.atan2(ddy, Math.hypot(ddx, ddz));
+        const wx = x - rx0, wz = z - rz0;
+        const lx = wx * Math.cos(yaw) - wz * Math.sin(yaw);
+        const lz = wx * Math.sin(yaw) + wz * Math.cos(yaw);
+        const sc = 0.78, L = 14.0 * sc, W = 3.8 * sc;
+        if (Math.abs(lx) <= W && lz <= 0 && lz >= -L) {
+          const t = -lz / L;
+          return Math.max(base, ry0 + (ry1 - ry0) * t + Math.pow(t, 1.7) * 4.2 * sc * Math.cos(pitch));
+        }
+      }
+      return base;
+    }
     if (map.kick <= 0 || z > -40.0) return base;
     const slot = Math.floor(z / map.kickPeriod);
     const r = getRampAt(slot);
@@ -3233,11 +3296,22 @@ const AlpineTerrain = (() => {
         stations.push(0, sy - 0.2, 14, 1.0, 0, 0, 0, 0);
         colliders.push({ x: 0, y: sy, z: 14, r: 6.2, h: 8.5, type: 'chalet' });
       }
-      // Village de 4 chalets d'altitude autour de la place du sommet
+      // Village de 6 chalets & refuges d'altitude autour de la place du sommet
       const village = [
-        [-20, 8,  0.55], [20, 8, -0.55],
-        [-22, -10, 1.35], [22, -10, -1.35]
+        [-20, 12,  0.45], [20, 12, -0.45],
+        [-25, -4,  1.25], [25, -4, -1.25],
+        [-16, 26,  0.15], [16, 26, -0.15]
       ];
+      // 4 arches de départ de pistes autour du sommet (Sud, Est, Ouest, Nord)
+      const starts = [
+        [0, -40, 0], [40, 0, -1.5708], [-40, 0, 1.5708], [0, 40, Math.PI]
+      ];
+      for (const [ax, az, ayaw] of starts) {
+        if (inCell(ax, az)) {
+          const ay = getBaseHeight(ax, az, 0);
+          checkpoints.push(ax, ay, az, 1.0, ayaw, 0, 0, 0);
+        }
+      }
       for (const [vx, vz, vyaw] of village) {
         if (inCell(vx, vz)) {
           const sy = getBaseHeight(vx, vz, 0);
@@ -3263,6 +3337,18 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
+          // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
+          if (ri >= 4 && ri % 6 === 0) {
+            const aC = baseA + Math.sin(rr * 0.0045) * 0.14;
+            const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
+            if (rx0 >= x0 && rx0 < x0 + CELL_SIZE && rz0 >= z0 && rz0 < z0 + CELL_SIZE) {
+              const aC2 = baseA + Math.sin((rr + 11.0) * 0.0045) * 0.14;
+              const rx1 = Math.sin(aC2) * (rr + 11.0), rz1 = -Math.cos(aC2) * (rr + 11.0);
+              const ry0 = getBaseHeight(rx0, rz0, 0), ry1 = getBaseHeight(rx1, rz1, 0);
+              const ddx = rx1 - rx0, ddy = ry1 - ry0, ddz = rz1 - rz0;
+              ramps.push(rx0, ry0, rz0, 0.78, Math.atan2(-ddx, -ddz), Math.atan2(ddy, Math.hypot(ddx, ddz)), 0, 0);
+            }
+          }
           for (const side of [-1, 1]) {
             const [mx, mz] = pisteEdgePt(baseA, rr, side);
             if (mx >= x0 && mx < x0 + CELL_SIZE && mz >= z0 && mz < z0 + CELL_SIZE) {
@@ -3304,7 +3390,7 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < 0.74) continue;
+      if (s.ny < (map.openMountain ? 0.66 : 0.74)) continue;
 
       const scale = 0.85 + rng() * 1.05;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
@@ -3498,15 +3584,24 @@ const AlpineTerrain = (() => {
   }
 
   function gatherCells(centerXPos, centerZPos, radius) {
+    const cCx = Math.floor(centerXPos / CELL_SIZE);
+    const cCz = Math.floor(centerZPos / CELL_SIZE);
     const minCx = Math.floor((centerXPos - radius) / CELL_SIZE);
     const maxCx = Math.floor((centerXPos + radius) / CELL_SIZE);
     const minCz = Math.floor((centerZPos - radius) / CELL_SIZE);
     const maxCz = Math.floor((centerZPos + radius) / CELL_SIZE);
-    const list = [];
+    const coords = [];
     for (let cz = minCz; cz <= maxCz; cz++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
-        list.push(getCellData(cx, cz));
+        const dx = cx - cCx, dz = cz - cCz;
+        coords.push([dx * dx + dz * dz, cx, cz]);
       }
+    }
+    // Toujours charger les cellules les plus PROCHES en premier (les arbres proches ne disparaissent plus jamais!)
+    coords.sort((a, b) => a[0] - b[0]);
+    const list = new Array(coords.length);
+    for (let i = 0; i < coords.length; i++) {
+      list[i] = getCellData(coords[i][1], coords[i][2]);
     }
     return list;
   }
@@ -4862,7 +4957,7 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1900),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 2600),
       rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520),
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),

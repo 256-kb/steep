@@ -7,7 +7,7 @@ const AlpineTerrain = (() => {
 
   function centerX(z) {
     if (map && map.openMountain) return 0.0;
-    return Math.sin(z * 0.0028) * 92.0 + Math.sin(z * 0.0011 + 1.3) * 62.0 + Math.cos(z * 0.0058) * 20.0;
+    return Math.sin(z * 0.0046) * 110.0 + Math.sin(z * 0.0105 + 0.8) * 38.0 + Math.cos(z * 0.0019) * 70.0;
   }
 
   function pisteSplit(z) {
@@ -145,8 +145,10 @@ const AlpineTerrain = (() => {
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
 
+    const sideBias = Math.sin(z * 0.0018) * 0.42;
+    const asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
     const wallT = Math.max(0.0, absDx - map.valleyHalf);
-    const valleyU = Math.pow(wallT / map.valleyW, 1.75) * map.valleyH;
+    const valleyU = Math.pow(wallT / map.valleyW, 1.65) * map.valleyH * asymMult;
 
     const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * map.macro;
     const rollers = Math.sin(z * 0.026 + x * 0.012) * map.roll * (1.0 - AlpineMath.smoothstep(map.valleyHalf - 3.0, map.valleyHalf + 62.0, absDx));
@@ -193,6 +195,35 @@ const AlpineTerrain = (() => {
 
   function getHeight(x, z, lodDist = 0) {
     const base = getBaseHeight(x, z, lodDist);
+    if (map.openMountain) {
+      const r = Math.hypot(x, z);
+      if (r < 80) return base;
+      const ri = Math.round(r / 132) * 6;
+      if (ri < 4) return base;
+      const rr = ri * 22;
+      if (Math.abs(r - rr) > 16) return base;
+      const ang = Math.atan2(x, -z);
+      const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
+      for (let pi = 0; pi < 4; pi++) {
+        const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
+        if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 6.5) continue;
+        const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
+        const aC2 = pAngles[pi] + Math.sin((rr + 11.0) * 0.0045) * 0.14;
+        const rx1 = Math.sin(aC2) * (rr + 11.0), rz1 = -Math.cos(aC2) * (rr + 11.0);
+        const ry0 = getBaseHeight(rx0, rz0, 0), ry1 = getBaseHeight(rx1, rz1, 0);
+        const ddx = rx1 - rx0, ddy = ry1 - ry0, ddz = rz1 - rz0;
+        const yaw = Math.atan2(-ddx, -ddz), pitch = Math.atan2(ddy, Math.hypot(ddx, ddz));
+        const wx = x - rx0, wz = z - rz0;
+        const lx = wx * Math.cos(yaw) - wz * Math.sin(yaw);
+        const lz = wx * Math.sin(yaw) + wz * Math.cos(yaw);
+        const sc = 0.78, L = 14.0 * sc, W = 3.8 * sc;
+        if (Math.abs(lx) <= W && lz <= 0 && lz >= -L) {
+          const t = -lz / L;
+          return Math.max(base, ry0 + (ry1 - ry0) * t + Math.pow(t, 1.7) * 4.2 * sc * Math.cos(pitch));
+        }
+      }
+      return base;
+    }
     if (map.kick <= 0 || z > -40.0) return base;
     const slot = Math.floor(z / map.kickPeriod);
     const r = getRampAt(slot);
@@ -338,11 +369,22 @@ const AlpineTerrain = (() => {
         stations.push(0, sy - 0.2, 14, 1.0, 0, 0, 0, 0);
         colliders.push({ x: 0, y: sy, z: 14, r: 6.2, h: 8.5, type: 'chalet' });
       }
-      // Village de 4 chalets d'altitude autour de la place du sommet
+      // Village de 6 chalets & refuges d'altitude autour de la place du sommet
       const village = [
-        [-20, 8,  0.55], [20, 8, -0.55],
-        [-22, -10, 1.35], [22, -10, -1.35]
+        [-20, 12,  0.45], [20, 12, -0.45],
+        [-25, -4,  1.25], [25, -4, -1.25],
+        [-16, 26,  0.15], [16, 26, -0.15]
       ];
+      // 4 arches de départ de pistes autour du sommet (Sud, Est, Ouest, Nord)
+      const starts = [
+        [0, -40, 0], [40, 0, -1.5708], [-40, 0, 1.5708], [0, 40, Math.PI]
+      ];
+      for (const [ax, az, ayaw] of starts) {
+        if (inCell(ax, az)) {
+          const ay = getBaseHeight(ax, az, 0);
+          checkpoints.push(ax, ay, az, 1.0, ayaw, 0, 0, 0);
+        }
+      }
       for (const [vx, vz, vyaw] of village) {
         if (inCell(vx, vz)) {
           const sy = getBaseHeight(vx, vz, 0);
@@ -368,6 +410,18 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
+          // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
+          if (ri >= 4 && ri % 6 === 0) {
+            const aC = baseA + Math.sin(rr * 0.0045) * 0.14;
+            const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
+            if (rx0 >= x0 && rx0 < x0 + CELL_SIZE && rz0 >= z0 && rz0 < z0 + CELL_SIZE) {
+              const aC2 = baseA + Math.sin((rr + 11.0) * 0.0045) * 0.14;
+              const rx1 = Math.sin(aC2) * (rr + 11.0), rz1 = -Math.cos(aC2) * (rr + 11.0);
+              const ry0 = getBaseHeight(rx0, rz0, 0), ry1 = getBaseHeight(rx1, rz1, 0);
+              const ddx = rx1 - rx0, ddy = ry1 - ry0, ddz = rz1 - rz0;
+              ramps.push(rx0, ry0, rz0, 0.78, Math.atan2(-ddx, -ddz), Math.atan2(ddy, Math.hypot(ddx, ddz)), 0, 0);
+            }
+          }
           for (const side of [-1, 1]) {
             const [mx, mz] = pisteEdgePt(baseA, rr, side);
             if (mx >= x0 && mx < x0 + CELL_SIZE && mz >= z0 && mz < z0 + CELL_SIZE) {
@@ -409,7 +463,7 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < 0.74) continue;
+      if (s.ny < (map.openMountain ? 0.66 : 0.74)) continue;
 
       const scale = 0.85 + rng() * 1.05;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
@@ -603,15 +657,24 @@ const AlpineTerrain = (() => {
   }
 
   function gatherCells(centerXPos, centerZPos, radius) {
+    const cCx = Math.floor(centerXPos / CELL_SIZE);
+    const cCz = Math.floor(centerZPos / CELL_SIZE);
     const minCx = Math.floor((centerXPos - radius) / CELL_SIZE);
     const maxCx = Math.floor((centerXPos + radius) / CELL_SIZE);
     const minCz = Math.floor((centerZPos - radius) / CELL_SIZE);
     const maxCz = Math.floor((centerZPos + radius) / CELL_SIZE);
-    const list = [];
+    const coords = [];
     for (let cz = minCz; cz <= maxCz; cz++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
-        list.push(getCellData(cx, cz));
+        const dx = cx - cCx, dz = cz - cCz;
+        coords.push([dx * dx + dz * dz, cx, cz]);
       }
+    }
+    // Toujours charger les cellules les plus PROCHES en premier (les arbres proches ne disparaissent plus jamais!)
+    coords.sort((a, b) => a[0] - b[0]);
+    const list = new Array(coords.length);
+    for (let i = 0; i < coords.length; i++) {
+      list[i] = getCellData(coords[i][1], coords[i][2]);
     }
     return list;
   }

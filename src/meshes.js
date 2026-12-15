@@ -394,8 +394,14 @@ const AlpineMeshes = (() => {
     const snowTop  = [0.94, 0.97, 1.00];
     const snowSide = [0.80, 0.87, 0.96];
     const lipMark  = [0.94, 0.36, 0.14];
-    const L = 14.0, W = 3.7, H = 4.2, B = -3.8;
+    const L = 14.0, W = 3.8, WB = 5.6, H = 4.2, B = -5.5;
     const steps = 10;
+
+    // Buried entry apron (z = +3.5 down at y = -0.85 rising smoothly to z = 0, y = 0) so front never pokes out!
+    mb.addQuad([-W, -0.85, 3.5], [W, -0.85, 3.5], [W, 0, 0], [-W, 0, 0], snowTop, 0.16, 0);
+    mb.addQuad([-WB, B, 0], [-WB, B, 3.5], [-W, -0.85, 3.5], [-W, 0, 0], snowSide, 0.12, 0);
+    mb.addQuad([ WB, B, 3.5], [ WB, B, 0], [ W, 0, 0], [ W, -0.85, 3.5], snowSide, 0.12, 0);
+    mb.addQuad([-WB, B, 3.5], [WB, B, 3.5], [W, -0.85, 3.5], [-W, -0.85, 3.5], snowSide, 0.12, 0);
 
     for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps;
@@ -404,11 +410,9 @@ const AlpineMeshes = (() => {
       const y1 = Math.pow(t1, 1.7) * H;
       // Top riding deck (+Y outward)
       mb.addQuad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], snowTop, 0.18, 0);
-      // Left sidewall (-X outward)
-      mb.addQuad([-W, B, z1], [-W, B, z0], [-W, y0, z0], [-W, y1, z1], snowSide, 0.12, 0);
-      // Right sidewall (+X outward)
-      mb.addQuad([ W, B, z0], [ W, B, z1], [ W, y1, z1], [ W, y0, z0], snowSide, 0.12, 0);
-      // Crisp orange snowpark edge markers on the upper half near the lip
+      // Flared snow embankments buried deep (-5.5m) into the mountainside
+      mb.addQuad([-WB, B, z1], [-WB, B, z0], [-W, y0, z0], [-W, y1, z1], snowSide, 0.12, 0);
+      mb.addQuad([ WB, B, z0], [ WB, B, z1], [ W, y1, z1], [ W, y0, z0], snowSide, 0.12, 0);
       if (i >= steps - 3) {
         for (const side of [-1, 1]) {
           const xIn = side * (W - 0.24), xOut = side * (W + 0.03);
@@ -417,52 +421,77 @@ const AlpineMeshes = (() => {
         }
       }
     }
-    // Back-face at lip (-Z outward)
-    mb.addQuad([W, B, -L], [-W, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
-    // Front buried skirt (+Z outward)
-    mb.addQuad([-W, B, 0], [W, B, 0], [W, 0, 0], [-W, 0, 0], snowSide, 0.12, 0);
-    // Bottom cap (-Y outward)
-    mb.addQuad([-W, B, -L], [W, B, -L], [W, B, 0], [-W, B, 0], snowSide, 0.10, 0);
+    // Back-face at lip (-Z outward) + bottom cap (-Y outward)
+    mb.addQuad([WB, B, -L], [-WB, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
+    mb.addQuad([-WB, B, -L], [WB, B, -L], [WB, B, 3.5], [-WB, B, 3.5], snowSide, 0.10, 0);
     return mb.toData();
   }
 
-
   function createStationMesh() {
     const mb = new MeshBuilder();
-    const stone  = [0.36, 0.39, 0.44];
+    const stone  = [0.35, 0.38, 0.43];
     const wood   = [0.46, 0.29, 0.17];
-    const steel  = [0.22, 0.25, 0.30];
+    const woodDk = [0.30, 0.18, 0.10];
+    const steel  = [0.21, 0.24, 0.29];
     const snow   = [0.93, 0.96, 1.00];
-    const win    = [1.00, 0.78, 0.40];
-    const accent = [0.88, 0.26, 0.16];
+    const win    = [1.00, 0.80, 0.42];
+    const accent = [0.88, 0.24, 0.15];
+    const glass  = [0.18, 0.28, 0.38];
 
-    // Large stone foundation & ski terrace
-    mb.addBox(0, -0.4, 0, 16.0, 3.2, 10.5, stone, 0.10, 0);
-    // Main timber & glass upper lodge
-    mb.addBox(0, 3.1, 0, 14.6, 3.8, 9.2, wood, 0.12, 0);
-    // Panoramic warm glowing windows (front & back)
-    for (const sx of [-4.6, -1.6, 1.6, 4.6]) {
-      mb.addBox(sx, 3.2,  4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
-      mb.addBox(sx, 3.2, -4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
+    // Deep stone base + wide wooden panoramic terrace extending in front (-Z)
+    mb.addBox(0, -1.0, 0, 17.5, 4.4, 11.5, stone, 0.10, 0);
+    mb.addBox(0, 1.25, -7.8, 17.5, 0.35, 4.4, woodDk, 0.12, 0);
+    // Terrace wooden railing posts & handrail
+    for (const rx of [-8.2, -5.5, -2.8, 2.8, 5.5, 8.2]) {
+      mb.addBox(rx, 1.9, -9.8, 0.14, 1.1, 0.14, woodDk, 0.1, 0);
     }
-    // Red alpine station fascia band
-    mb.addBox(0, 5.15, 0, 15.2, 0.55, 9.8, accent, 0.25, 0.15);
-    // Cantilevered gondola arrival canopy on front (-Z side)
-    mb.addBox(0, 4.9, -6.4, 9.0, 0.35, 3.6, steel, 0.35, 0);
-    mb.addCylinder(-4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
-    mb.addCylinder( 4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
-    // Pitched snow-covered alpine roof
-    const ex = 8.4, ey = 5.3, ry = 8.4, rz = 5.6;
+    mb.addBox(-5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
+    mb.addBox( 5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
+    // Two terrace picnic tables + alpine umbrellas
+    for (const tx of [-5.8, 5.8]) {
+      mb.addBox(tx, 1.95, -7.8, 1.8, 0.10, 1.0, wood, 0.12, 0);
+      mb.addCylinder(tx, 1.4, 3.6, -7.8, 0.05, 0.05, 6, steel, 0.3, 0);
+      mb.addBox(tx, 3.65, -7.8, 2.4, 0.14, 2.4, accent, 0.2, 0.05);
+    }
+
+    // Main two-level timber & glass summit station lodge
+    mb.addBox(0, 3.4, 0, 15.6, 4.2, 9.6, wood, 0.12, 0);
+    // Panoramic warm glowing windows on all 4 sides
+    for (const sx of [-5.2, -2.0, 2.0, 5.2]) {
+      mb.addBox(sx, 3.4,  4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
+      mb.addBox(sx, 3.4, -4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
+    }
+    for (const sz of [-2.2, 2.2]) {
+      mb.addBox(-7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
+      mb.addBox( 7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
+    }
+    // Red & white alpine station fascia band
+    mb.addBox(0, 5.65, 0, 16.2, 0.65, 10.2, accent, 0.25, 0.16);
+    mb.addBox(0, 5.65, -5.14, 6.4, 0.42, 0.08, snow, 0.2, 0.25);
+
+    // Gondola arrival bay canopy + steel overhead beam + parked red gondola cabin!
+    mb.addBox(0, 5.3, -6.9, 8.2, 0.36, 4.6, steel, 0.35, 0);
+    mb.addCylinder(-3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
+    mb.addCylinder( 3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
+    // Red gondola cabin suspended under the canopy
+    mb.addCylinder(0, 4.2, 5.2, -7.0, 0.07, 0.07, 6, steel, 0.4, 0);
+    mb.addBox(0, 2.9, -7.0, 2.2, 2.1, 1.8, accent, 0.35, 0.08);
+    mb.addBox(0, 3.15, -7.0, 2.26, 0.95, 1.55, glass, 0.85, 0.15);
+
+    // Pitched snow-covered alpine roof + chimney
+    const ex = 9.0, ey = 5.8, ry = 9.1, rz = 6.0;
     mb.addQuad([-ex, ey, rz], [0, ry, rz], [0, ry, -rz], [-ex, ey, -rz], steel, 0.15, 0);
     mb.addQuad([0, ry, rz], [ex, ey, rz], [ex, ey, -rz], [0, ry, -rz], steel, 0.15, 0);
-    mb.addQuad([-ex - 0.1, ey + 0.32, rz + 0.1], [0, ry + 0.32, rz + 0.1], [0, ry + 0.32, -rz - 0.1], [-ex - 0.1, ey + 0.32, -rz - 0.1], snow, 0.22, 0);
-    mb.addQuad([0, ry + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, -rz - 0.1], [0, ry + 0.32, -rz - 0.1], snow, 0.22, 0);
-    // Roof gables
-    mb.addTriangle([-7.3, 5.3, 4.6], [7.3, 5.3, 4.6], [0, 8.2, 4.6], wood, 0.1, 0);
-    mb.addTriangle([7.3, 5.3, -4.6], [-7.3, 5.3, -4.6], [0, 8.2, -4.6], wood, 0.1, 0);
+    mb.addQuad([-ex - 0.1, ey + 0.36, rz + 0.1], [0, ry + 0.36, rz + 0.1], [0, ry + 0.36, -rz - 0.1], [-ex - 0.1, ey + 0.36, -rz - 0.1], snow, 0.22, 0);
+    mb.addQuad([0, ry + 0.36, rz + 0.1], [ex + 0.1, ey + 0.36, rz + 0.1], [ex + 0.1, ey + 0.36, -rz - 0.1], [0, ry + 0.36, -rz - 0.1], snow, 0.22, 0);
+    mb.addTriangle([-7.8, 5.8, 4.8], [7.8, 5.8, 4.8], [0, 8.9, 4.8], wood, 0.1, 0);
+    mb.addTriangle([7.8, 5.8, -4.8], [-7.8, 5.8, -4.8], [0, 8.9, -4.8], wood, 0.1, 0);
+    mb.addBox(-4.6, 8.2, 1.8, 1.1, 2.8, 1.1, stone, 0.1, 0);
+
     // Summit weather/radio antenna mast with glowing beacon
-    mb.addCylinder(5.5, 6.2, 12.2, 0, 0.10, 0.05, 6, steel, 0.4, 0);
-    mb.addBox(5.5, 12.4, 0, 0.30, 0.30, 0.30, [1.0, 0.35, 0.15], 0.5, 1.0);
+    mb.addCylinder(5.8, 6.8, 13.8, 0, 0.11, 0.05, 6, steel, 0.4, 0);
+    mb.addBox(5.8, 11.4, 0, 1.6, 0.08, 0.08, steel, 0.4, 0);
+    mb.addBox(5.8, 14.0, 0, 0.34, 0.34, 0.34, [1.0, 0.35, 0.15], 0.5, 1.0);
     return mb.toData();
   }
 

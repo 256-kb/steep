@@ -52,7 +52,7 @@ const AlpineShaders = (() => {
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
 
     float centerX(float z) {
-      return sin(z * 0.0028) * 92.0 + sin(z * 0.0011 + 1.3) * 62.0 + cos(z * 0.0058) * 20.0;
+      return sin(z * 0.0046) * 110.0 + sin(z * 0.0105 + 0.8) * 38.0 + cos(z * 0.0019) * 70.0;
     }
 
     float corridorSplit(float z) {
@@ -104,8 +104,11 @@ const AlpineShaders = (() => {
       float dx = xz.x - centerX(xz.y);
       float absDx = abs(dx);
 
+      // Flanc de vraie montagne asymétrique (un côté montagneux, l'autre plus ouvert sur la vallée, alternant au fil des virages)
+      float sideBias = sin(xz.y * 0.0018) * 0.42;
+      float asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
       float wallT = max(0.0, absDx - uMapA.y);
-      float valleyU = pow(wallT / uMapA.z, 1.75) * uMapA.w;
+      float valleyU = pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult;
 
       float macro = fbm2D(xz * 0.006) * uMapB.x;
       float rollers = sin(xz.y * 0.026 + xz.x * 0.012) * uMapB.y * (1.0 - smoothstep(uMapA.y - 3.0, uMapA.y + 62.0, absDx));
