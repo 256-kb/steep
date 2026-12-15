@@ -571,3 +571,5 @@ html, body {
 .upg-dot.on { background: #fff; }
 .upg-btn { min-width: 92px; text-align: center; }
 .upg-btn:disabled { opacity: 0.45; cursor: default; }
+
+.shop-tag { font-size: 11px; color: var(--ink-muted); text-align: center; line-height: 1.2; }

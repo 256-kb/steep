@@ -620,6 +620,7 @@ const AlpineGame = (() => {
           return `<button type="button" class="${cls}" data-id="${it.id}">
             <span class="shop-swatch" style="background:${it.hex}"></span>
             <span class="shop-name">${it.name}</span>
+            <span class="shop-tag">${it.tag || ''}</span>
             <span class="shop-price">${lbl}</span>
           </button>`;
         }).join('');
