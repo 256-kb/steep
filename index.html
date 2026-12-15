@@ -1468,6 +1468,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 
@@ -1576,6 +1577,17 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
+      // Vrai éclairage souterrain dans les tunnels Black Hole : bloque le soleil + projette des halos chauds sous chaque lampe !
+      if (uTunnelSpan.z > 0.5 && vWorldPos.z <= uTunnelSpan.x && vWorldPos.z >= uTunnelSpan.y) {
+        float tCenter = abs(vWorldPos.x - uTunnelSpan.w);
+        float inTun = smoothstep(7.2, 5.2, tCenter) * smoothstep(uTunnelSpan.x, uTunnelSpan.x - 4.0, vWorldPos.z) * smoothstep(uTunnelSpan.y, uTunnelSpan.y + 4.0, vWorldPos.z);
+        if (inTun > 0.01) {
+          float lampPool = pow(0.5 + 0.5 * cos((vWorldPos.z - uTunnelSpan.x) * 0.4488), 4.0);
+          vec3 tunColor = albedo * (vec3(0.08, 0.09, 0.12) + vec3(1.00, 0.74, 0.36) * (0.28 + 1.15 * lampPool));
+          color = mix(color, tunColor, inTun * 0.94);
+        }
+      }
+
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
       fragColor = vec4(color, 1.0);
     }
@@ -1646,6 +1658,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 
@@ -2486,20 +2499,20 @@ const AlpineMeshes = (() => {
   }
 
   function createTunnelMesh() {
-    // Vrai "Black Hole" : tunnel de ski style tunnel de train (42 m, neige au sol, voûte sombre, lumières chaudes)
+    // Segment de tunnel souterrain courbe de 14 m (enchaîné x8 = tunnel courbe de 112 m DANS une vraie crête rocheuse!)
     const mb = new MeshBuilder();
-    const rockOut  = [0.27, 0.29, 0.34];
-    const stoneRim = [0.40, 0.42, 0.46];
-    const vaultIn  = [0.10, 0.11, 0.14];
-    const snowCap  = [0.93, 0.96, 1.00];
-    const lampCol  = [1.00, 0.85, 0.45];
-    const portal   = [0.92, 0.34, 0.12];
+    const rockOut  = [0.24, 0.26, 0.31];
+    const rockDark = [0.16, 0.18, 0.22];
+    const vaultIn  = [0.07, 0.08, 0.10];
+    const snowTop  = [0.92, 0.96, 1.00];
+    const lampCol  = [1.00, 0.82, 0.42];
+    const stripe   = [0.92, 0.34, 0.12];
 
-    const L = 42.0;
-    const rInX = 5.8, rInY = 6.2;
-    const rOutX = 11.2, rOutY = 10.6;
+    const L = 14.5; // slight 0.5m overlap between segments so curves have zero gaps!
+    const rInX = 6.2, rInY = 6.4;
+    const rOutX = 24.0, rOutY = 18.5; // Massive mountain ridge mass covering the tunnel!
     const segs = 12;
-    const baseB = -5.5;
+    const baseB = -6.5;
 
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI;
@@ -2509,67 +2522,109 @@ const AlpineMeshes = (() => {
 
       const ix0 = -c0 * rInX, iy0 = s0 * rInY;
       const ix1 = -c1 * rInX, iy1 = s1 * rInY;
-      const ox0 = -c0 * rOutX, oy0 = s0 * rOutY;
-      const ox1 = -c1 * rOutX, oy1 = s1 * rOutY;
+      // Organic sculpted mountain ridge profile outside
+      const ox0 = -c0 * rOutX, oy0 = Math.pow(s0, 0.78) * rOutY - (1.0 - s0) * 3.5;
+      const ox1 = -c1 * rOutX, oy1 = Math.pow(s1, 0.78) * rOutY - (1.0 - s1) * 3.5;
 
-      // Inner dark stone vault — INWARD normal so 100% visible when skiing inside the tunnel!
-      mb.addQuad([ix1, iy1, 0], [ix0, iy0, 0], [ix0, iy0, -L], [ix1, iy1, -L], vaultIn, 0.10, 0);
-      // Outer sculpted snowy mountain ridge arch — OUTWARD normal!
-      const isTop = (s0 + s1) * 0.5 > 0.52;
-      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], isTop ? snowCap : rockOut, isTop ? 0.20 : 0.10, 0);
-      // Train-tunnel style stone portal facade at entry (+Z) & exit (-Z)
-      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], stoneRim, 0.14, 0);
-      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], stoneRim, 0.14, 0);
+      // Dark stone vault inside (inward normal -> 100% solid & dark inside!)
+      mb.addQuad([ix1, iy1, 0], [ix0, iy0, 0], [ix0, iy0, -L], [ix1, iy1, -L], vaultIn, 0.08, 0);
+      // Huge mountain ridge exterior (snowy crest on top, granite cliffs on flanks)
+      const midS = (s0 + s1) * 0.5;
+      const extCol = midS > 0.68 ? snowTop : (midS > 0.42 ? rockOut : rockDark);
+      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], extCol, midS > 0.68 ? 0.18 : 0.08, 0);
+      // Front & rear stone rock faces connecting inner vault to mountain ridge
+      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], rockOut, 0.10, 0);
+      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], rockOut, 0.10, 0);
     }
 
-    // Thick buried side embankments down to -5.5m so tunnel sits seamlessly in the mountain
+    // Deep buried rock foundations left & right so tunnel never floats on any slope
     for (const side of [-1, 1]) {
       const ix = side * rInX, ox = side * rOutX;
-      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.5, L, rockOut, 0.1, 0);
+      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.5, L, rockDark, 0.08, 0);
+      // Subtle reflective safety strips along lower inner tunnel wall
+      mb.addBox(side * (rInX - 0.08), 1.1, -L * 0.5, 0.10, 0.14, L * 0.65, stripe, 0.3, 0.55);
     }
 
-    // Entry portal trim & glowing interior ceiling lamps
-    mb.addBox(-rInX - 0.35, 2.3, 0.12, 0.55, 4.6, 0.22, portal, 0.25, 0.35);
-    mb.addBox( rInX + 0.35, 2.3, 0.12, 0.55, 4.6, 0.22, portal, 0.25, 0.35);
-    for (const lz of [-5.0, -13.0, -21.0, -29.0, -37.0]) {
-      mb.addBox(0, rInY - 0.16, lz, 1.5, 0.16, 0.55, lampCol, 0.4, 1.0);
-    }
+    // Warm glowing overhead tunnel light fixture (1 per 14m segment)
+    mb.addBox(0, rInY - 0.16, -L * 0.5, 1.8, 0.18, 0.65, lampCol, 0.4, 1.0);
     return mb.toData();
   }
 
   function createGroomerMesh() {
-    // Dameuse alpine rouge (PistenBully) avec chenilles, cabine vitrée, gyrophare orange, phares, lame avant & fraise arrière
+    // Dameuse PistenBully 600 détaillée (chenilles + galets, cabine vitrée inclinée, rampe de phares, gyrophare, lame articulée, fraise)
     const mb = new MeshBuilder();
-    const red    = [0.86, 0.16, 0.13];
-    const dark   = [0.13, 0.15, 0.18];
-    const steel  = [0.46, 0.50, 0.56];
-    const glass  = [0.16, 0.24, 0.34];
-    const beacon = [1.00, 0.62, 0.08];
-    const light  = [1.00, 0.96, 0.80];
+    const red    = [0.88, 0.15, 0.12];
+    const redDk  = [0.62, 0.10, 0.09];
+    const dark   = [0.12, 0.14, 0.17];
+    const steel  = [0.54, 0.58, 0.64];
+    const glass  = [0.14, 0.22, 0.32];
+    const beacon = [1.00, 0.58, 0.06];
+    const light  = [1.00, 0.96, 0.82];
 
-    // Twin wide caterpillar tracks (chenilles)
-    for (const sx of [-1.45, 1.45]) {
-      mb.addBox(sx, 0.42, 0.0, 0.95, 0.82, 4.2, dark, 0.18, 0);
-      mb.addBox(sx, 0.42, 0.0, 1.00, 0.14, 3.8, steel, 0.35, 0);
+    // Helper for horizontal cylinder wheel along X
+    const addWheelX = (x0, x1, cy, cz, r, col) => {
+      const segs = 8;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+        const y0 = cy + Math.cos(a0) * r, z0 = cz + Math.sin(a0) * r;
+        const y1 = cy + Math.cos(a1) * r, z1 = cz + Math.sin(a1) * r;
+        mb.addQuad([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1], col, 0.3, 0);
+        mb.addTriangle([x0, cy, cz], [x0, y1, z1], [x0, y0, z0], col, 0.25, 0);
+        mb.addTriangle([x1, cy, cz], [x1, y0, z0], [x1, y1, z1], col, 0.25, 0);
+      }
+    };
+
+    // 1. Wide twin caterpillar tracks + bogie wheels + metallic snow cleats
+    for (const sx of [-1.42, 1.42]) {
+      mb.addBox(sx, 0.44, 0.05, 0.96, 0.14, 3.85, dark, 0.2, 0);
+      mb.addBox(sx, 0.86, 0.05, 0.96, 0.12, 3.65, dark, 0.2, 0);
+      mb.addBox(sx, 0.62, 0.05, 0.26, 0.42, 3.40, steel, 0.35, 0);
+      for (const wz of [-1.55, -0.75, 0.05, 0.85, 1.65]) {
+        addWheelX(sx - 0.44, sx + 0.44, 0.48, wz, 0.34, wz === 1.65 ? redDk : dark);
+      }
+      // Track grouser bars (barrettes métalliques)
+      for (let gz = -1.6; gz <= 1.7; gz += 0.42) {
+        mb.addBox(sx, 0.94, gz, 1.02, 0.05, 0.08, steel, 0.45, 0);
+      }
     }
-    // Red chassis & rear engine deck
-    mb.addBox(0, 1.05, 0.35, 2.1, 0.72, 3.6, red, 0.32, 0);
-    // Forward panoramic operator cab
-    mb.addBox(0, 1.92, -0.75, 1.95, 1.15, 1.75, red, 0.32, 0);
-    mb.addBox(0, 2.00, -1.64, 1.72, 0.76, 0.08, glass, 0.92, 0.08);
-    mb.addBox(-0.99, 2.00, -0.75, 0.06, 0.72, 1.35, glass, 0.92, 0.06);
-    mb.addBox( 0.99, 2.00, -0.75, 0.06, 0.72, 1.35, glass, 0.92, 0.06);
-    // Glowing orange roof beacons & front headlights
-    mb.addBox(-0.55, 2.66, -0.75, 0.26, 0.28, 0.26, beacon, 0.5, 1.0);
-    mb.addBox( 0.55, 2.66, -0.75, 0.26, 0.28, 0.26, beacon, 0.5, 1.0);
-    mb.addBox(-0.68, 2.38, -1.66, 0.26, 0.18, 0.08, light, 0.5, 1.0);
-    mb.addBox( 0.68, 2.38, -1.66, 0.26, 0.18, 0.08, light, 0.5, 1.0);
-    // Front curved snow-plow blade (lame avant)
-    mb.addBox(0, 0.62, -2.55, 4.3, 1.05, 0.18, steel, 0.45, 0);
-    mb.addBox(0, 0.55, -2.15, 0.22, 0.22, 0.85, dark, 0.3, 0);
-    // Rear wide corduroy snow-tiller finisher (fraise arrière)
-    mb.addBox(0, 0.38, 2.65, 4.5, 0.48, 0.95, red, 0.28, 0);
-    mb.addBox(0, 0.18, 3.05, 4.6, 0.22, 0.35, dark, 0.2, 0);
+
+    // 2. Sculpted chassis + tapered rear engine hood + exhaust stack
+    mb.addBox(0, 1.08, 0.42, 1.92, 0.56, 3.55, red, 0.32, 0);
+    mb.addBox(0, 1.48, 0.95, 1.68, 0.46, 2.15, redDk, 0.28, 0);
+    mb.addBox(0, 1.52, 2.04, 1.42, 0.36, 0.06, dark, 0.2, 0); // grille arrière
+    mb.addCylinder(0.72, 1.55, 2.65, 0.35, 0.06, 0.055, 6, steel, 0.55, 0); // échappement
+
+    // 3. Sloped aerodynamic panoramic cab (angled front windshield, not a flat cube!)
+    const cabB = 1.32, cabT = 2.52;
+    mb.addBox(0, 1.88, -0.52, 2.05, 1.12, 1.32, red, 0.34, 0);
+    // Sloped front nose + panoramic angled windshield quads
+    mb.addQuad([-0.98, cabB, -1.68], [0.98, cabB, -1.68], [0.92, cabT - 0.08, -1.20], [-0.92, cabT - 0.08, -1.20], glass, 0.95, 0.08);
+    mb.addQuad([-0.98, cabB, -1.18], [-0.98, cabB, -1.68], [-0.92, cabT - 0.08, -1.20], [-0.92, cabT - 0.08, -1.18], red, 0.3, 0);
+    mb.addQuad([ 0.98, cabB, -1.68], [ 0.98, cabB, -1.18], [ 0.92, cabT - 0.08, -1.18], [ 0.92, cabT - 0.08, -1.20], red, 0.3, 0);
+    // Side cab windows & wing mirrors
+    mb.addBox(-1.04, 1.96, -0.62, 0.05, 0.72, 1.05, glass, 0.92, 0.06);
+    mb.addBox( 1.04, 1.96, -0.62, 0.05, 0.72, 1.05, glass, 0.92, 0.06);
+    mb.addBox(-1.26, 2.05, -1.10, 0.14, 0.32, 0.08, dark, 0.3, 0);
+    mb.addBox( 1.26, 2.05, -1.10, 0.14, 0.32, 0.08, dark, 0.3, 0);
+    // Roof rack + 4 bright work floodlights + twin amber beacons
+    mb.addBox(0, 2.52, -0.62, 1.92, 0.10, 1.25, dark, 0.3, 0);
+    for (const lx of [-0.72, -0.26, 0.26, 0.72]) {
+      mb.addBox(lx, 2.64, -1.22, 0.22, 0.14, 0.12, light, 0.5, 1.0);
+    }
+    mb.addBox(-0.62, 2.74, -0.55, 0.24, 0.28, 0.24, beacon, 0.5, 1.0);
+    mb.addBox( 0.62, 2.74, -0.55, 0.24, 0.28, 0.24, beacon, 0.5, 1.0);
+
+    // 4. Articulated 3-section curved front snow-plow blade (lame avant + ailes inclinées + vérins)
+    mb.addBox(0, 0.56, -2.55, 2.6, 1.02, 0.16, steel, 0.48, 0);
+    mb.addBox(-1.68, 0.56, -2.35, 1.05, 1.02, 0.16, steel, 0.48, 0);
+    mb.addBox( 1.68, 0.56, -2.35, 1.05, 1.02, 0.16, steel, 0.48, 0);
+    mb.addBox(-0.48, 0.58, -2.02, 0.16, 0.18, 0.95, dark, 0.35, 0);
+    mb.addBox( 0.48, 0.58, -2.02, 0.16, 0.18, 0.95, dark, 0.35, 0);
+
+    // 5. Rear hydraulic corduroy tiller finisher (fraise arrière + volets rouges)
+    mb.addBox(0, 0.50, 2.48, 0.85, 0.24, 0.75, dark, 0.3, 0);
+    mb.addBox(0, 0.38, 2.95, 4.6, 0.42, 0.78, red, 0.3, 0);
+    mb.addBox(0, 0.14, 3.32, 4.75, 0.18, 0.28, dark, 0.2, 0);
     return mb.toData();
   }
 
@@ -3255,6 +3310,23 @@ const AlpineTerrain = (() => {
     };
   }
 
+  // Tunnels souterrains courbes ("Black Hole" de 112 m, 1 tous les ~1050 m) — pas trop fréquents !
+  const TUNNEL_STEP = 1050;
+  const TUNNEL_LEN  = 112; // 8 segments courbes de 14 m
+  function getTunnelSpanForZ(z) {
+    if (!map || map.openMountain || map.id === 'extreme' || z > -240) return null;
+    const tk = Math.floor((z - 180) / TUNNEL_STEP);
+    if (tk >= 0) return null;
+    const zStart = tk * TUNNEL_STEP + 180;
+    const zEnd = zStart - TUNNEL_LEN;
+    if (z <= zStart + 18 && z >= zEnd - 18) {
+      const sp = pisteSplit(z);
+      const cx = centerX(z) + (sp > 4 ? sp : 0);
+      return { zStart, zEnd, cx, halfW: 5.7, active: z <= zStart && z >= zEnd };
+    }
+    return null;
+  }
+
   function getCheckpointAt(k) {
     const z = -k * 120;
     const sp = pisteSplit(z);
@@ -3693,47 +3765,51 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Tunnels "Black Hole" (style tunnel de train enneigé) sur Snowpark, Easy, Normal, Hard et Libre !
+    // Tunnels "Black Hole" souterrains courbes (8 segments de 14 m = 112 m DANS la montagne, 1 tous les ~1050 m)
     if (!map.openMountain && map.id !== 'extreme') {
-      const tStep = 420;
-      const tMin = Math.floor((z0 - 50) / tStep);
-      const tMax = Math.floor((z0 + CELL_SIZE) / tStep);
-      for (let tk = tMin; tk <= tMax; tk++) {
+      const tkMin = Math.floor((z0 - TUNNEL_LEN - 200) / TUNNEL_STEP);
+      const tkMax = Math.floor((z0 + CELL_SIZE) / TUNNEL_STEP);
+      for (let tk = tkMin; tk <= tkMax; tk++) {
         if (tk >= 0) continue;
-        const tz0 = tk * tStep + 140;
-        if (tz0 > -150 || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-        const tsp = pisteSplit(tz0);
-        const tx0 = centerX(tz0) + (tsp > 4 ? tsp : 0);
-        if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
-        const tz1 = tz0 - 42.0;
-        const tsp1 = pisteSplit(tz1);
-        const tx1 = centerX(tz1) + (tsp1 > 4 ? tsp1 : 0);
-        const ty0 = getBaseHeight(tx0, tz0, 0);
-        const ty1 = getBaseHeight(tx1, tz1, 0);
-        const dx = tx1 - tx0, dy = ty1 - ty0, dz = -42.0;
-        const horiz = Math.hypot(dx, dz);
-        const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, horiz);
-        tunnels.push(tx0, ty0, tz0, horiz / 42.0, yaw, pitch, 0, 0);
-        clearZones.push([tx0, tz0 - 21, 26.0]);
+        const zStart = tk * TUNNEL_STEP + 180;
+        if (zStart > -240) continue;
+        for (let seg = 0; seg < 8; seg++) {
+          const tz0 = zStart - seg * 14.0;
+          if (tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
+          const sp0 = pisteSplit(tz0);
+          const tx0 = centerX(tz0) + (sp0 > 4 ? sp0 : 0);
+          if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
+          const tz1 = tz0 - 14.0;
+          const sp1 = pisteSplit(tz1);
+          const tx1 = centerX(tz1) + (sp1 > 4 ? sp1 : 0);
+          const ty0 = getBaseHeight(tx0, tz0, 0);
+          const ty1 = getBaseHeight(tx1, tz1, 0);
+          const dx = tx1 - tx0, dy = ty1 - ty0, dz = -14.0;
+          const horiz = Math.hypot(dx, dz);
+          tunnels.push(tx0, ty0, tz0, horiz / 14.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+          clearZones.push([tx0, tz0 - 7, 26.0]);
+        }
       }
     } else if (map.openMountain) {
-      // Tunnels "Black Hole" sur les 4 pistes du mode Libre (à 220 m et 540 m du sommet)
-      const pAnglesT = [0.0, -1.5708, 1.5708, Math.PI];
-      for (const rr of [220, 540]) {
-        for (let pi = 0; pi < 4; pi++) {
-          const a0 = pAnglesT[pi] + Math.sin(rr * 0.0045) * 0.14;
-          const tx0 = Math.sin(a0) * rr, tz0 = -Math.cos(a0) * rr;
+      // 2 tunnels souterrains courbes sur les pistes Sud & Ouest du mode Libre (à 280 m du sommet, 6 segments = 84 m)
+      for (const baseA of [0.0, -1.5708]) {
+        for (let seg = 0; seg < 6; seg++) {
+          const rr0 = 280 + seg * 14.0;
+          const a0 = baseA + Math.sin(rr0 * 0.0045) * 0.14;
+          const tx0 = Math.sin(a0) * rr0, tz0 = -Math.cos(a0) * rr0;
           if (tx0 < x0 || tx0 >= x0 + CELL_SIZE || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-          const a1 = pAnglesT[pi] + Math.sin((rr + 42.0) * 0.0045) * 0.14;
-          const tx1 = Math.sin(a1) * (rr + 42.0), tz1 = -Math.cos(a1) * (rr + 42.0);
+          const rr1 = rr0 + 14.0;
+          const a1 = baseA + Math.sin(rr1 * 0.0045) * 0.14;
+          const tx1 = Math.sin(a1) * rr1, tz1 = -Math.cos(a1) * rr1;
           const ty0 = getBaseHeight(tx0, tz0, 0), ty1 = getBaseHeight(tx1, tz1, 0);
           const dx = tx1 - tx0, dy = ty1 - ty0, dz = tz1 - tz0;
           const horiz = Math.hypot(dx, dz);
-          tunnels.push(tx0, ty0, tz0, horiz / 42.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
-          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 26.0]);
+          tunnels.push(tx0, ty0, tz0, horiz / 14.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 24.0]);
         }
       }
     }
+
     // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
     if (rng() < map.chalets) {
       const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
@@ -3781,6 +3857,8 @@ const AlpineTerrain = (() => {
         const dP = distToCorridorPiste(x, z);
         // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
         if (dP < hwP + 1.8) continue;
+        const tnChk = getTunnelSpanForZ(z);
+        if (tnChk && Math.abs(x - tnChk.cx) < 26.0) continue;
         onSplitIsland = pisteSplit(z) > 10 && distCenter < pisteSplit(z) - hwP * 0.5;
       }
 
@@ -3997,6 +4075,8 @@ const AlpineTerrain = (() => {
     centerX,
     pisteSplit,
     pisteHalfW,
+    getTunnelSpanForZ,
+    getBaseHeight,
     getHeight,
     MAPS,
     setMap,
@@ -4386,6 +4466,22 @@ const AlpinePhysics = (() => {
               break outerRail;
             }
           }
+        }
+      }
+
+      // Murs & plafond solides à l'intérieur des tunnels Black Hole (impossible de passer à travers!)
+      const tun = AlpineTerrain.getTunnelSpanForZ && AlpineTerrain.getTunnelSpanForZ(state.z);
+      if (tun && tun.active) {
+        const offT = state.x - tun.cx;
+        const maxOff = tun.halfW - 0.75;
+        if (Math.abs(offT) > maxOff) {
+          state.x = tun.cx + Math.sign(offT) * maxOff;
+          if (offT * state.vx > 0) state.vx *= -0.25;
+        }
+        const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.4;
+        if (state.y > ceilY) {
+          state.y = ceilY;
+          if (state.vy > 0) state.vy = -1.0;
         }
       }
 
@@ -5253,8 +5349,8 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
-      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uTunnelSpan']),
+      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uTunnelSpan']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
@@ -5352,7 +5448,7 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
-      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 12),
+      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 32),
       groomers:    createInstancedProp(AlpineMeshes.createGroomerMesh(), 8),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
@@ -6335,13 +6431,15 @@ const AlpineGame = (() => {
             const rx0 = Math.cos(a0), rz0 = Math.sin(a0);
             const side = (i % 2 === 0 ? 1 : -1) * 7.5;
             const gx = dx0 * rr + rx0 * side, gz = dz0 * rr + rz0 * side;
-            const gx2 = gx + dx0 * 4.0, gz2 = gz + dz0 * 4.0;
-            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const gxA = gx - dx0 * 4.0, gzA = gz - dz0 * 4.0;
+            const gxB = gx + dx0 * 4.0, gzB = gz + dz0 * 4.0;
+            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
+            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
             const idx = gr.active * 8;
             gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
             gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), -(gz2 - gz));
-            gr.instData[idx + 5] = Math.atan2(gy2 - gy, 4.0);
+            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), -(gzB - gzA));
+            gr.instData[idx + 5] = Math.atan2(gyB - gyA, 8.0);
             gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
             gr.active++;
           }
@@ -6356,16 +6454,17 @@ const AlpineGame = (() => {
             if (gz > -65) continue;
             const side = ((Math.abs(Math.floor(gz / gSpace)) % 2 === 0) ? 1 : -1);
             const sp0 = AlpineTerrain.pisteSplit(gz);
-            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.58);
-            const gz2 = gz - 4.0;
-            const sp1 = AlpineTerrain.pisteSplit(gz2);
-            const gx2 = AlpineTerrain.centerX(gz2) + side * (sp1 + hw * 0.58);
-            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.42);
+            const gzA = gz + 4.0, gzB = gz - 4.0;
+            const gxA = AlpineTerrain.centerX(gzA) + side * (AlpineTerrain.pisteSplit(gzA) + hw * 0.42);
+            const gxB = AlpineTerrain.centerX(gzB) + side * (AlpineTerrain.pisteSplit(gzB) + hw * 0.42);
+            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
+            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
             const idx = gr.active * 8;
             gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
             gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), 4.0);
-            gr.instData[idx + 5] = Math.atan2(gy2 - gy, Math.hypot(gx2 - gx, 4.0));
+            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), 8.0);
+            gr.instData[idx + 5] = Math.atan2(gyB - gyA, Math.hypot(gxB - gxA, 8.0));
             gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
             gr.active++;
           }
@@ -6572,9 +6671,14 @@ const AlpineGame = (() => {
         if (rawCamY < minCamY) {
           camPos[1] = minCamY;
           if (camBase[1] < minCamY) camBase[1] = minCamY;
-          if (camSpringVel < 0) camSpringVel *= -0.25; // rebondit au lieu de traverser la neige
+          if (camSpringVel < 0) camSpringVel *= -0.25;
         } else {
           camPos[1] = rawCamY;
+        }
+        const camTun = AlpineTerrain.getTunnelSpanForZ(camPos[2]);
+        if (camTun && camTun.active) {
+          camPos[0] = AlpineMath.clamp(camPos[0], camTun.cx - 4.4, camTun.cx + 4.4);
+          camPos[1] = Math.min(camPos[1], gActual + 4.8);
         }
 
         camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);
@@ -6707,6 +6811,9 @@ const AlpineGame = (() => {
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
+      const actTun = AlpineTerrain.getTunnelSpanForZ(st.z);
+      if (actTun) gl.uniform4f(U.terrain.uTunnelSpan, actTun.zStart, actTun.zEnd, 1.0, actTun.cx);
+      else gl.uniform4f(U.terrain.uTunnelSpan, 0, 0, 0, 0);
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
       // Distant Horizons 3D outer mountain range (1.1 km -> 8.6 km!)

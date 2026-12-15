@@ -108,8 +108,8 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
-      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uTunnelSpan']),
+      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uTunnelSpan']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
@@ -207,7 +207,7 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
-      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 12),
+      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 32),
       groomers:    createInstancedProp(AlpineMeshes.createGroomerMesh(), 8),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
@@ -1190,13 +1190,15 @@ const AlpineGame = (() => {
             const rx0 = Math.cos(a0), rz0 = Math.sin(a0);
             const side = (i % 2 === 0 ? 1 : -1) * 7.5;
             const gx = dx0 * rr + rx0 * side, gz = dz0 * rr + rz0 * side;
-            const gx2 = gx + dx0 * 4.0, gz2 = gz + dz0 * 4.0;
-            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const gxA = gx - dx0 * 4.0, gzA = gz - dz0 * 4.0;
+            const gxB = gx + dx0 * 4.0, gzB = gz + dz0 * 4.0;
+            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
+            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
             const idx = gr.active * 8;
             gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
             gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), -(gz2 - gz));
-            gr.instData[idx + 5] = Math.atan2(gy2 - gy, 4.0);
+            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), -(gzB - gzA));
+            gr.instData[idx + 5] = Math.atan2(gyB - gyA, 8.0);
             gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
             gr.active++;
           }
@@ -1211,16 +1213,17 @@ const AlpineGame = (() => {
             if (gz > -65) continue;
             const side = ((Math.abs(Math.floor(gz / gSpace)) % 2 === 0) ? 1 : -1);
             const sp0 = AlpineTerrain.pisteSplit(gz);
-            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.58);
-            const gz2 = gz - 4.0;
-            const sp1 = AlpineTerrain.pisteSplit(gz2);
-            const gx2 = AlpineTerrain.centerX(gz2) + side * (sp1 + hw * 0.58);
-            const gy = AlpineTerrain.getHeight(gx, gz, 0), gy2 = AlpineTerrain.getHeight(gx2, gz2, 0);
+            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.42);
+            const gzA = gz + 4.0, gzB = gz - 4.0;
+            const gxA = AlpineTerrain.centerX(gzA) + side * (AlpineTerrain.pisteSplit(gzA) + hw * 0.42);
+            const gxB = AlpineTerrain.centerX(gzB) + side * (AlpineTerrain.pisteSplit(gzB) + hw * 0.42);
+            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
+            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
             const idx = gr.active * 8;
             gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
             gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gx2 - gx), 4.0);
-            gr.instData[idx + 5] = Math.atan2(gy2 - gy, Math.hypot(gx2 - gx, 4.0));
+            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), 8.0);
+            gr.instData[idx + 5] = Math.atan2(gyB - gyA, Math.hypot(gxB - gxA, 8.0));
             gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
             gr.active++;
           }
@@ -1427,9 +1430,14 @@ const AlpineGame = (() => {
         if (rawCamY < minCamY) {
           camPos[1] = minCamY;
           if (camBase[1] < minCamY) camBase[1] = minCamY;
-          if (camSpringVel < 0) camSpringVel *= -0.25; // rebondit au lieu de traverser la neige
+          if (camSpringVel < 0) camSpringVel *= -0.25;
         } else {
           camPos[1] = rawCamY;
+        }
+        const camTun = AlpineTerrain.getTunnelSpanForZ(camPos[2]);
+        if (camTun && camTun.active) {
+          camPos[0] = AlpineMath.clamp(camPos[0], camTun.cx - 4.4, camTun.cx + 4.4);
+          camPos[1] = Math.min(camPos[1], gActual + 4.8);
         }
 
         camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);
@@ -1562,6 +1570,9 @@ const AlpineGame = (() => {
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
+      const actTun = AlpineTerrain.getTunnelSpanForZ(st.z);
+      if (actTun) gl.uniform4f(U.terrain.uTunnelSpan, actTun.zStart, actTun.zEnd, 1.0, actTun.cx);
+      else gl.uniform4f(U.terrain.uTunnelSpan, 0, 0, 0, 0);
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
       // Distant Horizons 3D outer mountain range (1.1 km -> 8.6 km!)

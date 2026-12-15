@@ -408,6 +408,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 
@@ -516,6 +517,17 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
+      // Vrai éclairage souterrain dans les tunnels Black Hole : bloque le soleil + projette des halos chauds sous chaque lampe !
+      if (uTunnelSpan.z > 0.5 && vWorldPos.z <= uTunnelSpan.x && vWorldPos.z >= uTunnelSpan.y) {
+        float tCenter = abs(vWorldPos.x - uTunnelSpan.w);
+        float inTun = smoothstep(7.2, 5.2, tCenter) * smoothstep(uTunnelSpan.x, uTunnelSpan.x - 4.0, vWorldPos.z) * smoothstep(uTunnelSpan.y, uTunnelSpan.y + 4.0, vWorldPos.z);
+        if (inTun > 0.01) {
+          float lampPool = pow(0.5 + 0.5 * cos((vWorldPos.z - uTunnelSpan.x) * 0.4488), 4.0);
+          vec3 tunColor = albedo * (vec3(0.08, 0.09, 0.12) + vec3(1.00, 0.74, 0.36) * (0.28 + 1.15 * lampPool));
+          color = mix(color, tunColor, inTun * 0.94);
+        }
+      }
+
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
       fragColor = vec4(color, 1.0);
     }
@@ -586,6 +598,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform vec4 uTunnelSpan; // x: zStart, y: zEnd, z: active(0/1), w: centerX
 
     out vec4 fragColor;
 

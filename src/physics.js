@@ -372,6 +372,22 @@ const AlpinePhysics = (() => {
         }
       }
 
+      // Murs & plafond solides à l'intérieur des tunnels Black Hole (impossible de passer à travers!)
+      const tun = AlpineTerrain.getTunnelSpanForZ && AlpineTerrain.getTunnelSpanForZ(state.z);
+      if (tun && tun.active) {
+        const offT = state.x - tun.cx;
+        const maxOff = tun.halfW - 0.75;
+        if (Math.abs(offT) > maxOff) {
+          state.x = tun.cx + Math.sign(offT) * maxOff;
+          if (offT * state.vx > 0) state.vx *= -0.25;
+        }
+        const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.4;
+        if (state.y > ceilY) {
+          state.y = ceilY;
+          if (state.vy > 0) state.vy = -1.0;
+        }
+      }
+
       const ns = AlpineTerrain.getSample(state.x, state.z);
       const clearance = state.y - ns.height;
 
