@@ -161,6 +161,55 @@ const AlpineTerrain = (() => {
     return { active: true, cx, cz: z, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
   }
 
+  // Génère les tranches exactes en coordonnées monde des tunnels visibles (corridor + Libre)
+  function getVisibleTunnelSpecs(cx, cz, radius) {
+    if (!map || map.id === 'extreme') return [];
+    const out = [];
+    if (map.openMountain) {
+      const bases = [0.0, -1.5708];
+      for (let bi = 0; bi < bases.length; bi++) {
+        const baseA = bases[bi];
+        const aMid = baseA + Math.sin(322 * 0.0045) * 0.14;
+        const mx = Math.sin(aMid) * 322, mz = -Math.cos(aMid) * 322;
+        if (Math.hypot(mx - cx, mz - cz) > radius + 120) continue;
+        const slices = [];
+        for (let si = 0; si <= 12; si++) {
+          const rr = 280 + si * 7.0;
+          const a = baseA + Math.sin(rr * 0.0045) * 0.14;
+          const x = Math.sin(a) * rr, z = -Math.cos(a) * rr;
+          const aPrev = baseA + Math.sin((rr - 3.5) * 0.0045) * 0.14;
+          const aNext = baseA + Math.sin((rr + 3.5) * 0.0045) * 0.14;
+          const fx = Math.sin(aNext) * (rr + 3.5) - Math.sin(aPrev) * (rr - 3.5);
+          const fz = -Math.cos(aNext) * (rr + 3.5) + Math.cos(aPrev) * (rr - 3.5);
+          const fl = Math.hypot(fx, fz) || 1;
+          const fwdX = fx / fl, fwdZ = fz / fl;
+          slices.push({ x, y: getBaseHeight(x, z, 0), z, fwdX, fwdZ, rightX: -fwdZ, rightZ: fwdX });
+        }
+        out.push({ id: `${mapIdx}_l_${bi}`, slices });
+      }
+      return out;
+    }
+    const tkMin = Math.floor((cz - radius - 140 - 180) / TUNNEL_STEP);
+    const tkMax = Math.floor((cz + radius + 140 - 180) / TUNNEL_STEP);
+    for (let tk = tkMin; tk <= tkMax; tk++) {
+      if (tk >= 0) continue;
+      const zStart = tk * TUNNEL_STEP + 180;
+      if (zStart > -240) continue;
+      const slices = [];
+      for (let si = 0; si <= 16; si++) {
+        const z = zStart - si * 7.0;
+        const x = centerX(z);
+        const fx = centerX(z - 3.5) - centerX(z + 3.5);
+        const fz = -7.0;
+        const fl = Math.hypot(fx, fz) || 1;
+        const fwdX = fx / fl, fwdZ = fz / fl;
+        slices.push({ x, y: getBaseHeight(x, z, 0), z, fwdX, fwdZ, rightX: -fwdZ, rightZ: fwdX });
+      }
+      out.push({ id: `${mapIdx}_c_${tk}`, slices });
+    }
+    return out;
+  }
+
   function getCheckpointAt(k) {
     const z = -k * 120;
     const sp = pisteSplit(z);
@@ -606,51 +655,28 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Tunnels "Black Hole" souterrains courbes (8 segments de 14 m = 112 m DANS la montagne, 1 tous les ~1050 m)
+    // Zones dégagées autour des tunnels souterrains (les maillages continus sont générés par getVisibleTunnelSpecs)
     if (!map.openMountain && map.id !== 'extreme') {
       const tkMin = Math.floor((z0 - TUNNEL_LEN - 200) / TUNNEL_STEP);
-      const tkMax = Math.floor((z0 + CELL_SIZE) / TUNNEL_STEP);
+      const tkMax = Math.floor((z0 + CELL_SIZE + 80) / TUNNEL_STEP);
       for (let tk = tkMin; tk <= tkMax; tk++) {
         if (tk >= 0) continue;
         const zStart = tk * TUNNEL_STEP + 180;
         if (zStart > -240) continue;
         for (let seg = 0; seg < 8; seg++) {
-          const tz0 = zStart - seg * 14.0;
-          if (tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-          const tx0 = centerX(tz0);
-          if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
-          const tz1 = tz0 - 14.0;
-          const tx1 = centerX(tz1);
-          const ty0 = getBaseHeight(tx0, tz0, 0);
-          const ty1 = getBaseHeight(tx1, tz1, 0);
-          const dx = tx1 - tx0, dy = ty1 - ty0, dz = -14.0;
-          const horiz = Math.hypot(dx, dz);
-          const tYaw = Math.atan2(-dx, -dz), tPitch = Math.atan2(dy, horiz);
-          tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYaw, tPitch, 0, 0);
-          if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYaw, tPitch, 0, 0);
-          if (seg === 7) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYaw + Math.PI, -tPitch, 0, 0);
-          clearZones.push([tx0, tz0 - 7, 32.0]);
+          const tz0 = zStart - seg * 14.0 - 7.0;
+          if (tz0 < z0 - 45 || tz0 >= z0 + CELL_SIZE + 45) continue;
+          clearZones.push([centerX(tz0), tz0, 42.0]);
         }
       }
     } else if (map.openMountain) {
-      // 2 tunnels souterrains courbes sur les pistes Sud & Ouest du mode Libre (à 280 m du sommet, 6 segments = 84 m)
       for (const baseA of [0.0, -1.5708]) {
         for (let seg = 0; seg < 6; seg++) {
-          const rr0 = 280 + seg * 14.0;
-          const a0 = baseA + Math.sin(rr0 * 0.0045) * 0.14;
-          const tx0 = Math.sin(a0) * rr0, tz0 = -Math.cos(a0) * rr0;
-          if (tx0 < x0 || tx0 >= x0 + CELL_SIZE || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-          const rr1 = rr0 + 14.0;
-          const a1 = baseA + Math.sin(rr1 * 0.0045) * 0.14;
-          const tx1 = Math.sin(a1) * rr1, tz1 = -Math.cos(a1) * rr1;
-          const ty0 = getBaseHeight(tx0, tz0, 0), ty1 = getBaseHeight(tx1, tz1, 0);
-          const dx = tx1 - tx0, dy = ty1 - ty0, dz = tz1 - tz0;
-          const horiz = Math.hypot(dx, dz);
-          const tYawL = Math.atan2(-dx, -dz), tPitchL = Math.atan2(dy, horiz);
-          tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYawL, tPitchL, 0, 0);
-          if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYawL, tPitchL, 0, 0);
-          if (seg === 5) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYawL + Math.PI, -tPitchL, 0, 0);
-          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 32.0]);
+          const rr = 287 + seg * 14.0;
+          const a = baseA + Math.sin(rr * 0.0045) * 0.14;
+          const tx = Math.sin(a) * rr, tz = -Math.cos(a) * rr;
+          if (tx < x0 - 45 || tx >= x0 + CELL_SIZE + 45 || tz < z0 - 45 || tz >= z0 + CELL_SIZE + 45) continue;
+          clearZones.push([tx, tz, 42.0]);
         }
       }
     }
@@ -926,6 +952,7 @@ const AlpineTerrain = (() => {
     pisteHalfW,
     getTunnelSpanForZ,
     getTunnelInfo,
+    getVisibleTunnelSpecs,
     getBaseHeight,
     getHeight,
     MAPS,

@@ -207,8 +207,6 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
-      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 32),
-      tunnelPortals: createInstancedProp(AlpineMeshes.createTunnelPortalMesh(), 12),
       groomers:    createInstancedProp(AlpineMeshes.createGroomerMesh(), 8),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
@@ -220,8 +218,35 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'tunnelPortals', 'groomers', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'tunnelPortals', 'groomers', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'groomers', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'groomers', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+
+    // Cache GPU des tunnels souterrains continus (1 seul VAO par tunnel, zéro couture, 100% enfoui dans le sol!)
+    const worldTunnelCache = new Map();
+    let activeWorldTunnels = [];
+    function syncWorldTunnels(cx, cz, radius) {
+      const specs = AlpineTerrain.getVisibleTunnelSpecs(cx, cz, radius);
+      const list = [];
+      for (let i = 0; i < specs.length; i++) {
+        const sp = specs[i];
+        let entry = worldTunnelCache.get(sp.id);
+        if (!entry) {
+          if (worldTunnelCache.size >= 8) {
+            const oldKey = worldTunnelCache.keys().next().value;
+            worldTunnelCache.delete(oldKey);
+          }
+          const mesh = AlpineMeshes.createWorldTunnelMesh(sp.slices, AlpineTerrain.getBaseHeight);
+          entry = createInstancedProp(mesh, 1);
+          entry.instData.set([0, 0, 0, 1, 0, 0, 0, 0]);
+          gl.bindBuffer(gl.ARRAY_BUFFER, entry.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, entry.instData);
+          entry.active = 1;
+          worldTunnelCache.set(sp.id, entry);
+        }
+        list.push(entry);
+      }
+      activeWorldTunnels = list;
+    }
 
 
     // Transparent reflective Alpine lake water disc VAO
@@ -1155,7 +1180,7 @@ const AlpineGame = (() => {
     }
 
     let lastPropCellKey = '';
-    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'tunnelPortals', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
     function uploadVisibleProps(cx, cz, radius) {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
@@ -1164,6 +1189,7 @@ const AlpineGame = (() => {
 
       if (key !== lastPropCellKey) {
         lastPropCellKey = key;
+        syncWorldTunnels(cx, cz, radius);
         const cells = AlpineTerrain.gatherCells(cx, cz, radius);
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
         activeWaterLakes = 0;
@@ -1567,6 +1593,12 @@ const AlpineGame = (() => {
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
         }
       }
+      gl.enable(gl.CULL_FACE);
+      for (let i = 0; i < activeWorldTunnels.length; i++) {
+        const wt = activeWorldTunnels[i];
+        gl.bindVertexArray(wt.vao);
+        gl.drawElementsInstanced(gl.TRIANGLES, wt.indexCount, gl.UNSIGNED_SHORT, 0, 1);
+      }
       gl.bindVertexArray(null);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.enable(gl.CULL_FACE);
@@ -1664,6 +1696,12 @@ const AlpineGame = (() => {
           gl.bindVertexArray(pr.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
         }
+      }
+      gl.enable(gl.CULL_FACE);
+      for (let i = 0; i < activeWorldTunnels.length; i++) {
+        const wt = activeWorldTunnels[i];
+        gl.bindVertexArray(wt.vao);
+        gl.drawElementsInstanced(gl.TRIANGLES, wt.indexCount, gl.UNSIGNED_SHORT, 0, 1);
       }
       gl.bindVertexArray(null);
       gl.enable(gl.CULL_FACE);
