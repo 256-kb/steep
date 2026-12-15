@@ -131,7 +131,7 @@ const AlpineNet = (() => {
     const dc = pc.createDataChannel('poudreuse');
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await iceDone(pc, 2500);
+    await iceDone(pc, 900);
     const id = randId(20);
     S.pending.set(id, { pc, dc, ts: Date.now() });
     return { offer_id: id, offer: { type: 'offer', sdp: pc.localDescription.sdp } };
@@ -178,7 +178,7 @@ const AlpineNet = (() => {
       await pc.setRemoteDescription(m.offer);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
-      await iceDone(pc, 2500);
+      await iceDone(pc, 900);
       if (!S) { pc.close(); return; }
       const msg = JSON.stringify({
         action: 'announce', info_hash: S.infoHash, peer_id: S.myId, to_peer_id: m.peer_id,
@@ -235,7 +235,8 @@ const AlpineNet = (() => {
       sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(), closed: false, timer: 0
     };
     for (const u of TRACKERS) openTracker(u);
-    S.timer = setInterval(() => announceCycle(false), 9000);
+    setTimeout(() => { if (S && !S.closed) announceCycle(false); }, 2800);
+    S.timer = setInterval(() => announceCycle(false), 7000);
     emitStatus();
     return true;
   }

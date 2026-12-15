@@ -697,16 +697,19 @@ const AlpineGame = (() => {
       mpEl.code.value = code;
       mpEl.name.value = name === 'Skieur' && !mpEl.name.value ? '' : name;
       try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
+      mpJoinedAt = Date.now();
       mpEl.status.textContent = 'Connexion…';
       AlpineNet.join(code, {
         name,
-        getMeta: () => ({ map: mapIdx }),
+        getMeta: () => ({ map: mapIdx, t: mpJoinedAt }),
         onStatus: mpStatusText,
         onHello: (id, info) => {
           getRemote(id, info.name);
           const m = info.meta && info.meta.map;
+          const rt = info.meta && info.meta.t;
           if (typeof m === 'number' && m !== mapIdx) {
-            if (id < AlpineNet.myId()) applyMap(m, false);
+            const peerOlder = typeof rt === 'number' ? (rt < mpJoinedAt || (rt === mpJoinedAt && id < AlpineNet.myId())) : (id < AlpineNet.myId());
+            if (peerOlder) applyMap(m, true);
             else AlpineNet.sendMeta();
           }
         },
@@ -733,7 +736,7 @@ const AlpineGame = (() => {
     mpEl.join.addEventListener('click', mpJoin);
     mpEl.leave.addEventListener('click', mpLeave);
     mpEl.code.addEventListener('keydown', (e) => { if (e.code === 'Enter') mpJoin(); });
-    let netTimer = 0;
+    let netTimer = 0, mpJoinedAt = 0;
 
     // Inputs
     const keys = new Set();

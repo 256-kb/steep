@@ -207,7 +207,8 @@ const AlpinePhysics = (() => {
         newPar *= Math.exp(-powderDrag * dt);
         newPar -= aeroDrag * newPar * newPar * dt;
         if (state.tuck) newPar += 5.4 * dt;
-        newPar = AlpineMath.clamp(newPar, 2.0, 39.0); // ~140 km/h max
+        const maxSpd = (AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0;
+        newPar = AlpineMath.clamp(newPar, 2.0, maxSpd);
 
         state.vx = dfx * newPar + latX * keepLat;
         state.vy = dfy * newPar + latY * keepLat;

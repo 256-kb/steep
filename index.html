@@ -824,7 +824,7 @@ const AlpineShaders = (() => {
 
     uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
-    uniform vec4 uMapC; // kickerAmp, kickerPeriod, 0, 0
+    uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
 
     float mountainHeight(vec2 xz, float lodDist) {
       float baseY = 600.0 + xz.y * uMapA.x;
@@ -847,7 +847,14 @@ const AlpineShaders = (() => {
         kick = prof * uMapC.x * (1.0 - smoothstep(10.0, 26.0, absDx));
       }
 
-      return baseY + valleyU + macro + rollers + micro + ridge + kick;
+      float cliff = 0.0;
+      if (uMapC.z > 0.0) {
+        float cIdx = floor(xz.y / uMapC.w);
+        float cu = xz.y - cIdx * uMapC.w;
+        cliff = (cIdx + smoothstep(0.0, 16.0, cu)) * uMapC.z;
+      }
+
+      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
     }
   `;
 
@@ -2072,21 +2079,21 @@ const AlpineTerrain = (() => {
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
   const MAPS = [
-    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec tremplins',
-      slope: 0.17, valleyHalf: 70, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.55, ridge: 22,
-      kick: 3.3, kickPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05 },
+    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
+      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
+      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39 },
     { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
-      slope: 0.16, valleyHalf: 62, valleyW: 46, valleyH: 14, macro: 9, roll: 1.2, micro: 0.8, ridge: 24,
-      kick: 0, kickPeriod: 150, trees: 0.5, rocks: 0.3, chalets: 0.10 },
+      slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34 },
     { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
-      slope: 0.245, valleyHalf: 48, valleyW: 42, valleyH: 16.5, macro: 20, roll: 2.1, micro: 1.45, ridge: 38,
-      kick: 0, kickPeriod: 150, trees: 1.0, rocks: 1.0, chalets: 0.10 },
-    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, arbres et rochers',
-      slope: 0.34, valleyHalf: 34, valleyW: 34, valleyH: 20, macro: 28, roll: 2.8, micro: 1.5, ridge: 52,
-      kick: 0, kickPeriod: 150, trees: 1.5, rocks: 1.6, chalets: 0.03 },
-    { id: 'extreme', name: 'Extreme', desc: 'Couloir vertigineux',
-      slope: 0.48, valleyHalf: 12, valleyW: 22, valleyH: 30, macro: 16, roll: 1.8, micro: 1.1, ridge: 74,
-      kick: 0, kickPeriod: 150, trees: 0.4, rocks: 2.2, chalets: 0 }
+      slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40 },
+    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
+      slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
+      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46 },
+    { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
+      slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
+      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54 }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -2096,6 +2103,7 @@ const AlpineTerrain = (() => {
     cellCache.clear();
   }
   function getMapIndex() { return mapIdx; }
+  function getMap() { return map; }
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getHeight(x, z, lodDist = 0) {
@@ -2119,13 +2127,20 @@ const AlpineTerrain = (() => {
       kick = prof * map.kick * (1.0 - AlpineMath.smoothstep(10.0, 26.0, absDx));
     }
 
-    return baseY + valleyU + macro + rollers + micro + ridge + kick;
+    let cliff = 0.0;
+    if (map.cliff > 0) {
+      const cIdx = Math.floor(z / map.cliffPeriod);
+      const cu = z - cIdx * map.cliffPeriod;
+      cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
+    }
+
+    return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
   }
 
   function uploadMapUniforms(gl, loc) {
     gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
-    gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, 0, 0);
+    gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
   }
 
   function getSample(x, z) {
@@ -2318,6 +2333,7 @@ const AlpineTerrain = (() => {
     MAPS,
     setMap,
     getMapIndex,
+    getMap,
     uploadMapUniforms,
     getSample,
     getAltitudeMeters,
@@ -2537,7 +2553,8 @@ const AlpinePhysics = (() => {
         newPar *= Math.exp(-powderDrag * dt);
         newPar -= aeroDrag * newPar * newPar * dt;
         if (state.tuck) newPar += 5.4 * dt;
-        newPar = AlpineMath.clamp(newPar, 2.0, 39.0); // ~140 km/h max
+        const maxSpd = (AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0;
+        newPar = AlpineMath.clamp(newPar, 2.0, maxSpd);
 
         state.vx = dfx * newPar + latX * keepLat;
         state.vy = dfy * newPar + latY * keepLat;
@@ -2930,7 +2947,7 @@ const AlpineNet = (() => {
     const dc = pc.createDataChannel('poudreuse');
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await iceDone(pc, 2500);
+    await iceDone(pc, 900);
     const id = randId(20);
     S.pending.set(id, { pc, dc, ts: Date.now() });
     return { offer_id: id, offer: { type: 'offer', sdp: pc.localDescription.sdp } };
@@ -2977,7 +2994,7 @@ const AlpineNet = (() => {
       await pc.setRemoteDescription(m.offer);
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
-      await iceDone(pc, 2500);
+      await iceDone(pc, 900);
       if (!S) { pc.close(); return; }
       const msg = JSON.stringify({
         action: 'announce', info_hash: S.infoHash, peer_id: S.myId, to_peer_id: m.peer_id,
@@ -3034,7 +3051,8 @@ const AlpineNet = (() => {
       sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(), closed: false, timer: 0
     };
     for (const u of TRACKERS) openTracker(u);
-    S.timer = setInterval(() => announceCycle(false), 9000);
+    setTimeout(() => { if (S && !S.closed) announceCycle(false); }, 2800);
+    S.timer = setInterval(() => announceCycle(false), 7000);
     emitStatus();
     return true;
   }
@@ -3781,16 +3799,19 @@ const AlpineGame = (() => {
       mpEl.code.value = code;
       mpEl.name.value = name === 'Skieur' && !mpEl.name.value ? '' : name;
       try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
+      mpJoinedAt = Date.now();
       mpEl.status.textContent = 'Connexion…';
       AlpineNet.join(code, {
         name,
-        getMeta: () => ({ map: mapIdx }),
+        getMeta: () => ({ map: mapIdx, t: mpJoinedAt }),
         onStatus: mpStatusText,
         onHello: (id, info) => {
           getRemote(id, info.name);
           const m = info.meta && info.meta.map;
+          const rt = info.meta && info.meta.t;
           if (typeof m === 'number' && m !== mapIdx) {
-            if (id < AlpineNet.myId()) applyMap(m, false);
+            const peerOlder = typeof rt === 'number' ? (rt < mpJoinedAt || (rt === mpJoinedAt && id < AlpineNet.myId())) : (id < AlpineNet.myId());
+            if (peerOlder) applyMap(m, true);
             else AlpineNet.sendMeta();
           }
         },
@@ -3817,7 +3838,7 @@ const AlpineGame = (() => {
     mpEl.join.addEventListener('click', mpJoin);
     mpEl.leave.addEventListener('click', mpLeave);
     mpEl.code.addEventListener('keydown', (e) => { if (e.code === 'Enter') mpJoin(); });
-    let netTimer = 0;
+    let netTimer = 0, mpJoinedAt = 0;
 
     // Inputs
     const keys = new Set();

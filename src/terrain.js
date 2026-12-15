@@ -11,21 +11,21 @@ const AlpineTerrain = (() => {
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
   const MAPS = [
-    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec tremplins',
-      slope: 0.17, valleyHalf: 70, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.55, ridge: 22,
-      kick: 3.3, kickPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05 },
+    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
+      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
+      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39 },
     { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
-      slope: 0.16, valleyHalf: 62, valleyW: 46, valleyH: 14, macro: 9, roll: 1.2, micro: 0.8, ridge: 24,
-      kick: 0, kickPeriod: 150, trees: 0.5, rocks: 0.3, chalets: 0.10 },
+      slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34 },
     { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
-      slope: 0.245, valleyHalf: 48, valleyW: 42, valleyH: 16.5, macro: 20, roll: 2.1, micro: 1.45, ridge: 38,
-      kick: 0, kickPeriod: 150, trees: 1.0, rocks: 1.0, chalets: 0.10 },
-    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, arbres et rochers',
-      slope: 0.34, valleyHalf: 34, valleyW: 34, valleyH: 20, macro: 28, roll: 2.8, micro: 1.5, ridge: 52,
-      kick: 0, kickPeriod: 150, trees: 1.5, rocks: 1.6, chalets: 0.03 },
-    { id: 'extreme', name: 'Extreme', desc: 'Couloir vertigineux',
-      slope: 0.48, valleyHalf: 12, valleyW: 22, valleyH: 30, macro: 16, roll: 1.8, micro: 1.1, ridge: 74,
-      kick: 0, kickPeriod: 150, trees: 0.4, rocks: 2.2, chalets: 0 }
+      slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40 },
+    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
+      slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
+      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46 },
+    { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
+      slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
+      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54 }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -35,6 +35,7 @@ const AlpineTerrain = (() => {
     cellCache.clear();
   }
   function getMapIndex() { return mapIdx; }
+  function getMap() { return map; }
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getHeight(x, z, lodDist = 0) {
@@ -58,13 +59,20 @@ const AlpineTerrain = (() => {
       kick = prof * map.kick * (1.0 - AlpineMath.smoothstep(10.0, 26.0, absDx));
     }
 
-    return baseY + valleyU + macro + rollers + micro + ridge + kick;
+    let cliff = 0.0;
+    if (map.cliff > 0) {
+      const cIdx = Math.floor(z / map.cliffPeriod);
+      const cu = z - cIdx * map.cliffPeriod;
+      cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
+    }
+
+    return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
   }
 
   function uploadMapUniforms(gl, loc) {
     gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
-    gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, 0, 0);
+    gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
   }
 
   function getSample(x, z) {
@@ -257,6 +265,7 @@ const AlpineTerrain = (() => {
     MAPS,
     setMap,
     getMapIndex,
+    getMap,
     uploadMapUniforms,
     getSample,
     getAltitudeMeters,

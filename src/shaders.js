@@ -52,7 +52,7 @@ const AlpineShaders = (() => {
 
     uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
-    uniform vec4 uMapC; // kickerAmp, kickerPeriod, 0, 0
+    uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
 
     float mountainHeight(vec2 xz, float lodDist) {
       float baseY = 600.0 + xz.y * uMapA.x;
@@ -75,7 +75,14 @@ const AlpineShaders = (() => {
         kick = prof * uMapC.x * (1.0 - smoothstep(10.0, 26.0, absDx));
       }
 
-      return baseY + valleyU + macro + rollers + micro + ridge + kick;
+      float cliff = 0.0;
+      if (uMapC.z > 0.0) {
+        float cIdx = floor(xz.y / uMapC.w);
+        float cu = xz.y - cIdx * uMapC.w;
+        cliff = (cIdx + smoothstep(0.0, 16.0, cu)) * uMapC.z;
+      }
+
+      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
     }
   `;
 
