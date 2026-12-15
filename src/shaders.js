@@ -53,9 +53,23 @@ const AlpineShaders = (() => {
     uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
-    uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, 0
+    uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
 
     float mountainHeight(vec2 xz, float lodDist) {
+      if (uMapD.w > 0.5) {
+        // Vraie montagne 360° ouverte avec plateau de station de ski au sommet (0, 0)
+        float r = length(xz);
+        float plateau = smoothstep(22.0, 74.0, r);
+        float cone = -r * 0.34 * plateau;
+        float broad = fbm2D(xz * 0.0036) * 62.0 * plateau;
+        float ridges = (ridged2D(xz * 0.0072 + vec2(2.3, -1.7)) - 0.35) * 56.0 * smoothstep(55.0, 210.0, r);
+        float bowls = sin(xz.x * 0.011) * cos(xz.y * 0.011) * 14.0 * smoothstep(45.0, 140.0, r);
+        float detailAmp = 1.0 - smoothstep(120.0, 380.0, lodDist);
+        float micro = fbm2D(xz * 0.024) * 1.45 * detailAmp * plateau;
+        // Doux relief infini au loin (sommets secondaires)
+        float outerPeaks = ridged2D(xz * 0.0022 + vec2(-4.1, 3.2)) * 120.0 * smoothstep(420.0, 950.0, r);
+        return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
+      }
       float baseY = 600.0 + xz.y * uMapA.x;
       float dx = xz.x - centerX(xz.y);
       float absDx = abs(dx);

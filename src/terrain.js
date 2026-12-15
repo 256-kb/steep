@@ -6,11 +6,16 @@ const AlpineTerrain = (() => {
   const CELL_SIZE = 38;
 
   function centerX(z) {
+    if (map && map.openMountain) return 0.0;
     return Math.sin(z * 0.0022) * 55.0 + Math.sin(z * 0.0009 + 1.3) * 35.0;
   }
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
   const MAPS = [
+    { id: 'libre', name: 'Libre', desc: 'Vraie montagne 360° & station au sommet',
+      openMountain: true, slope: 0.34, valleyHalf: 999, valleyW: 50, valleyH: 0, macro: 0, roll: 0, micro: 0, ridge: 0,
+      kick: 0, kickPeriod: 200, rampW: 7, rampSpread: 0, rampSkip: 0, rails: false,
+      cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.08, maxSpeed: 46, lift: true },
     { id: 'snowpark', name: 'Snowpark', desc: 'Ramps de neige variées & rails à slider',
       slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 4.5, roll: 0.7, micro: 0.45, ridge: 24,
       kick: 5.8, kickPeriod: 85, rampW: 9.5, rampSpread: 17.5, rampSkip: 3.0, rails: true,
@@ -32,8 +37,8 @@ const AlpineTerrain = (() => {
       kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5, rampSkip: 0.0, rails: false,
       cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
-  let map = MAPS[2]; // Normal par défaut
-  let mapIdx = 2;
+  let map = MAPS[3]; // Normal par défaut
+  let mapIdx = 3;
   function setMap(i) {
     mapIdx = ((i % MAPS.length) + MAPS.length) % MAPS.length;
     map = MAPS[mapIdx];
@@ -41,7 +46,7 @@ const AlpineTerrain = (() => {
   }
   function getMapIndex() { return mapIdx; }
   function getMap() { return map; }
-  function liftOffsetX() { return Math.min(36, map.valleyHalf * 0.72); }
+  function liftOffsetX() { return map.openMountain ? 18 : Math.min(36, map.valleyHalf * 0.72); }
 
   function getPylon(k) {
     const z = k * 75;
@@ -91,6 +96,18 @@ const AlpineTerrain = (() => {
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getBaseHeight(x, z, lodDist = 0) {
+    if (map.openMountain) {
+      const r = Math.hypot(x, z);
+      const plateau = AlpineMath.smoothstep(22.0, 74.0, r);
+      const cone = -r * 0.34 * plateau;
+      const broad = AlpineMath.fbm2D(x * 0.0036, z * 0.0036) * 62.0 * plateau;
+      const ridges = (AlpineMath.ridged2D(x * 0.0072 + 2.3, z * 0.0072 - 1.7) - 0.35) * 56.0 * AlpineMath.smoothstep(55.0, 210.0, r);
+      const bowls = Math.sin(x * 0.011) * Math.cos(z * 0.011) * 14.0 * AlpineMath.smoothstep(45.0, 140.0, r);
+      const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
+      const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.45 * detailAmp * plateau;
+      const outerPeaks = AlpineMath.ridged2D(x * 0.0022 - 4.1, z * 0.0022 + 3.2) * 120.0 * AlpineMath.smoothstep(420.0, 950.0, r);
+      return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
+    }
     const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
@@ -158,7 +175,7 @@ const AlpineTerrain = (() => {
     gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
     gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
-    gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, 0);
+    gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, map.openMountain ? 1.0 : 0.0);
   }
 
   function getSample(x, z) {
@@ -259,6 +276,7 @@ const AlpineTerrain = (() => {
     const trees = [];
     const rocks = [];
     const chalets = [];
+    const stations = [];
     const pylons = [];
     const cables = [];
     const checkpoints = [];
@@ -273,19 +291,48 @@ const AlpineTerrain = (() => {
     const x0 = cx * CELL_SIZE;
     const z0 = cz * CELL_SIZE;
 
+
+    // Mode Libre : Station de ski complète au sommet de la montagne (0, 0)
+    if (map.openMountain) {
+      const inCell = (px, pz) => px >= x0 && px < x0 + CELL_SIZE && pz >= z0 && pz < z0 + CELL_SIZE;
+      // Gare d'arrivée télécabine / station principale au sommet
+      if (inCell(0, 14)) {
+        const sy = getBaseHeight(0, 14, 0);
+        stations.push(0, sy - 0.2, 14, 1.0, 0, 0, 0, 0);
+        colliders.push({ x: 0, y: sy, z: 14, r: 6.2, h: 8.5, type: 'chalet' });
+      }
+      // Village de 4 chalets d'altitude autour de la place du sommet
+      const village = [
+        [-20, 8,  0.55], [20, 8, -0.55],
+        [-22, -10, 1.35], [22, -10, -1.35]
+      ];
+      for (const [vx, vz, vyaw] of village) {
+        if (inCell(vx, vz)) {
+          const sy = getBaseHeight(vx, vz, 0);
+          chalets.push(vx, sy - 0.35, vz, 1.1, vyaw, 0, 0, 0);
+          colliders.push({ x: vx, y: sy, z: vz, r: 3.4, h: 5.2, type: 'chalet' });
+        }
+      }
+    }
+
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
     const treeTries = Math.round(7 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      // Clear spawn corridor around (centerX(-20), -20)
-      if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
-
-      const distCenter = Math.abs(x - centerX(z));
-      if (distCenter > 155) continue;
-      if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
-      // More trees on the valley flanks, open powder line near center
-      if (distCenter < 20 && rng() < 0.80) continue;
+      const rSum = Math.hypot(x, z);
+      const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
+      if (map.openMountain) {
+        if (rSum < 52) continue;
+        if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
+        // Clairières naturelles de poudreuse (forêts en bosquets)
+        if (AlpineMath.noise2D(x * 0.014, z * 0.014) < -0.05) continue;
+      } else {
+        if (Math.abs(z + 20) < 34 && distCenter < 18) continue;
+        if (distCenter > 155) continue;
+        if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
+        if (distCenter < 20 && rng() < 0.80) continue;
+      }
 
       const s = getSample(x, z);
       if (s.ny < 0.78) continue;
@@ -306,10 +353,14 @@ const AlpineTerrain = (() => {
     for (let i = 0, nRocks = Math.round(2 * map.rocks); i < nRocks; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
-      const distCenter = Math.abs(x - centerX(z));
-      if (distCenter < 18 && rng() < 0.75) continue;
-      if (distCenter > 170) continue;
+      if (map.openMountain) {
+        if (Math.hypot(x, z) < 50) continue;
+      } else {
+        if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
+        const distCenter = Math.abs(x - centerX(z));
+        if (distCenter < 18 && rng() < 0.75) continue;
+        if (distCenter > 170) continue;
+      }
 
       const s = getSample(x, z);
       if (s.ny < 0.68) continue;
@@ -325,7 +376,7 @@ const AlpineTerrain = (() => {
       const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
       const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
       const distCenter = Math.abs(x - centerX(z));
-      if (distCenter > 30 && distCenter < 85 && Math.abs(z + 20) > 45) {
+      if (map.openMountain ? (Math.hypot(x, z) > 110) : (distCenter > 30 && distCenter < 85 && Math.abs(z + 20) > 45)) {
         const s = getSample(x, z);
         if (s.ny > 0.88) {
           const scale = 1.0 + rng() * 0.25;
@@ -342,6 +393,7 @@ const AlpineTerrain = (() => {
       const kMin = Math.floor(z0 / 75);
       const kMax = Math.floor((z0 + CELL_SIZE - 0.001) / 75);
       for (let k = kMin; k <= kMax; k++) {
+        if (map.openMountain && k > 0) continue;
         const p0 = getPylon(k);
         if (p0.z < z0 || p0.z >= z0 + CELL_SIZE) continue;
         if (p0.x < x0 || p0.x >= x0 + CELL_SIZE) continue;
@@ -361,7 +413,8 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Checkpoints (tous les 120m en descente)
+    // Checkpoints (tous les 120m en descente, pas en mode Libre)
+    if (!map.openMountain) {
     const cpMin = Math.max(1, Math.ceil(-(z0 + CELL_SIZE) / 120));
     const cpMax = Math.floor(-z0 / 120);
     for (let k = cpMin; k <= cpMax; k++) {
@@ -373,6 +426,8 @@ const AlpineTerrain = (() => {
 
 
 
+
+    }
 
     // Ramps de neige 3D fixes (zéro rebond visuel / aliasing!)
     if (map.kick > 0) {
@@ -414,7 +469,8 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Filets de piste orange sur les deux côtés (tous les 14m, alignés sur la pente)
+    // Filets de piste orange sur les deux côtés (uniquement sur les pistes balisées)
+    if (!map.openMountain) {
     const netStep = 14;
     const netEdge = Math.min(28, map.valleyHalf * 0.62);
     const nMin = Math.floor(z0 / netStep);
@@ -449,10 +505,13 @@ const AlpineTerrain = (() => {
       }
     }
 
+    }
+
     const cell = {
       trees: new Float32Array(trees),
       rocks: new Float32Array(rocks),
       chalets: new Float32Array(chalets),
+      stations: new Float32Array(stations),
       pylons: new Float32Array(pylons),
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),

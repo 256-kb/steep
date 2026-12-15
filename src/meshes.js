@@ -426,6 +426,46 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createStationMesh() {
+    const mb = new MeshBuilder();
+    const stone  = [0.36, 0.39, 0.44];
+    const wood   = [0.46, 0.29, 0.17];
+    const steel  = [0.22, 0.25, 0.30];
+    const snow   = [0.93, 0.96, 1.00];
+    const win    = [1.00, 0.78, 0.40];
+    const accent = [0.88, 0.26, 0.16];
+
+    // Large stone foundation & ski terrace
+    mb.addBox(0, -0.4, 0, 16.0, 3.2, 10.5, stone, 0.10, 0);
+    // Main timber & glass upper lodge
+    mb.addBox(0, 3.1, 0, 14.6, 3.8, 9.2, wood, 0.12, 0);
+    // Panoramic warm glowing windows (front & back)
+    for (const sx of [-4.6, -1.6, 1.6, 4.6]) {
+      mb.addBox(sx, 3.2,  4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
+      mb.addBox(sx, 3.2, -4.65, 2.2, 1.8, 0.10, win, 0.45, 1.0);
+    }
+    // Red alpine station fascia band
+    mb.addBox(0, 5.15, 0, 15.2, 0.55, 9.8, accent, 0.25, 0.15);
+    // Cantilevered gondola arrival canopy on front (-Z side)
+    mb.addBox(0, 4.9, -6.4, 9.0, 0.35, 3.6, steel, 0.35, 0);
+    mb.addCylinder(-4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
+    mb.addCylinder( 4.0, 0.5, 4.8, -7.8, 0.18, 0.18, 6, steel, 0.35, 0);
+    // Pitched snow-covered alpine roof
+    const ex = 8.4, ey = 5.3, ry = 8.4, rz = 5.6;
+    mb.addQuad([-ex, ey, rz], [0, ry, rz], [0, ry, -rz], [-ex, ey, -rz], steel, 0.15, 0);
+    mb.addQuad([0, ry, rz], [ex, ey, rz], [ex, ey, -rz], [0, ry, -rz], steel, 0.15, 0);
+    mb.addQuad([-ex - 0.1, ey + 0.32, rz + 0.1], [0, ry + 0.32, rz + 0.1], [0, ry + 0.32, -rz - 0.1], [-ex - 0.1, ey + 0.32, -rz - 0.1], snow, 0.22, 0);
+    mb.addQuad([0, ry + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, rz + 0.1], [ex + 0.1, ey + 0.32, -rz - 0.1], [0, ry + 0.32, -rz - 0.1], snow, 0.22, 0);
+    // Roof gables
+    mb.addTriangle([-7.3, 5.3, 4.6], [7.3, 5.3, 4.6], [0, 8.2, 4.6], wood, 0.1, 0);
+    mb.addTriangle([7.3, 5.3, -4.6], [-7.3, 5.3, -4.6], [0, 8.2, -4.6], wood, 0.1, 0);
+    // Summit weather/radio antenna mast with glowing beacon
+    mb.addCylinder(5.5, 6.2, 12.2, 0, 0.10, 0.05, 6, steel, 0.4, 0);
+    mb.addBox(5.5, 12.4, 0, 0.30, 0.30, 0.30, [1.0, 0.35, 0.15], 0.5, 1.0);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -439,6 +479,7 @@ const AlpineMeshes = (() => {
     createSideNetMesh,
     createTreeNetMesh,
     createRailMesh,
-    createRampMesh
+    createRampMesh,
+    createStationMesh
   };
 })();

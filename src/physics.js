@@ -81,21 +81,23 @@ const AlpinePhysics = (() => {
     };
 
     function reset(atStart = true) {
-      const startZ = atStart ? -20 : state.z;
-      const startX = AlpineTerrain.centerX(startZ);
-      const nextX = AlpineTerrain.centerX(startZ - 20);
-      const startTheta = Math.atan2(nextX - startX, -20);
+      const isOpen = AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain;
+      const startZ = isOpen ? -12 : (atStart ? -20 : state.z);
+      const startX = isOpen ? 0 : AlpineTerrain.centerX(startZ);
+      const nextX = isOpen ? 0 : AlpineTerrain.centerX(startZ - 20);
+      const startTheta = isOpen ? 0 : Math.atan2(nextX - startX, -20);
       const s = AlpineTerrain.getSample(startX, startZ);
+      const initSpd = isOpen ? 4.5 : 8.5;
 
       state.x = startX;
       state.y = s.height;
       state.z = startZ;
       state.theta = startTheta;
-      state.vx = Math.sin(startTheta) * 8.5;
-      state.vy = -1.5;
-      state.vz = -Math.cos(startTheta) * 8.5;
-      state.speed = 8.5;
-      state.speedKmh = 31;
+      state.vx = Math.sin(startTheta) * initSpd;
+      state.vy = -0.5;
+      state.vz = -Math.cos(startTheta) * initSpd;
+      state.speed = initSpd;
+      state.speedKmh = Math.round(initSpd * 3.6);
       state.grounded = true;
       state.groundNormal = [s.nx, s.ny, s.nz];
       state.carveTilt = 0;
@@ -138,9 +140,12 @@ const AlpinePhysics = (() => {
         state.speed = Math.hypot(state.vx, state.vz);
         state.speedKmh = state.speed * 3.6;
         if (state.tumbling === 0) {
-          const nx = AlpineTerrain.centerX(state.z - 20);
-          state.theta = Math.atan2(nx - state.x, -20);
-          state.theta = AlpineMath.clamp(state.theta, -1.0, 1.0);
+          if (AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain) {
+            state.theta = Math.atan2(s.nx, -s.nz);
+          } else {
+            const nx = AlpineTerrain.centerX(state.z - 20);
+            state.theta = AlpineMath.clamp(Math.atan2(nx - state.x, -20), -1.0, 1.0);
+          }
           state.vx = Math.sin(state.theta) * 7.5;
           state.vz = -Math.cos(state.theta) * 7.5;
           state.airSpin = 0;
@@ -256,7 +261,8 @@ const AlpinePhysics = (() => {
       if (state.grounded) {
         const speedNorm = AlpineMath.clamp(state.speed / 28, 0.25, 1.35);
         const turnRate = (1.62 - (state.tuck ? 0.42 : 0)) * (0.65 + 0.35 * speedNorm) * stats.carveMult;
-        state.theta = AlpineMath.clamp(state.theta + state.steer * turnRate * dt, -1.42, 1.42);
+        const isOpen = AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain;
+        state.theta = isOpen ? AlpineMath.wrapAngle(state.theta + state.steer * turnRate * dt) : AlpineMath.clamp(state.theta + state.steer * turnRate * dt, -1.42, 1.42);
         state.carveTilt = AlpineMath.damp(state.carveTilt, state.steer * (0.45 + 0.55 * speedNorm), 11, dt);
         state.carveAbs = Math.abs(state.carveTilt);
         state.brakeYaw = AlpineMath.damp(state.brakeYaw, state.brake > 0.2 ? 0.92 : 0, 12, dt);
@@ -323,13 +329,16 @@ const AlpinePhysics = (() => {
       state.y += state.vy * dt;
       state.z += state.vz * dt;
 
-      // Gentle valley boundary curve
+      // Gentle valley boundary curve (disabled in Libre 360° open mountain!)
+      if (!(AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain)) {
       const cx = AlpineTerrain.centerX(state.z);
       const off = state.x - cx;
       if (Math.abs(off) > 125) {
         const push = off > 0 ? -1 : 1;
         state.vx += push * 22 * dt;
         state.theta = AlpineMath.damp(state.theta, push * 0.32, 3.2, dt);
+      }
+
       }
 
       // Accrochage sur les rails du Snowpark (en saut ou à l'entrée du rail)
@@ -389,7 +398,8 @@ const AlpinePhysics = (() => {
 
         const flipErr = Math.abs(AlpineMath.wrapAngle(state.airFlip));
         const nearestHalf = Math.round(state.airSpin / Math.PI) * Math.PI;
-        state.theta = AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - nearestHalf) * 0.22, -1.42, 1.42);
+        const isOpenL = AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain;
+        state.theta = isOpenL ? AlpineMath.wrapAngle(state.theta + AlpineMath.wrapAngle(state.airSpin - nearestHalf) * 0.22) : AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - nearestHalf) * 0.22, -1.42, 1.42);
         const landedYaw = AlpineMath.wrapAngle(state.fakieAngle - state.airSpin);
         state.fakieAngle = landedYaw;
         const wasFakie = state.fakie;

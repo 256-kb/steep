@@ -202,7 +202,8 @@ const AlpineGame = (() => {
     const props = {
       trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
       rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
-      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 32),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
+      stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
@@ -213,8 +214,8 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -522,6 +523,7 @@ const AlpineGame = (() => {
       hint: document.getElementById('hud-hint'),
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
+      btnResetHud: document.getElementById('btn-reset-hud'),
       btnQuality: document.getElementById('btn-quality'),
       btnSound: document.getElementById('btn-sound')
     };
@@ -689,11 +691,12 @@ const AlpineGame = (() => {
     refreshBankUI();
 
     // ===== Cartes =====
-    let mapIdx = 2;
+    let mapIdx = 3;
     function applyMap(i, silent) {
       mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
       AlpineTerrain.setMap(mapIdx);
       document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
+      if (el.btnResetHud) el.btnResetHud.textContent = AlpineTerrain.getMap().openMountain ? 'Sommet [R]' : 'Centre [R]';
       nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
@@ -1024,7 +1027,7 @@ const AlpineGame = (() => {
     }
 
     let lastPropCellKey = '';
-    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
     function uploadVisibleProps(cx, cz, radius) {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
@@ -1065,7 +1068,7 @@ const AlpineGame = (() => {
         const speed = 4.6;
         const liftRad = Math.min(radius, 240);
         const zStart = Math.floor((cz - liftRad) / spacing) * spacing;
-        const zEnd = cz + liftRad * 0.7;
+        const zEnd = AlpineTerrain.getMap().openMountain ? Math.min(-4, cz + liftRad * 0.7) : (cz + liftRad * 0.7);
         const shiftUp = (globalTime * speed) % spacing;
         const shiftDn = ((-globalTime * speed) % spacing + spacing) % spacing;
         for (let zBase = zStart; zBase <= zEnd && ch.active + 2 <= ch.maxCount; zBase += spacing) {
@@ -1151,7 +1154,8 @@ const AlpineGame = (() => {
         physics.step(input, dt);
         AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
 
-        // Passage des checkpoints (tous les 120 m)
+        // Passage des checkpoints (uniquement sur les pistes)
+        if (!AlpineTerrain.getMap().openMountain) {
         let cp = AlpineTerrain.getCheckpointAt(nextCpIdx);
         while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
         if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
@@ -1161,6 +1165,7 @@ const AlpineGame = (() => {
           AlpineAudio.playCheckpoint();
           showToast('Checkpoint  +150');
           nextCpIdx++;
+        }
         }
 
         // Emit soft powder spray from deep snow carves & braking
@@ -1307,13 +1312,14 @@ const AlpineGame = (() => {
 
       const sLen = Math.hypot(liveTheme.sunDir[0], liveTheme.sunDir[1], liveTheme.sunDir[2]) || 1;
       const sx = liveTheme.sunDir[0] / sLen, sy = liveTheme.sunDir[1] / sLen, sz = liveTheme.sunDir[2] / sLen;
-      const fx = st.x, fy = st.y, fz = st.z - 16;
+      const isOpenMtn = AlpineTerrain.getMap().openMountain;
+      const fx = st.x + (isOpenMtn ? Math.sin(st.theta) * 14 : 0), fy = st.y, fz = st.z + (isOpenMtn ? -Math.cos(st.theta) * 14 : -16);
       const halfSpan = 42;
       AlpineMath.mat4Ortho(lProjMat, -halfSpan, halfSpan, -halfSpan, halfSpan, 10, 260);
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
 
-      uploadVisibleProps(st.x, st.z - 35, q.drawRadius);
+      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), q.drawRadius);
 
       // ===== PASS 1: SHADOW MAP =====
       ensureShadowMap(q.shadowSize);
