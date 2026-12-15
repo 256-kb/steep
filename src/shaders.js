@@ -296,10 +296,10 @@ const AlpineShaders = (() => {
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
 
-      float eps = 0.55;
-      float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - mountainHeight(xz - vec2(eps, 0.0), lodDist);
-      float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - mountainHeight(xz - vec2(0.0, eps), lodDist);
-      vec3 baseN = normalize(vec3(-hx / (2.0 * eps), 1.0, -hz / (2.0 * eps)));
+      float eps = 0.65;
+      float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - h;
+      float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
+      vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;

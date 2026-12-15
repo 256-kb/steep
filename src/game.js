@@ -75,9 +75,9 @@ const AlpineGame = (() => {
 
   // Quality presets: Auto starts Balanced and adapts on Chromebook
   const QUALITIES = [
-    { label: 'Auto',  maxDpr: 1.35, shadowSize: 1024, shadowTaps: 4, drawRadius: 420, maxParticles: 380, snowRate: 110 },
-    { label: 'Éco',   maxDpr: 1.00, shadowSize: 512,  shadowTaps: 1, drawRadius: 310, maxParticles: 200, snowRate: 55 },
-    { label: 'Haute', maxDpr: 1.85, shadowSize: 2048, shadowTaps: 4, drawRadius: 560, maxParticles: 600, snowRate: 190 }
+    { label: 'Auto',  maxDpr: 1.15, shadowSize: 768,  shadowTaps: 2, drawRadius: 280, maxParticles: 240, snowRate: 80 },
+    { label: 'Éco',   maxDpr: 0.90, shadowSize: 512,  shadowTaps: 1, drawRadius: 200, maxParticles: 110, snowRate: 40 },
+    { label: 'Haute', maxDpr: 1.60, shadowSize: 1536, shadowTaps: 4, drawRadius: 390, maxParticles: 480, snowRate: 150 }
   ];
 
   const TOROID_SPAN = 96.0;
@@ -214,6 +214,7 @@ const AlpineGame = (() => {
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
     const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -1011,32 +1012,49 @@ const AlpineGame = (() => {
       return out;
     }
 
-    function uploadVisibleProps(cx, cz, radius) {
-      const cells = AlpineTerrain.gatherCells(cx, cz, radius);
-      for (const k of PROP_KEYS) props[k].active = 0;
+    let lastPropCellKey = '';
+    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-      for (let i = 0; i < cells.length; i++) {
-        const cell = cells[i];
-        for (const k of cellKeys) {
-          const src = cell[k];
-          if (!src || !src.length) continue;
+    function uploadVisibleProps(cx, cz, radius) {
+      const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
+      const cellZ = Math.floor(cz / AlpineTerrain.CELL_SIZE);
+      const key = `${cellX}_${cellZ}_${radius}_${AlpineTerrain.getMapIndex()}`;
+
+      if (key !== lastPropCellKey) {
+        lastPropCellKey = key;
+        const cells = AlpineTerrain.gatherCells(cx, cz, radius);
+        for (const k of STATIC_CELL_KEYS) props[k].active = 0;
+        for (let i = 0; i < cells.length; i++) {
+          const cell = cells[i];
+          for (const k of STATIC_CELL_KEYS) {
+            const src = cell[k];
+            if (!src || !src.length) continue;
+            const pr = props[k];
+            const n = Math.min(src.length / 8, pr.maxCount - pr.active);
+            if (n > 0) {
+              pr.instData.set(src.subarray(0, n * 8), pr.active * 8);
+              pr.active += n;
+            }
+          }
+        }
+        for (const k of STATIC_CELL_KEYS) {
           const pr = props[k];
-          const n = Math.min(src.length / 8, pr.maxCount - pr.active);
-          if (n > 0) {
-            pr.instData.set(src.subarray(0, n * 8), pr.active * 8);
-            pr.active += n;
+          if (pr.active > 0) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, pr.instVbo);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, pr.instData.subarray(0, pr.active * 8));
           }
         }
       }
 
-      // Sièges de télésiège animés (montée et descente en continu)
+      // Sièges de télésiège animés (seul buffer dynamique à mettre à jour chaque frame)
+      const ch = props.chairs;
+      ch.active = 0;
       if (AlpineTerrain.getMap().lift) {
-        const ch = props.chairs;
-        const spacing = 28;
+        const spacing = 30;
         const speed = 4.6;
-        const zStart = Math.floor((cz - radius) / spacing) * spacing;
-        const zEnd = cz + radius;
+        const liftRad = Math.min(radius, 240);
+        const zStart = Math.floor((cz - liftRad) / spacing) * spacing;
+        const zEnd = cz + liftRad * 0.7;
         const shiftUp = (globalTime * speed) % spacing;
         const shiftDn = ((-globalTime * speed) % spacing + spacing) % spacing;
         for (let zBase = zStart; zBase <= zEnd && ch.active + 2 <= ch.maxCount; zBase += spacing) {
@@ -1046,18 +1064,14 @@ const AlpineGame = (() => {
             ch.instData[idx] = p.x; ch.instData[idx + 1] = p.y; ch.instData[idx + 2] = p.z;
             ch.instData[idx + 3] = 1.0;
             ch.instData[idx + 4] = p.yaw + flip;
-            ch.instData[idx + 5] = Math.sin(globalTime * 1.4 + zBase) * 0.03; // léger balancement
+            ch.instData[idx + 5] = Math.sin(globalTime * 1.4 + zBase) * 0.03;
             ch.instData[idx + 6] = 0; ch.instData[idx + 7] = 0;
             ch.active++;
           }
         }
-      }
-
-      for (const k of PROP_KEYS) {
-        const pr = props[k];
-        if (pr.active > 0) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, pr.instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, pr.instData.subarray(0, pr.active * 8));
+        if (ch.active > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, ch.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, ch.instData.subarray(0, ch.active * 8));
         }
       }
     }
@@ -1111,8 +1125,8 @@ const AlpineGame = (() => {
         const fps = Math.round(fpsFrames / fpsAcc);
         el.fps.textContent = `${fps} fps`;
         if (mode === 'play' && qualityIdx === 0) {
-          if (fps < 36 && renderScale > 0.76) { renderScale = Math.max(0.75, renderScale - 0.12); resizeCanvas(); }
-          else if (fps >= 56 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.08); resizeCanvas(); }
+          if (fps < 44 && renderScale > 0.66) { renderScale = Math.max(0.65, renderScale - 0.10); resizeCanvas(); }
+          else if (fps >= 56 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.06); resizeCanvas(); }
         }
         fpsAcc = 0; fpsFrames = 0;
       }
@@ -1262,14 +1276,7 @@ const AlpineGame = (() => {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, noiseTex);
 
-      gl.useProgram(progs.shadowTerrain);
-      AlpineTerrain.uploadMapUniforms(gl, U.shadowTerrain);
-      gl.uniform2f(U.shadowTerrain.uAnchorXZ, anchorX, anchorZ);
-      gl.uniform3f(U.shadowTerrain.uSkierPos, st.x, st.y, st.z);
-      gl.uniformMatrix4fv(U.shadowTerrain.uLightViewProj, false, lVpMat);
-      gl.uniform1i(U.shadowTerrain.uNoiseTex, 0);
-      gl.bindVertexArray(terrainGrid.vao);
-      gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      // Terrain self-shadow skipped for Chromebook 60 FPS (skier + props cast full shadows)
 
       gl.useProgram(progs.shadowStd);
       skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
@@ -1277,7 +1284,7 @@ const AlpineGame = (() => {
 
       gl.useProgram(progs.shadowProp);
       gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
-      for (const k of PROP_KEYS) {
+      for (const k of SHADOW_PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           if (k === 'trees') gl.disable(gl.CULL_FACE);

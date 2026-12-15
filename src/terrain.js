@@ -1,8 +1,8 @@
 /* src/terrain.js — Infinite shared CPU/GPU mountain + multi-res follower mesh + cell-streamed props */
 const AlpineTerrain = (() => {
-  const GRID_N = 181; // 181x181 vertices, 0.22m fine center resolution for 3D snow deformation
-  const FINE_HALF = 42; // 42 steps * 0.22m = +/- 9.24m crisp ski zone
-  const FINE_STEP = 0.22;
+  const GRID_N = 133; // 133x133 vertices (46% faster GPU, 0.25m crisp center zone for 3D snow deformation)
+  const FINE_HALF = 32; // 32 steps * 0.25m = +/- 8.0m crisp ski zone
+  const FINE_STEP = 0.25;
   const CELL_SIZE = 38;
 
   function centerX(z) {
@@ -195,7 +195,7 @@ const AlpineTerrain = (() => {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
         const m = k - FINE_HALF; // 1..48
-        step = FINE_STEP + 0.0135 * m * m;
+        step = FINE_STEP + 0.029 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -249,7 +249,7 @@ const AlpineTerrain = (() => {
     if (cellCache.has(key)) return cellCache.get(key);
 
     // Keep cache bounded
-    if (cellCache.size > 260) {
+    if (cellCache.size > 1200) {
       const firstKey = cellCache.keys().next().value;
       cellCache.delete(firstKey);
     }
