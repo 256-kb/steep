@@ -90,7 +90,7 @@ const AlpineTerrain = (() => {
 
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
-  function getHeight(x, z, lodDist = 0) {
+  function getBaseHeight(x, z, lodDist = 0) {
     const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
@@ -104,29 +104,6 @@ const AlpineTerrain = (() => {
     const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * map.micro * detailAmp;
     const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
 
-    let kick = 0.0;
-    if (map.kick > 0 && z < -45.0) {
-      const slot = Math.floor(z / map.kickPeriod);
-      const sAbs = Math.abs(slot);
-      const active = (map.rampSkip < 1.5 || (sAbs % map.rampSkip) > 0.5);
-      if (active) {
-        const u = z - slot * map.kickPeriod;
-        const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
-        const rampZ = slot * map.kickPeriod + 12.0;
-        const rampX = centerX(rampZ) + lane * map.rampSpread;
-        const lat = Math.abs(x - rampX);
-        const latMask = 1.0 - AlpineMath.smoothstep(map.rampW * 0.52, map.rampW, lat);
-        if (latMask > 0.001 && u > 2.5 && u < 24.0) {
-          const tUp = AlpineMath.clamp((24.0 - u) / 19.0, 0.0, 1.0);
-          const upCurve = Math.pow(tUp, 1.65);
-          const lipDrop = AlpineMath.smoothstep(2.5, 5.0, u);
-          const sv = Math.sin(sAbs * 2.31) * 7.13;
-          const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
-          kick = upCurve * lipDrop * map.kick * hVar * latMask;
-        }
-      }
-    }
-
     let cliff = 0.0;
     if (map.cliff > 0) {
       const cIdx = Math.floor(z / map.cliffPeriod);
@@ -134,7 +111,47 @@ const AlpineTerrain = (() => {
       cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
     }
 
-    return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
+    return baseY + valleyU + macro + rollers + micro + ridge + cliff;
+  }
+
+  function getRampAt(slot) {
+    if (map.kick <= 0 || slot >= 0) return null;
+    const sAbs = Math.abs(slot);
+    if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
+    const z0 = slot * map.kickPeriod + 32.0;
+    if (z0 > -45.0) return null;
+    const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1; // -1 left, 0 center, +1 right
+    const sv = Math.sin(sAbs * 2.31) * 7.13;
+    const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
+    const scale = (map.kick / 4.2) * hVar;
+    const L = 14.0 * scale;
+    const x0 = centerX(z0) + lane * map.rampSpread;
+    const z1 = z0 - L;
+    const x1 = centerX(z1) + lane * map.rampSpread;
+    const y0 = getBaseHeight(x0, z0, 0);
+    const y1 = getBaseHeight(x1, z1, 0);
+    const dx = x1 - x0, dy = y1 - y0, dz = -L;
+    const horiz = Math.hypot(dx, dz);
+    const yaw = Math.atan2(-dx, -dz);
+    const pitch = Math.atan2(dy, horiz);
+    return { x0, y0, z0, y1, scale, L, W: 3.7 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+  }
+
+  function getHeight(x, z, lodDist = 0) {
+    const base = getBaseHeight(x, z, lodDist);
+    if (map.kick <= 0 || z > -40.0) return base;
+    const slot = Math.floor(z / map.kickPeriod);
+    const r = getRampAt(slot);
+    if (!r) return base;
+    const wx = x - r.x0, wz = z - r.z0;
+    const lx = wx * r.cosY - wz * r.sinY;
+    const lz = wx * r.sinY + wz * r.cosY;
+    if (Math.abs(lx) <= r.W && lz <= 0 && lz >= -r.L) {
+      const t = -lz / r.L;
+      const rampY = r.y0 + (r.y1 - r.y0) * t + Math.pow(t, 1.7) * 4.2 * r.scale * Math.cos(r.pitch);
+      return Math.max(base, rampY);
+    }
+    return base;
   }
 
   function uploadMapUniforms(gl, loc) {
@@ -250,6 +267,7 @@ const AlpineTerrain = (() => {
     const treeNets = [];
     const rails = [];
     const railSegs = [];
+    const ramps = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -355,6 +373,20 @@ const AlpineTerrain = (() => {
 
 
 
+
+    // Ramps de neige 3D fixes (zéro rebond visuel / aliasing!)
+    if (map.kick > 0) {
+      const sMin = Math.floor((z0 - 40) / map.kickPeriod);
+      const sMax = Math.floor((z0 + CELL_SIZE) / map.kickPeriod);
+      for (let slot = sMin; slot <= sMax; slot++) {
+        const r = getRampAt(slot);
+        if (!r) continue;
+        if (r.z0 >= z0 && r.z0 < z0 + CELL_SIZE && r.x0 >= x0 && r.x0 < x0 + CELL_SIZE) {
+          ramps.push(r.x0, r.y0, r.z0, r.scale, r.yaw, r.pitch, 0, 0);
+        }
+      }
+    }
+
     // Rails de slide dans le Snowpark (placés à gauche / centre / droite, sans gêner les ramps)
     if (map.rails) {
       const rStep = 65;
@@ -429,6 +461,7 @@ const AlpineTerrain = (() => {
       treeNets: new Float32Array(treeNets),
       rails: new Float32Array(rails),
       railSegs,
+      ramps: new Float32Array(ramps),
       colliders
     };
     cellCache.set(key, cell);

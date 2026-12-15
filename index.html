@@ -1052,29 +1052,7 @@ const AlpineShaders = (() => {
       float micro = fbm2D(xz * 0.028) * uMapB.z * detailAmp;
       float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
 
-      float kick = 0.0;
-      if (uMapC.x > 0.0 && xz.y < -45.0) {
-        float slot = floor(xz.y / uMapC.y);
-        float sAbs = abs(slot);
-        // Skip some slots so ramps feel varied and natural
-        float hasRamp = (uMapD.z < 1.5 || mod(sAbs, uMapD.z) > 0.5) ? 1.0 : 0.0;
-        if (hasRamp > 0.5) {
-          float u = xz.y - slot * uMapC.y; // skier moves -Z: u goes 24 -> 5 (up ramp) -> 2.8 (lip drop)
-          float lane = mod(sAbs * 2.0 + floor(sAbs * 0.5), 3.0) - 1.0; // -1 left, 0 center, +1 right
-          float rampZ = slot * uMapC.y + 12.0;
-          float rampX = centerX(rampZ) + lane * uMapD.y;
-          float lat = abs(xz.x - rampX);
-          float latMask = 1.0 - smoothstep(uMapD.x * 0.52, uMapD.x, lat);
-          if (latMask > 0.001 && u > 2.5 && u < 24.0) {
-            float tUp = clamp((24.0 - u) / 19.0, 0.0, 1.0);
-            float upCurve = pow(tUp, 1.65); // concave ski-jump ramp accelerating upward to lip
-            float lipDrop = smoothstep(2.5, 5.0, u); // sharp takeoff lip at u = 5.0
-            float hVar = 0.85 + 0.30 * fract(sin(sAbs * 2.31) * 7.13);
-            kick = upCurve * lipDrop * uMapC.x * hVar * latMask;
-          }
-        }
-      }
-
+      float kick = 0.0; // Ramps are now world-locked 3D meshes (zero aliasing/bouncing!)
       float cliff = 0.0;
       if (uMapC.z > 0.0) {
         float cIdx = floor(xz.y / uMapC.w);
@@ -2127,6 +2105,39 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createRampMesh() {
+    const mb = new MeshBuilder();
+    const snowTop  = [0.94, 0.97, 1.00];
+    const snowSide = [0.78, 0.86, 0.95];
+    const lipMark  = [0.94, 0.36, 0.14];
+    const L = 14.0, W = 3.7, H = 4.2, B = -1.8;
+    const steps = 10;
+
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const z0 = -t0 * L, z1 = -t1 * L;
+      const y0 = Math.pow(t0, 1.7) * H;
+      const y1 = Math.pow(t1, 1.7) * H;
+      // Top riding deck
+      mb.addQuad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], snowTop, 0.18, 0);
+      // Left & right sculpted snow sidewalls (buried to B so it never floats)
+      mb.addQuad([-W, B, z0], [-W, B, z1], [-W, y1, z1], [-W, y0, z0], snowSide, 0.12, 0);
+      mb.addQuad([ W, B, z1], [ W, B, z0], [ W, y0, z0], [ W, y1, z1], snowSide, 0.12, 0);
+      // Crisp orange snowpark edge markers on the upper half near the lip
+      if (i >= steps - 3) {
+        for (const side of [-1, 1]) {
+          const xIn = side * (W - 0.24), xOut = side * (W + 0.03);
+          const xa = Math.min(xIn, xOut), xb = Math.max(xIn, xOut);
+          mb.addQuad([xa, y0 + 0.03, z0], [xb, y0 + 0.03, z0], [xb, y1 + 0.03, z1], [xa, y1 + 0.03, z1], lipMark, 0.25, 0.12);
+        }
+      }
+    }
+    // Crisp vertical back-face at lip (z = -L)
+    mb.addQuad([W, B, -L], [-W, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -2139,7 +2150,8 @@ const AlpineMeshes = (() => {
     createMarkerMesh,
     createSideNetMesh,
     createTreeNetMesh,
-    createRailMesh
+    createRailMesh,
+    createRampMesh
   };
 })();
 
@@ -2794,7 +2806,7 @@ const AlpineTerrain = (() => {
 
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
-  function getHeight(x, z, lodDist = 0) {
+  function getBaseHeight(x, z, lodDist = 0) {
     const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
@@ -2808,29 +2820,6 @@ const AlpineTerrain = (() => {
     const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * map.micro * detailAmp;
     const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
 
-    let kick = 0.0;
-    if (map.kick > 0 && z < -45.0) {
-      const slot = Math.floor(z / map.kickPeriod);
-      const sAbs = Math.abs(slot);
-      const active = (map.rampSkip < 1.5 || (sAbs % map.rampSkip) > 0.5);
-      if (active) {
-        const u = z - slot * map.kickPeriod;
-        const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
-        const rampZ = slot * map.kickPeriod + 12.0;
-        const rampX = centerX(rampZ) + lane * map.rampSpread;
-        const lat = Math.abs(x - rampX);
-        const latMask = 1.0 - AlpineMath.smoothstep(map.rampW * 0.52, map.rampW, lat);
-        if (latMask > 0.001 && u > 2.5 && u < 24.0) {
-          const tUp = AlpineMath.clamp((24.0 - u) / 19.0, 0.0, 1.0);
-          const upCurve = Math.pow(tUp, 1.65);
-          const lipDrop = AlpineMath.smoothstep(2.5, 5.0, u);
-          const sv = Math.sin(sAbs * 2.31) * 7.13;
-          const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
-          kick = upCurve * lipDrop * map.kick * hVar * latMask;
-        }
-      }
-    }
-
     let cliff = 0.0;
     if (map.cliff > 0) {
       const cIdx = Math.floor(z / map.cliffPeriod);
@@ -2838,7 +2827,47 @@ const AlpineTerrain = (() => {
       cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
     }
 
-    return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
+    return baseY + valleyU + macro + rollers + micro + ridge + cliff;
+  }
+
+  function getRampAt(slot) {
+    if (map.kick <= 0 || slot >= 0) return null;
+    const sAbs = Math.abs(slot);
+    if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
+    const z0 = slot * map.kickPeriod + 32.0;
+    if (z0 > -45.0) return null;
+    const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1; // -1 left, 0 center, +1 right
+    const sv = Math.sin(sAbs * 2.31) * 7.13;
+    const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
+    const scale = (map.kick / 4.2) * hVar;
+    const L = 14.0 * scale;
+    const x0 = centerX(z0) + lane * map.rampSpread;
+    const z1 = z0 - L;
+    const x1 = centerX(z1) + lane * map.rampSpread;
+    const y0 = getBaseHeight(x0, z0, 0);
+    const y1 = getBaseHeight(x1, z1, 0);
+    const dx = x1 - x0, dy = y1 - y0, dz = -L;
+    const horiz = Math.hypot(dx, dz);
+    const yaw = Math.atan2(-dx, -dz);
+    const pitch = Math.atan2(dy, horiz);
+    return { x0, y0, z0, y1, scale, L, W: 3.7 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+  }
+
+  function getHeight(x, z, lodDist = 0) {
+    const base = getBaseHeight(x, z, lodDist);
+    if (map.kick <= 0 || z > -40.0) return base;
+    const slot = Math.floor(z / map.kickPeriod);
+    const r = getRampAt(slot);
+    if (!r) return base;
+    const wx = x - r.x0, wz = z - r.z0;
+    const lx = wx * r.cosY - wz * r.sinY;
+    const lz = wx * r.sinY + wz * r.cosY;
+    if (Math.abs(lx) <= r.W && lz <= 0 && lz >= -r.L) {
+      const t = -lz / r.L;
+      const rampY = r.y0 + (r.y1 - r.y0) * t + Math.pow(t, 1.7) * 4.2 * r.scale * Math.cos(r.pitch);
+      return Math.max(base, rampY);
+    }
+    return base;
   }
 
   function uploadMapUniforms(gl, loc) {
@@ -2954,6 +2983,7 @@ const AlpineTerrain = (() => {
     const treeNets = [];
     const rails = [];
     const railSegs = [];
+    const ramps = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -3059,6 +3089,20 @@ const AlpineTerrain = (() => {
 
 
 
+
+    // Ramps de neige 3D fixes (zéro rebond visuel / aliasing!)
+    if (map.kick > 0) {
+      const sMin = Math.floor((z0 - 40) / map.kickPeriod);
+      const sMax = Math.floor((z0 + CELL_SIZE) / map.kickPeriod);
+      for (let slot = sMin; slot <= sMax; slot++) {
+        const r = getRampAt(slot);
+        if (!r) continue;
+        if (r.z0 >= z0 && r.z0 < z0 + CELL_SIZE && r.x0 >= x0 && r.x0 < x0 + CELL_SIZE) {
+          ramps.push(r.x0, r.y0, r.z0, r.scale, r.yaw, r.pitch, 0, 0);
+        }
+      }
+    }
+
     // Rails de slide dans le Snowpark (placés à gauche / centre / droite, sans gêner les ramps)
     if (map.rails) {
       const rStep = 65;
@@ -3133,6 +3177,7 @@ const AlpineTerrain = (() => {
       treeNets: new Float32Array(treeNets),
       rails: new Float32Array(rails),
       railSegs,
+      ramps: new Float32Array(ramps),
       colliders
     };
     cellCache.set(key, cell);
@@ -4504,9 +4549,10 @@ const AlpineGame = (() => {
       markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
       sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
       treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
-      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48)
+      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
+      ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -5308,7 +5354,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {

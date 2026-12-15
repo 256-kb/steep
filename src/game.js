@@ -210,9 +210,10 @@ const AlpineGame = (() => {
       markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
       sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
       treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
-      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48)
+      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
+      ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -1014,7 +1015,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {

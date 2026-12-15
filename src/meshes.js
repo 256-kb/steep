@@ -388,6 +388,39 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createRampMesh() {
+    const mb = new MeshBuilder();
+    const snowTop  = [0.94, 0.97, 1.00];
+    const snowSide = [0.78, 0.86, 0.95];
+    const lipMark  = [0.94, 0.36, 0.14];
+    const L = 14.0, W = 3.7, H = 4.2, B = -1.8;
+    const steps = 10;
+
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const z0 = -t0 * L, z1 = -t1 * L;
+      const y0 = Math.pow(t0, 1.7) * H;
+      const y1 = Math.pow(t1, 1.7) * H;
+      // Top riding deck
+      mb.addQuad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], snowTop, 0.18, 0);
+      // Left & right sculpted snow sidewalls (buried to B so it never floats)
+      mb.addQuad([-W, B, z0], [-W, B, z1], [-W, y1, z1], [-W, y0, z0], snowSide, 0.12, 0);
+      mb.addQuad([ W, B, z1], [ W, B, z0], [ W, y0, z0], [ W, y1, z1], snowSide, 0.12, 0);
+      // Crisp orange snowpark edge markers on the upper half near the lip
+      if (i >= steps - 3) {
+        for (const side of [-1, 1]) {
+          const xIn = side * (W - 0.24), xOut = side * (W + 0.03);
+          const xa = Math.min(xIn, xOut), xb = Math.max(xIn, xOut);
+          mb.addQuad([xa, y0 + 0.03, z0], [xb, y0 + 0.03, z0], [xb, y1 + 0.03, z1], [xa, y1 + 0.03, z1], lipMark, 0.25, 0.12);
+        }
+      }
+    }
+    // Crisp vertical back-face at lip (z = -L)
+    mb.addQuad([W, B, -L], [-W, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -400,6 +433,7 @@ const AlpineMeshes = (() => {
     createMarkerMesh,
     createSideNetMesh,
     createTreeNetMesh,
-    createRailMesh
+    createRailMesh,
+    createRampMesh
   };
 })();

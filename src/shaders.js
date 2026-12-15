@@ -69,29 +69,7 @@ const AlpineShaders = (() => {
       float micro = fbm2D(xz * 0.028) * uMapB.z * detailAmp;
       float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
 
-      float kick = 0.0;
-      if (uMapC.x > 0.0 && xz.y < -45.0) {
-        float slot = floor(xz.y / uMapC.y);
-        float sAbs = abs(slot);
-        // Skip some slots so ramps feel varied and natural
-        float hasRamp = (uMapD.z < 1.5 || mod(sAbs, uMapD.z) > 0.5) ? 1.0 : 0.0;
-        if (hasRamp > 0.5) {
-          float u = xz.y - slot * uMapC.y; // skier moves -Z: u goes 24 -> 5 (up ramp) -> 2.8 (lip drop)
-          float lane = mod(sAbs * 2.0 + floor(sAbs * 0.5), 3.0) - 1.0; // -1 left, 0 center, +1 right
-          float rampZ = slot * uMapC.y + 12.0;
-          float rampX = centerX(rampZ) + lane * uMapD.y;
-          float lat = abs(xz.x - rampX);
-          float latMask = 1.0 - smoothstep(uMapD.x * 0.52, uMapD.x, lat);
-          if (latMask > 0.001 && u > 2.5 && u < 24.0) {
-            float tUp = clamp((24.0 - u) / 19.0, 0.0, 1.0);
-            float upCurve = pow(tUp, 1.65); // concave ski-jump ramp accelerating upward to lip
-            float lipDrop = smoothstep(2.5, 5.0, u); // sharp takeoff lip at u = 5.0
-            float hVar = 0.85 + 0.30 * fract(sin(sAbs * 2.31) * 7.13);
-            kick = upCurve * lipDrop * uMapC.x * hVar * latMask;
-          }
-        }
-      }
-
+      float kick = 0.0; // Ramps are now world-locked 3D meshes (zero aliasing/bouncing!)
       float cliff = 0.0;
       if (uMapC.z > 0.0) {
         float cIdx = floor(xz.y / uMapC.w);
