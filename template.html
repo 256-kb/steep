@@ -36,25 +36,35 @@
           <button type="button" class="pill" data-theme="4">Jour Blanc</button>
         </div>
 
-        <button type="button" class="btn-ski" id="btn-play">Skier</button>
+        <div class="play-actions">
+          <button type="button" class="btn-ski" id="btn-play">Skier</button>
+          <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+        </div>
 
         <div id="mp-panel" class="mp-panel hidden">
-          <div class="mp-row">
-            <input id="mp-name" type="text" maxlength="14" placeholder="Pseudo" autocomplete="off" spellcheck="false" />
-            <input id="mp-code" type="text" maxlength="12" placeholder="CODE" autocomplete="off" spellcheck="false" />
-            <button type="button" class="mini-btn" id="mp-gen">Nouveau code</button>
+          <input id="mp-name" class="mp-input" type="text" maxlength="14" placeholder="Ton pseudo" autocomplete="off" spellcheck="false" />
+          <div id="mp-setup" class="mp-setup">
+            <button type="button" class="mini-btn mp-primary" id="mp-create">Créer une session</button>
+            <span class="mp-or">ou</span>
+            <div class="mp-join-box">
+              <input id="mp-code" class="mp-input mp-code" type="text" maxlength="12" placeholder="CODE" autocomplete="off" spellcheck="false" />
+              <button type="button" class="mini-btn mp-primary" id="mp-join">Rejoindre</button>
+            </div>
           </div>
-          <div class="mp-row">
-            <button type="button" class="mini-btn mp-primary" id="mp-join">Rejoindre / créer la session</button>
-            <button type="button" class="mini-btn hidden" id="mp-leave">Quitter</button>
+          <div id="mp-active" class="mp-active hidden">
+            <div class="mp-code-banner">
+              <span class="mp-code-label">Code :</span>
+              <strong id="mp-code-show" class="mp-code-show">-----</strong>
+              <button type="button" class="mini-btn" id="mp-copy">Copier lien</button>
+              <button type="button" class="mini-btn" id="mp-leave">Quitter</button>
+            </div>
           </div>
-          <div class="mp-status" id="mp-status">Même code = même session. Partage ton code à tes amis.</div>
+          <div class="mp-status" id="mp-status"></div>
         </div>
       </div>
 
       <footer class="menu-bottom">
         <div class="menu-settings">
-          <button type="button" class="mini-btn" id="btn-mp">Multijoueur</button>
           <button type="button" class="mini-btn" id="btn-quality">Qualité : Auto</button>
           <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
         </div>

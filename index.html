@@ -351,39 +351,63 @@ html, body {
 }
 
 /* ===== Multijoueur ===== */
+.play-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.btn-multi-toggle { padding: 8px 18px; }
 .mp-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  margin-top: 10px;
-  padding: 12px 14px;
-  background: var(--glass);
+  margin-top: 6px;
+  padding: 14px 18px;
+  background: rgba(10, 15, 24, 0.56);
   border: 1px solid var(--border);
   border-radius: 18px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  max-width: min(92vw, 520px);
+  max-width: min(92vw, 480px);
 }
-.mp-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.mp-panel input {
+.mp-setup, .mp-join-box, .mp-code-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.mp-or { font-size: 12px; color: var(--ink-muted); padding: 0 2px; }
+.mp-input {
   user-select: text;
   -webkit-user-select: text;
-  width: 132px;
+  width: 150px;
   padding: 7px 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--ink);
   font-family: inherit;
   font-size: 13px;
   text-align: center;
   outline: none;
 }
-.mp-panel input#mp-code { text-transform: uppercase; letter-spacing: 0.18em; font-family: var(--font-mono); }
-.mp-panel input:focus { border-color: var(--border-active); }
-.mp-panel input::placeholder { color: var(--ink-muted); }
-.mp-primary { background: rgba(255, 255, 255, 0.9); color: var(--accent-ink); font-weight: 600; }
+.mp-code { width: 104px; text-transform: uppercase; letter-spacing: 0.18em; font-family: var(--font-mono); }
+.mp-input:focus { border-color: var(--border-active); }
+.mp-input::placeholder { color: var(--ink-muted); }
+.mp-code-label { font-size: 12px; color: var(--ink-dim); }
+.mp-code-show {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.mp-primary { background: rgba(255, 255, 255, 0.92); color: var(--accent-ink); font-weight: 600; }
 .mp-primary:hover { background: #fff; color: var(--accent-ink); }
 .mp-status { font-size: 12px; color: var(--ink-dim); text-align: center; min-height: 16px; }
 .hud-session {
@@ -439,25 +463,35 @@ html, body {
           <button type="button" class="pill" data-theme="4">Jour Blanc</button>
         </div>
 
-        <button type="button" class="btn-ski" id="btn-play">Skier</button>
+        <div class="play-actions">
+          <button type="button" class="btn-ski" id="btn-play">Skier</button>
+          <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+        </div>
 
         <div id="mp-panel" class="mp-panel hidden">
-          <div class="mp-row">
-            <input id="mp-name" type="text" maxlength="14" placeholder="Pseudo" autocomplete="off" spellcheck="false" />
-            <input id="mp-code" type="text" maxlength="12" placeholder="CODE" autocomplete="off" spellcheck="false" />
-            <button type="button" class="mini-btn" id="mp-gen">Nouveau code</button>
+          <input id="mp-name" class="mp-input" type="text" maxlength="14" placeholder="Ton pseudo" autocomplete="off" spellcheck="false" />
+          <div id="mp-setup" class="mp-setup">
+            <button type="button" class="mini-btn mp-primary" id="mp-create">Créer une session</button>
+            <span class="mp-or">ou</span>
+            <div class="mp-join-box">
+              <input id="mp-code" class="mp-input mp-code" type="text" maxlength="12" placeholder="CODE" autocomplete="off" spellcheck="false" />
+              <button type="button" class="mini-btn mp-primary" id="mp-join">Rejoindre</button>
+            </div>
           </div>
-          <div class="mp-row">
-            <button type="button" class="mini-btn mp-primary" id="mp-join">Rejoindre / créer la session</button>
-            <button type="button" class="mini-btn hidden" id="mp-leave">Quitter</button>
+          <div id="mp-active" class="mp-active hidden">
+            <div class="mp-code-banner">
+              <span class="mp-code-label">Code :</span>
+              <strong id="mp-code-show" class="mp-code-show">-----</strong>
+              <button type="button" class="mini-btn" id="mp-copy">Copier lien</button>
+              <button type="button" class="mini-btn" id="mp-leave">Quitter</button>
+            </div>
           </div>
-          <div class="mp-status" id="mp-status">Même code = même session. Partage ton code à tes amis.</div>
+          <div class="mp-status" id="mp-status"></div>
         </div>
       </div>
 
       <footer class="menu-bottom">
         <div class="menu-settings">
-          <button type="button" class="mini-btn" id="btn-mp">Multijoueur</button>
           <button type="button" class="mini-btn" id="btn-quality">Qualité : Auto</button>
           <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
         </div>
@@ -2874,9 +2908,17 @@ const AlpineNet = (() => {
     if (!S || !S.opts.onStatus) return;
     let open = 0;
     for (const w of S.sockets.values()) if (w.readyState === 1) open++;
-    let n = 0;
-    for (const p of S.peers.values()) if (p.open) n++;
-    S.opts.onStatus({ trackers: open, peers: n });
+    const names = [];
+    const seen = new Set();
+    for (const p of S.peers.values()) {
+      if (p.open) { seen.add(p.id); names.push((p.info && p.info.name) || 'Skieur'); }
+    }
+    if (S.bcPeers) {
+      for (const [id, info] of S.bcPeers) {
+        if (!seen.has(id)) { seen.add(id); names.push(info.name || 'Skieur'); }
+      }
+    }
+    S.opts.onStatus({ trackers: open, peers: seen.size, names });
   }
 
   // ----- Peers -----
@@ -2927,6 +2969,7 @@ const AlpineNet = (() => {
       if (m.t === 'h') {
         conn.info = { id: remoteId, name: cleanName(m.name), meta: m.meta || {} };
         if (S.opts.onHello) S.opts.onHello(remoteId, conn.info);
+        emitStatus();
       } else if (m.t === 's' && Array.isArray(m.d)) {
         if (S.opts.onState) S.opts.onState(remoteId, m.d);
       }
@@ -3048,8 +3091,35 @@ const AlpineNet = (() => {
     if (!supported || code.length < 3) return false;
     S = {
       code, opts, name: cleanName(opts.name), myId: randId(20), infoHash: await hashRoom(code),
-      sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(), closed: false, timer: 0
+      sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(),
+      bc: null, bcPeers: new Map(), closed: false, timer: 0
     };
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const bc = new BroadcastChannel('poudreuse-' + code);
+        S.bc = bc;
+        bc.onmessage = (ev) => {
+          const m = ev.data;
+          if (!S || !m || m.id === S.myId) return;
+          if (m.t === 'h') {
+            const first = !S.bcPeers.has(m.id);
+            const info = { id: m.id, name: cleanName(m.name), meta: m.meta || {} };
+            S.bcPeers.set(m.id, info);
+            if (S.opts.onHello) S.opts.onHello(m.id, info);
+            if (first) bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+            emitStatus();
+          } else if (m.t === 's' && Array.isArray(m.d)) {
+            if (S.opts.onState) S.opts.onState(m.id, m.d);
+          } else if (m.t === 'bye') {
+            if (S.bcPeers.delete(m.id)) {
+              if (!S.peers.has(m.id) && S.opts.onLeave) S.opts.onLeave(m.id);
+              emitStatus();
+            }
+          }
+        };
+        bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+      } catch (_) {}
+    }
     for (const u of TRACKERS) openTracker(u);
     setTimeout(() => { if (S && !S.closed) announceCycle(false); }, 2800);
     S.timer = setInterval(() => announceCycle(false), 7000);
@@ -3063,6 +3133,7 @@ const AlpineNet = (() => {
     S = null;
     s.closed = true;
     clearInterval(s.timer);
+    if (s.bc) { try { s.bc.postMessage({ t: 'bye', id: s.myId }); s.bc.close(); } catch (_) {} }
     for (const p of s.peers.values()) { p.dropped = true; try { p.dc.close(); p.pc.close(); } catch (_) {} }
     for (const p of s.pending.values()) { try { p.pc.close(); } catch (_) {} }
     for (const ws of s.sockets.values()) { try { ws.onclose = null; ws.close(); } catch (_) {} }
@@ -3070,6 +3141,7 @@ const AlpineNet = (() => {
 
   function sendState(arr) {
     if (!S) return;
+    if (S.bc) { try { S.bc.postMessage({ t: 's', id: S.myId, d: arr }); } catch (_) {} }
     const txt = JSON.stringify({ t: 's', d: arr });
     for (const p of S.peers.values()) {
       if (p.open && p.dc.readyState === 'open' && p.dc.bufferedAmount < 65536) { try { p.dc.send(txt); } catch (_) {} }
@@ -3078,7 +3150,9 @@ const AlpineNet = (() => {
 
   function sendMeta() {
     if (!S) return;
-    const txt = JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+    const meta = S.opts.getMeta ? S.opts.getMeta() : {};
+    if (S.bc) { try { S.bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta }); } catch (_) {} }
+    const txt = JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta });
     for (const p of S.peers.values()) if (p.open && p.dc.readyState === 'open') { try { p.dc.send(txt); } catch (_) {} }
   }
 
@@ -3688,11 +3762,17 @@ const AlpineGame = (() => {
       [0.90, 0.30, 0.50], [0.15, 0.75, 0.80], [0.95, 0.55, 0.15], [0.60, 0.65, 0.70]
     ];
     const mpEl = {
+      btn: document.getElementById('btn-mp'),
       panel: document.getElementById('mp-panel'),
+      setup: document.getElementById('mp-setup'),
+      active: document.getElementById('mp-active'),
       name: document.getElementById('mp-name'),
       code: document.getElementById('mp-code'),
+      codeShow: document.getElementById('mp-code-show'),
       status: document.getElementById('mp-status'),
+      create: document.getElementById('mp-create'),
       join: document.getElementById('mp-join'),
+      copy: document.getElementById('mp-copy'),
       leave: document.getElementById('mp-leave'),
       hud: document.getElementById('hud-session'),
       tags: document.getElementById('nametags')
@@ -3787,14 +3867,21 @@ const AlpineGame = (() => {
     function mpStatusText(s) {
       if (!AlpineNet.isActive()) return;
       const n = s.peers;
-      const txt = n > 0 ? `${n + 1} joueurs connectés` : (s.trackers > 0 ? 'En attente d’autres joueurs…' : 'Connexion au réseau…');
-      mpEl.status.textContent = `Session ${AlpineNet.code()} • ${txt}`;
-      mpEl.hud.textContent = `Session ${AlpineNet.code()} · ${n + 1} 👥`;
+      if (n > 0) {
+        const list = (s.names && s.names.length) ? ' : ' + s.names.join(', ') : '';
+        mpEl.status.textContent = `${n + 1} joueurs prêts${list} — Clique sur Skier !`;
+      } else {
+        mpEl.status.textContent = s.trackers > 0
+          ? 'En attente d’amis… Partage le code ou le lien, puis clique Skier.'
+          : 'Connexion au réseau…';
+      }
+      mpEl.hud.textContent = `${AlpineNet.code()} · ${n + 1} 👥`;
+      mpEl.btn.textContent = `Session ${AlpineNet.code()} (${n + 1})`;
     }
-    function mpJoin() {
+    function mpStart(rawCode) {
       if (!AlpineNet.supported) { mpEl.status.textContent = 'WebRTC indisponible sur ce navigateur.'; return; }
-      const code = AlpineNet.normCode(mpEl.code.value);
-      if (code.length < 3) { mpEl.status.textContent = 'Entre un code de 3 caractères minimum (ou « Nouveau code »).'; return; }
+      const code = AlpineNet.normCode(rawCode);
+      if (code.length < 3) { mpEl.status.textContent = 'Entre un code (3 lettres/chiffres min.) ou clique « Créer une session ».'; return; }
       const name = AlpineNet.cleanName(mpEl.name.value);
       mpEl.code.value = code;
       mpEl.name.value = name === 'Skieur' && !mpEl.name.value ? '' : name;
@@ -3819,25 +3906,40 @@ const AlpineGame = (() => {
         onLeave: removeRemote
       }).then(ok => {
         if (!ok) return;
-        mpEl.join.classList.add('hidden');
-        mpEl.leave.classList.remove('hidden');
+        mpEl.setup.classList.add('hidden');
+        mpEl.active.classList.remove('hidden');
+        mpEl.codeShow.textContent = code;
         mpEl.hud.classList.remove('hidden');
-        mpEl.hud.textContent = `Session ${code}`;
+        mpEl.hud.textContent = `${code} · 1 👥`;
+        mpEl.btn.textContent = `Session ${code}`;
       });
     }
     function mpLeave() {
       AlpineNet.leave();
       for (const id of [...remotes.keys()]) removeRemote(id);
-      mpEl.join.classList.remove('hidden');
-      mpEl.leave.classList.add('hidden');
+      mpEl.setup.classList.remove('hidden');
+      mpEl.active.classList.add('hidden');
       mpEl.hud.classList.add('hidden');
-      mpEl.status.textContent = 'Session quittée.';
+      mpEl.btn.textContent = 'Jouer à plusieurs';
+      mpEl.status.textContent = '';
     }
-    document.getElementById('btn-mp').addEventListener('click', () => mpEl.panel.classList.toggle('hidden'));
-    document.getElementById('mp-gen').addEventListener('click', () => { mpEl.code.value = AlpineNet.generateCode(); });
-    mpEl.join.addEventListener('click', mpJoin);
+    mpEl.btn.addEventListener('click', () => mpEl.panel.classList.toggle('hidden'));
+    mpEl.create.addEventListener('click', () => mpStart(AlpineNet.generateCode()));
+    mpEl.join.addEventListener('click', () => mpStart(mpEl.code.value));
     mpEl.leave.addEventListener('click', mpLeave);
-    mpEl.code.addEventListener('keydown', (e) => { if (e.code === 'Enter') mpJoin(); });
+    mpEl.copy.addEventListener('click', () => {
+      const url = `${location.origin}${location.pathname}?s=${AlpineNet.code()}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(() => {});
+      mpEl.copy.textContent = 'Lien copié !';
+      setTimeout(() => { mpEl.copy.textContent = 'Copier lien'; }, 1800);
+    });
+    mpEl.code.addEventListener('keydown', (e) => { if (e.code === 'Enter') mpStart(mpEl.code.value); });
+    const urlCode = new URLSearchParams(location.search).get('s');
+    if (urlCode) {
+      mpEl.panel.classList.remove('hidden');
+      mpEl.code.value = AlpineNet.normCode(urlCode);
+      mpStart(mpEl.code.value);
+    }
     let netTimer = 0, mpJoinedAt = 0;
 
     // Inputs

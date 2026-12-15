@@ -58,9 +58,17 @@ const AlpineNet = (() => {
     if (!S || !S.opts.onStatus) return;
     let open = 0;
     for (const w of S.sockets.values()) if (w.readyState === 1) open++;
-    let n = 0;
-    for (const p of S.peers.values()) if (p.open) n++;
-    S.opts.onStatus({ trackers: open, peers: n });
+    const names = [];
+    const seen = new Set();
+    for (const p of S.peers.values()) {
+      if (p.open) { seen.add(p.id); names.push((p.info && p.info.name) || 'Skieur'); }
+    }
+    if (S.bcPeers) {
+      for (const [id, info] of S.bcPeers) {
+        if (!seen.has(id)) { seen.add(id); names.push(info.name || 'Skieur'); }
+      }
+    }
+    S.opts.onStatus({ trackers: open, peers: seen.size, names });
   }
 
   // ----- Peers -----
@@ -111,6 +119,7 @@ const AlpineNet = (() => {
       if (m.t === 'h') {
         conn.info = { id: remoteId, name: cleanName(m.name), meta: m.meta || {} };
         if (S.opts.onHello) S.opts.onHello(remoteId, conn.info);
+        emitStatus();
       } else if (m.t === 's' && Array.isArray(m.d)) {
         if (S.opts.onState) S.opts.onState(remoteId, m.d);
       }
@@ -232,8 +241,35 @@ const AlpineNet = (() => {
     if (!supported || code.length < 3) return false;
     S = {
       code, opts, name: cleanName(opts.name), myId: randId(20), infoHash: await hashRoom(code),
-      sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(), closed: false, timer: 0
+      sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(),
+      bc: null, bcPeers: new Map(), closed: false, timer: 0
     };
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const bc = new BroadcastChannel('poudreuse-' + code);
+        S.bc = bc;
+        bc.onmessage = (ev) => {
+          const m = ev.data;
+          if (!S || !m || m.id === S.myId) return;
+          if (m.t === 'h') {
+            const first = !S.bcPeers.has(m.id);
+            const info = { id: m.id, name: cleanName(m.name), meta: m.meta || {} };
+            S.bcPeers.set(m.id, info);
+            if (S.opts.onHello) S.opts.onHello(m.id, info);
+            if (first) bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+            emitStatus();
+          } else if (m.t === 's' && Array.isArray(m.d)) {
+            if (S.opts.onState) S.opts.onState(m.id, m.d);
+          } else if (m.t === 'bye') {
+            if (S.bcPeers.delete(m.id)) {
+              if (!S.peers.has(m.id) && S.opts.onLeave) S.opts.onLeave(m.id);
+              emitStatus();
+            }
+          }
+        };
+        bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+      } catch (_) {}
+    }
     for (const u of TRACKERS) openTracker(u);
     setTimeout(() => { if (S && !S.closed) announceCycle(false); }, 2800);
     S.timer = setInterval(() => announceCycle(false), 7000);
@@ -247,6 +283,7 @@ const AlpineNet = (() => {
     S = null;
     s.closed = true;
     clearInterval(s.timer);
+    if (s.bc) { try { s.bc.postMessage({ t: 'bye', id: s.myId }); s.bc.close(); } catch (_) {} }
     for (const p of s.peers.values()) { p.dropped = true; try { p.dc.close(); p.pc.close(); } catch (_) {} }
     for (const p of s.pending.values()) { try { p.pc.close(); } catch (_) {} }
     for (const ws of s.sockets.values()) { try { ws.onclose = null; ws.close(); } catch (_) {} }
@@ -254,6 +291,7 @@ const AlpineNet = (() => {
 
   function sendState(arr) {
     if (!S) return;
+    if (S.bc) { try { S.bc.postMessage({ t: 's', id: S.myId, d: arr }); } catch (_) {} }
     const txt = JSON.stringify({ t: 's', d: arr });
     for (const p of S.peers.values()) {
       if (p.open && p.dc.readyState === 'open' && p.dc.bufferedAmount < 65536) { try { p.dc.send(txt); } catch (_) {} }
@@ -262,7 +300,9 @@ const AlpineNet = (() => {
 
   function sendMeta() {
     if (!S) return;
-    const txt = JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
+    const meta = S.opts.getMeta ? S.opts.getMeta() : {};
+    if (S.bc) { try { S.bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta }); } catch (_) {} }
+    const txt = JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta });
     for (const p of S.peers.values()) if (p.open && p.dc.readyState === 'open') { try { p.dc.send(txt); } catch (_) {} }
   }
 
