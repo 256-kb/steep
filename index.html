@@ -483,6 +483,102 @@ html, body {
 .sb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .sb-pts { font-family: var(--font-mono); color: var(--ink); font-weight: 600; }
 .sb-me .sb-name { color: #fff; font-weight: 600; }
+
+/* ===== Boutique & Banque ===== */
+.sub-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.shop-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 12, 20, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.shop-card {
+  width: min(94vw, 560px);
+  max-height: min(82vh, 520px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(12, 17, 28, 0.78);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+}
+.shop-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.shop-tabs, .shop-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shop-bank {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.shop-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.shop-body.upg-list { display: flex; flex-direction: column; gap: 9px; }
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.shop-item:hover { background: rgba(255, 255, 255, 0.12); transform: translateY(-1px); }
+.shop-item.equipped { border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.14); }
+.shop-item.locked { opacity: 0.65; }
+.shop-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.25);
+}
+.shop-name { font-size: 13px; font-weight: 600; }
+.shop-price { font-size: 11px; color: var(--ink-dim); font-family: var(--font-mono); }
+.shop-item.equipped .shop-price { color: #fff; font-weight: 600; }
+.upg-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+}
+.upg-info { display: flex; flex-direction: column; gap: 3px; }
+.upg-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+.upg-desc { font-size: 11px; color: var(--ink-dim); }
+.upg-dots { display: flex; gap: 4px; margin-top: 4px; }
+.upg-dot { width: 16px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
+.upg-dot.on { background: #fff; }
+.upg-btn { min-width: 92px; text-align: center; }
+.upg-btn:disabled { opacity: 0.45; cursor: default; }
 </style>
 </head>
 <body>
@@ -515,7 +611,10 @@ html, body {
 
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
-          <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+          <div class="sub-actions">
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-shop">Boutique · 0 pts</button>
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+          </div>
         </div>
 
         <div id="mp-panel" class="mp-panel hidden">
@@ -548,6 +647,25 @@ html, body {
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
       </footer>
     </section>
+
+
+    <!-- BOUTIQUE SOBRE -->
+    <div id="shop-modal" class="shop-modal hidden" role="dialog" aria-label="Boutique">
+      <div class="shop-card">
+        <div class="shop-head">
+          <div class="shop-tabs" id="shop-tabs">
+            <button type="button" class="pill active" data-tab="skis">Skis</button>
+            <button type="button" class="pill" data-tab="chars">Tenue</button>
+            <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
+          </div>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="shop-bank">0 pts</span>
+            <button type="button" class="mini-btn" id="shop-close">Fermer</button>
+          </div>
+        </div>
+        <div class="shop-body" id="shop-body"></div>
+      </div>
+    </div>
 
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
@@ -2144,6 +2262,7 @@ const AlpineSkier = (() => {
     const tempMat = AlpineMath.mat4Create();
     const baseMat = AlpineMath.mat4Create();
     const anim = { knee: 0.36, lean: -0.22, twist: 0, edge: 0, tumble: 0 };
+    let skiVisualScale = 1.0;
 
     function updatePose(state, dt) {
       const targetKnee = state.grounded
@@ -2204,6 +2323,9 @@ const AlpineSkier = (() => {
         if (node.localRot[1]) AlpineMath.mat4RotateY(tempMat, tempMat, node.localRot[1]);
         if (node.localRot[0]) AlpineMath.mat4RotateX(tempMat, tempMat, node.localRot[0]);
         if (node.localRot[2]) AlpineMath.mat4RotateZ(tempMat, tempMat, node.localRot[2]);
+        if ((node === lSki || node === rSki) && skiVisualScale !== 1.0) {
+          tempMat[0] *= skiVisualScale; tempMat[5] *= skiVisualScale; tempMat[10] *= skiVisualScale;
+        }
         AlpineMath.mat4Multiply(node.worldMatrix, parent, tempMat);
         for (const ch of node.children) walk(ch, node.worldMatrix);
       }
@@ -2236,13 +2358,37 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(null);
     }
 
-    // Teinte personnalisée (joueurs distants) : veste + skis
-    const tintNodes = [torso, lUpperArm, rUpperArm, lSki, rSki];
-    const tintBackup = tintNodes.map(n => n.color.slice());
-    function setTint(jacket, ski) {
-      for (let i = 0; i < tintNodes.length; i++) {
-        tintNodes[i].color = (i < 3 ? jacket : ski) || tintBackup[i];
+    // Apparence complète : tenue, skis et finition visuelle des améliorations (local + multijoueur)
+    function setAppearance(app) {
+      if (!app) return;
+      const c = app.char, sk = app.ski, lv = app.level || 0;
+      if (c) {
+        torso.color = c.jacket;
+        lUpperArm.color = c.jacket;
+        rUpperArm.color = c.jacket;
+        root.color = c.pants;
+        lThigh.color = c.pants;
+        rThigh.color = c.pants;
+        head.color = c.helmet;
+        goggles.color = lv >= 14 ? [0.95, 0.78, 0.26] : c.goggles;
       }
+      if (sk) {
+        lSki.color = sk.color;
+        rSki.color = sk.color;
+        const sp = Math.min(1.0, (sk.spec || 0.65) + lv * 0.015);
+        lSki.spec = sp;
+        rSki.spec = sp;
+      }
+      // Détails visibles des améliorations (bâtons chrome/or + skis légèrement plus affûtés)
+      const pCol = lv >= 10 ? [0.94, 0.78, 0.28] : (lv >= 4 ? [0.90, 0.94, 0.99] : poleCol);
+      lPole.color = pCol;
+      rPole.color = pCol;
+      skiVisualScale = 1.0 + Math.min(20, lv) * 0.008;
+    }
+
+    function setTint(jacket, ski) {
+      torso.color = jacket; lUpperArm.color = jacket; rUpperArm.color = jacket;
+      lSki.color = ski; rSki.color = ski;
     }
 
     function getSkiContactWorld(isLeft) {
@@ -2256,6 +2402,7 @@ const AlpineSkier = (() => {
       render,
       renderShadow,
       setTint,
+      setAppearance,
       getSkiContactWorld
     };
   }
@@ -2803,7 +2950,7 @@ const AlpinePhysics = (() => {
           state.chargeJump = Math.min(1.0, state.chargeJump + dt * 3.2);
           state.wasCharging = true;
         } else if (state.wasCharging) {
-          const pop = 7.2 + state.chargeJump * 4.2;
+          const pop = (7.2 + state.chargeJump * 4.2) * ((typeof AlpineShop !== "undefined") ? AlpineShop.getStats().jumpMult : 1);
           state.vy += pop;
           state.y += 0.22;
           state.grounded = false;
@@ -2819,11 +2966,12 @@ const AlpinePhysics = (() => {
         state.wasCharging = false;
       }
 
+      const stats = (typeof AlpineShop !== "undefined") ? AlpineShop.getStats() : { speedMult: 1, tuckMult: 1, jumpMult: 1, airGrav: 1, airRot: 1, carveMult: 1, dragMult: 1 };
       const GRAVITY = 22.8;
 
       if (state.grounded) {
         const speedNorm = AlpineMath.clamp(state.speed / 28, 0.25, 1.35);
-        const turnRate = (1.62 - (state.tuck ? 0.42 : 0)) * (0.65 + 0.35 * speedNorm);
+        const turnRate = (1.62 - (state.tuck ? 0.42 : 0)) * (0.65 + 0.35 * speedNorm) * stats.carveMult;
         state.theta = AlpineMath.clamp(state.theta + state.steer * turnRate * dt, -1.42, 1.42);
         state.carveTilt = AlpineMath.damp(state.carveTilt, state.steer * (0.45 + 0.55 * speedNorm), 11, dt);
         state.carveAbs = Math.abs(state.carveTilt);
@@ -2852,12 +3000,12 @@ const AlpinePhysics = (() => {
         const boost = (1.0 - keepLat) * Math.hypot(latX, latZ) * (state.brake > 0.2 ? 0.06 : 0.46);
 
         let newPar = Math.max(2.0, vPar + boost);
-        const powderDrag = 0.015 + state.powderDepth * 0.055 + state.carveAbs * 0.025 + state.brake * 2.0;
+        const powderDrag = (0.015 + state.powderDepth * 0.055 + state.carveAbs * 0.025) * stats.dragMult + state.brake * 2.0;
         const aeroDrag = state.tuck ? 0.0022 : 0.0052;
         newPar *= Math.exp(-powderDrag * dt);
         newPar -= aeroDrag * newPar * newPar * dt;
-        if (state.tuck) newPar += 5.4 * dt;
-        const maxSpd = (AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0;
+        if (state.tuck) newPar += 5.4 * stats.tuckMult * dt;
+        const maxSpd = ((AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0) * stats.speedMult;
         newPar = AlpineMath.clamp(newPar, 2.0, maxSpd);
 
         state.vx = dfx * newPar + latX * keepLat;
@@ -2873,15 +3021,15 @@ const AlpinePhysics = (() => {
         state.snowSink = AlpineMath.clamp(state.snowSink + state.snowSinkVel * dt, 0.0, state.powderDepth * 1.15);
         state.compression = AlpineMath.damp(state.compression, 0, 8, dt);
       } else {
-        state.vy -= GRAVITY * dt;
+        state.vy -= GRAVITY * stats.airGrav * dt;
         state.vx *= Math.exp(-0.04 * dt);
         state.vz *= Math.exp(-0.04 * dt);
         state.airTime += dt;
         state.snowSink = AlpineMath.damp(state.snowSink, 0, 10, dt);
 
-        state.airSpin += state.steer * 5.2 * dt;
+        state.airSpin += state.steer * 5.2 * stats.airRot * dt;
         const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
-        state.airFlip += flipIn * 4.8 * dt;
+        state.airFlip += flipIn * 4.8 * stats.airRot * dt;
       }
 
       // Integrate position
@@ -3482,6 +3630,161 @@ const AlpineNet = (() => {
 })();
 
 
+// === src/shop.js ===
+/* src/shop.js — Banque de points persistante, boutique de skins (skis & tenue) et améliorations */
+const AlpineShop = (() => {
+  const STORAGE_KEY = 'poudreuse.save.v1';
+
+  const SKI_SKINS = [
+    { id: 'alpin',   name: 'Alpin',    price: 0,    color: [0.88, 0.34, 0.20], spec: 0.65, hex: '#e05733' },
+    { id: 'glacier', name: 'Glacier',  price: 300,  color: [0.22, 0.68, 0.94], spec: 0.78, hex: '#38adf0' },
+    { id: 'carbone', name: 'Carbone',  price: 700,  color: [0.13, 0.15, 0.19], spec: 0.88, hex: '#212630' },
+    { id: 'sapin',   name: 'Sapin',    price: 1100, color: [0.16, 0.66, 0.42], spec: 0.72, hex: '#29a86b' },
+    { id: 'or',      name: 'Or Alpin', price: 2000, color: [0.94, 0.76, 0.24], spec: 0.95, hex: '#f0c23d' },
+    { id: 'aurore',  name: 'Aurore',   price: 3500, color: [0.76, 0.28, 0.88], spec: 0.95, hex: '#c247e0' }
+  ];
+
+  const CHAR_SKINS = [
+    { id: 'terracotta', name: 'Terracotta', price: 0,    jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
+    { id: 'alpiniste',  name: 'Alpiniste',  price: 400,  jacket: [0.18, 0.42, 0.78], pants: [0.20, 0.23, 0.28], helmet: [0.94, 0.96, 0.99], goggles: [0.12, 0.28, 0.42], hex: '#2e6bc7' },
+    { id: 'fantome',    name: 'Fantôme',    price: 800,  jacket: [0.92, 0.95, 0.98], pants: [0.76, 0.80, 0.86], helmet: [0.14, 0.16, 0.20], goggles: [0.22, 0.30, 0.42], hex: '#eaf2fa' },
+    { id: 'nocturne',   name: 'Nocturne',   price: 1400, jacket: [0.14, 0.15, 0.19], pants: [0.10, 0.11, 0.14], helmet: [0.22, 0.24, 0.29], goggles: [0.88, 0.46, 0.16], hex: '#242630' },
+    { id: 'soleil',     name: 'Soleil',     price: 2200, jacket: [0.94, 0.68, 0.14], pants: [0.13, 0.18, 0.27], helmet: [0.95, 0.96, 0.98], goggles: [0.18, 0.22, 0.28], hex: '#f0ad24' },
+    { id: 'prestige',   name: 'Prestige',   price: 4000, jacket: [0.64, 0.14, 0.22], pants: [0.12, 0.13, 0.16], helmet: [0.93, 0.77, 0.28], goggles: [0.16, 0.16, 0.20], hex: '#a32438' }
+  ];
+
+  const UPGRADES = [
+    { id: 'speed', name: 'Vitesse',       desc: '+6% vitesse max & schuss',       costs: [250, 550, 950, 1500, 2400] },
+    { id: 'jump',  name: 'Saut',          desc: '+10% hauteur de saut',           costs: [250, 550, 950, 1500, 2400] },
+    { id: 'air',   name: 'Vol & Figures', desc: 'Plané plus long & rotations +',  costs: [300, 600, 1050, 1650, 2600] },
+    { id: 'carve', name: 'Glisse',        desc: 'Meilleure accroche & poudreuse', costs: [250, 500, 900, 1450, 2300] }
+  ];
+
+  const DEFAULT_SAVE = () => ({
+    bank: 0,
+    ski: 'alpin',
+    char: 'terracotta',
+    ownedSkis: ['alpin'],
+    ownedChars: ['terracotta'],
+    upg: { speed: 0, jump: 0, air: 0, carve: 0 }
+  });
+
+  function load() {
+    const base = DEFAULT_SAVE();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return base;
+      const d = JSON.parse(raw);
+      if (typeof d.bank === 'number' && d.bank >= 0) base.bank = Math.floor(d.bank);
+      if (Array.isArray(d.ownedSkis)) base.ownedSkis = [...new Set(['alpin', ...d.ownedSkis])];
+      if (Array.isArray(d.ownedChars)) base.ownedChars = [...new Set(['terracotta', ...d.ownedChars])];
+      if (typeof d.ski === 'string' && base.ownedSkis.includes(d.ski)) base.ski = d.ski;
+      if (typeof d.char === 'string' && base.ownedChars.includes(d.char)) base.char = d.char;
+      if (d.upg && typeof d.upg === 'object') {
+        for (const u of UPGRADES) {
+          const v = Number(d.upg[u.id]);
+          if (Number.isFinite(v)) base.upg[u.id] = Math.max(0, Math.min(u.costs.length, Math.floor(v)));
+        }
+      }
+    } catch (_) {}
+    return base;
+  }
+
+  let save = load();
+
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
+  }
+
+  function addPoints(pts) {
+    const n = Math.max(0, Math.round(pts));
+    if (!n) return save.bank;
+    save.bank += n;
+    persist();
+    return save.bank;
+  }
+
+  function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === id) || SKI_SKINS[0]; }
+  function getCharSkin(id) { return CHAR_SKINS.find(s => s.id === id) || CHAR_SKINS[0]; }
+
+  function getTotalLevel(upg = save.upg) {
+    return (upg.speed || 0) + (upg.jump || 0) + (upg.air || 0) + (upg.carve || 0);
+  }
+
+  function buyOrEquipSki(id) {
+    const item = getSkiSkin(id);
+    if (save.ownedSkis.includes(item.id)) {
+      save.ski = item.id;
+      persist();
+      return { ok: true, bought: false };
+    }
+    if (save.bank < item.price) return { ok: false };
+    save.bank -= item.price;
+    save.ownedSkis.push(item.id);
+    save.ski = item.id;
+    persist();
+    return { ok: true, bought: true };
+  }
+
+  function buyOrEquipChar(id) {
+    const item = getCharSkin(id);
+    if (save.ownedChars.includes(item.id)) {
+      save.char = item.id;
+      persist();
+      return { ok: true, bought: false };
+    }
+    if (save.bank < item.price) return { ok: false };
+    save.bank -= item.price;
+    save.ownedChars.push(item.id);
+    save.char = item.id;
+    persist();
+    return { ok: true, bought: true };
+  }
+
+  function buyUpgrade(id) {
+    const u = UPGRADES.find(x => x.id === id);
+    if (!u) return { ok: false };
+    const lvl = save.upg[id] || 0;
+    if (lvl >= u.costs.length) return { ok: false };
+    const cost = u.costs[lvl];
+    if (save.bank < cost) return { ok: false };
+    save.bank -= cost;
+    save.upg[id] = lvl + 1;
+    persist();
+    return { ok: true, lvl: lvl + 1 };
+  }
+
+  function getStats() {
+    const u = save.upg;
+    return {
+      speedMult: 1 + u.speed * 0.06,
+      tuckMult:  1 + u.speed * 0.08,
+      jumpMult:  1 + u.jump  * 0.10,
+      airGrav:   1 - u.air   * 0.05,
+      airRot:    1 + u.air   * 0.10,
+      carveMult: 1 + u.carve * 0.08,
+      dragMult:  1 - u.carve * 0.06
+    };
+  }
+
+  function getAppearance(charId = save.char, skiId = save.ski, level = getTotalLevel()) {
+    return { char: getCharSkin(charId), ski: getSkiSkin(skiId), level: Math.max(0, Math.min(20, level | 0)) };
+  }
+
+  return {
+    SKI_SKINS, CHAR_SKINS, UPGRADES,
+    getSave: () => save,
+    addPoints,
+    getTotalLevel,
+    buyOrEquipSki,
+    buyOrEquipChar,
+    buyUpgrade,
+    getStats,
+    getAppearance
+  };
+})();
+
+
 // === src/game.js ===
 /* src/game.js — Minimalist 3D ski engine with toroidal 3D snow deformation, 5 smoothly-blended themes, and Chromebook FPS governor */
 const AlpineGame = (() => {
@@ -3654,6 +3957,7 @@ const AlpineGame = (() => {
     // 4. Follower Terrain Grid + Props + Skier + Particles
     const terrainGrid = AlpineTerrain.createFollowerGrid(gl);
     const skierModel = AlpineSkier.buildHierarchy(gl);
+    skierModel.setAppearance(AlpineShop.getAppearance());
 
     function createInstancedProp(meshData, maxCount) {
       const vao = gl.createVertexArray();
@@ -3914,7 +4218,7 @@ const AlpineGame = (() => {
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
       onJump: () => AlpineAudio.playPowderThump(0.25),
-      onTrick: (label, pts) => { AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
+      onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         const st = physics.state;
@@ -4010,6 +4314,7 @@ const AlpineGame = (() => {
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
+      shopEl.modal.classList.add('hidden');
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
@@ -4062,6 +4367,96 @@ const AlpineGame = (() => {
       const m = AlpineAudio.setMuted(!AlpineAudio.isMuted());
       el.btnSound.textContent = m ? 'Son : Coupé' : 'Son : Activé';
     });
+
+
+    // ===== Banque & Boutique =====
+    const shopEl = {
+      btn: document.getElementById('btn-shop'),
+      modal: document.getElementById('shop-modal'),
+      bank: document.getElementById('shop-bank'),
+      body: document.getElementById('shop-body'),
+      close: document.getElementById('shop-close')
+    };
+    let shopTab = 'skis';
+
+    function refreshBankUI() {
+      const b = AlpineShop.getSave().bank.toLocaleString('fr-FR');
+      shopEl.btn.textContent = `Boutique · ${b} pts`;
+      shopEl.bank.textContent = `${b} pts`;
+    }
+    function applyLocalAppearance() {
+      skierModel.setAppearance(AlpineShop.getAppearance());
+      if (AlpineNet.isActive()) AlpineNet.sendMeta();
+    }
+    function renderShop() {
+      const sv = AlpineShop.getSave();
+      refreshBankUI();
+      document.querySelectorAll('#shop-tabs .pill').forEach(b => b.classList.toggle('active', b.dataset.tab === shopTab));
+      shopEl.body.classList.toggle('upg-list', shopTab === 'upgrades');
+
+      if (shopTab === 'skis' || shopTab === 'chars') {
+        const isSki = shopTab === 'skis';
+        const list = isSki ? AlpineShop.SKI_SKINS : AlpineShop.CHAR_SKINS;
+        const owned = isSki ? sv.ownedSkis : sv.ownedChars;
+        const cur = isSki ? sv.ski : sv.char;
+        shopEl.body.innerHTML = list.map(it => {
+          const isOwned = owned.includes(it.id);
+          const isEq = cur === it.id;
+          const canBuy = sv.bank >= it.price;
+          const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : `${it.price.toLocaleString('fr-FR')} pts`);
+          const cls = `shop-item${isEq ? ' equipped' : ''}${!isOwned && !canBuy ? ' locked' : ''}`;
+          return `<button type="button" class="${cls}" data-id="${it.id}">
+            <span class="shop-swatch" style="background:${it.hex}"></span>
+            <span class="shop-name">${it.name}</span>
+            <span class="shop-price">${lbl}</span>
+          </button>`;
+        }).join('');
+        shopEl.body.querySelectorAll('.shop-item').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const res = isSki ? AlpineShop.buyOrEquipSki(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id);
+            if (res.ok) {
+              if (res.bought) AlpineAudio.playCheckpoint();
+              applyLocalAppearance();
+              renderShop();
+            }
+          });
+        });
+      } else {
+        shopEl.body.innerHTML = AlpineShop.UPGRADES.map(u => {
+          const lv = sv.upg[u.id] || 0;
+          const max = u.costs.length;
+          const cost = lv < max ? u.costs[lv] : 0;
+          const can = lv < max && sv.bank >= cost;
+          const dots = Array.from({ length: max }, (_, i) => `<span class="upg-dot${i < lv ? ' on' : ''}"></span>`).join('');
+          const btnTxt = lv >= max ? 'Max' : `${cost.toLocaleString('fr-FR')} pts`;
+          return `<div class="upg-row">
+            <div class="upg-info">
+              <span class="upg-title">${u.name} <span style="opacity:.6">Niv. ${lv}/${max}</span></span>
+              <span class="upg-desc">${u.desc}</span>
+              <div class="upg-dots">${dots}</div>
+            </div>
+            <button type="button" class="mini-btn mp-primary upg-btn" data-upg="${u.id}" ${can ? '' : 'disabled'}>${btnTxt}</button>
+          </div>`;
+        }).join('');
+        shopEl.body.querySelectorAll('[data-upg]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const res = AlpineShop.buyUpgrade(btn.dataset.upg);
+            if (res.ok) {
+              AlpineAudio.playCheckpoint();
+              applyLocalAppearance();
+              renderShop();
+            }
+          });
+        });
+      }
+    }
+    shopEl.btn.addEventListener('click', () => { renderShop(); shopEl.modal.classList.remove('hidden'); });
+    shopEl.close.addEventListener('click', () => shopEl.modal.classList.add('hidden'));
+    shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) shopEl.modal.classList.add('hidden'); });
+    document.querySelectorAll('#shop-tabs .pill').forEach(b => {
+      b.addEventListener('click', () => { shopTab = b.dataset.tab; renderShop(); });
+    });
+    refreshBankUI();
 
     // ===== Cartes =====
     let mapIdx = 2;
@@ -4220,10 +4615,22 @@ const AlpineGame = (() => {
       mpEl.status.textContent = 'Connexion…';
       AlpineNet.join(code, {
         name,
-        getMeta: () => ({ map: mapIdx, t: mpJoinedAt }),
+        getMeta: () => { const sv = AlpineShop.getSave(); return { map: mapIdx, t: mpJoinedAt, ch: sv.char, sk: sv.ski, lv: AlpineShop.getTotalLevel() }; },
         onStatus: mpStatusText,
         onHello: (id, info) => {
-          getRemote(id, info.name);
+          const r = getRemote(id, info.name);
+          if (r && info.meta) {
+            const lv = Number(info.meta.lv) || 0;
+            r.lv = lv;
+            if (info.meta.ch || info.meta.sk) {
+              r.hasSkin = true;
+              r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
+              const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
+              r.col = c;
+              r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+            }
+            r.tag.textContent = lv > 0 ? `${r.name} ★${lv}` : r.name;
+          }
           const m = info.meta && info.meta.map;
           const rt = info.meta && info.meta.t;
           if (typeof m === 'number' && m !== mapIdx) {
@@ -4283,6 +4690,8 @@ const AlpineGame = (() => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
+      if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
+      if (!shopEl.modal.classList.contains('hidden')) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;
@@ -4504,6 +4913,8 @@ const AlpineGame = (() => {
         while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
         if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
           st.score += 150;
+          AlpineShop.addPoints(150);
+          refreshBankUI();
           AlpineAudio.playCheckpoint();
           showToast('Checkpoint  +150');
           nextCpIdx++;
@@ -4769,7 +5180,7 @@ const AlpineGame = (() => {
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
       for (const r of remotes.values()) {
         if (!r.active) continue;
-        r.model.setTint(r.col, r.ski);
+        if (!r.hasSkin) r.model.setTint(r.col, r.ski);
         r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
       }
 

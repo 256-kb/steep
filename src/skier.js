@@ -205,6 +205,7 @@ const AlpineSkier = (() => {
     const tempMat = AlpineMath.mat4Create();
     const baseMat = AlpineMath.mat4Create();
     const anim = { knee: 0.36, lean: -0.22, twist: 0, edge: 0, tumble: 0 };
+    let skiVisualScale = 1.0;
 
     function updatePose(state, dt) {
       const targetKnee = state.grounded
@@ -265,6 +266,9 @@ const AlpineSkier = (() => {
         if (node.localRot[1]) AlpineMath.mat4RotateY(tempMat, tempMat, node.localRot[1]);
         if (node.localRot[0]) AlpineMath.mat4RotateX(tempMat, tempMat, node.localRot[0]);
         if (node.localRot[2]) AlpineMath.mat4RotateZ(tempMat, tempMat, node.localRot[2]);
+        if ((node === lSki || node === rSki) && skiVisualScale !== 1.0) {
+          tempMat[0] *= skiVisualScale; tempMat[5] *= skiVisualScale; tempMat[10] *= skiVisualScale;
+        }
         AlpineMath.mat4Multiply(node.worldMatrix, parent, tempMat);
         for (const ch of node.children) walk(ch, node.worldMatrix);
       }
@@ -297,13 +301,37 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(null);
     }
 
-    // Teinte personnalisée (joueurs distants) : veste + skis
-    const tintNodes = [torso, lUpperArm, rUpperArm, lSki, rSki];
-    const tintBackup = tintNodes.map(n => n.color.slice());
-    function setTint(jacket, ski) {
-      for (let i = 0; i < tintNodes.length; i++) {
-        tintNodes[i].color = (i < 3 ? jacket : ski) || tintBackup[i];
+    // Apparence complète : tenue, skis et finition visuelle des améliorations (local + multijoueur)
+    function setAppearance(app) {
+      if (!app) return;
+      const c = app.char, sk = app.ski, lv = app.level || 0;
+      if (c) {
+        torso.color = c.jacket;
+        lUpperArm.color = c.jacket;
+        rUpperArm.color = c.jacket;
+        root.color = c.pants;
+        lThigh.color = c.pants;
+        rThigh.color = c.pants;
+        head.color = c.helmet;
+        goggles.color = lv >= 14 ? [0.95, 0.78, 0.26] : c.goggles;
       }
+      if (sk) {
+        lSki.color = sk.color;
+        rSki.color = sk.color;
+        const sp = Math.min(1.0, (sk.spec || 0.65) + lv * 0.015);
+        lSki.spec = sp;
+        rSki.spec = sp;
+      }
+      // Détails visibles des améliorations (bâtons chrome/or + skis légèrement plus affûtés)
+      const pCol = lv >= 10 ? [0.94, 0.78, 0.28] : (lv >= 4 ? [0.90, 0.94, 0.99] : poleCol);
+      lPole.color = pCol;
+      rPole.color = pCol;
+      skiVisualScale = 1.0 + Math.min(20, lv) * 0.008;
+    }
+
+    function setTint(jacket, ski) {
+      torso.color = jacket; lUpperArm.color = jacket; rUpperArm.color = jacket;
+      lSki.color = ski; rSki.color = ski;
     }
 
     function getSkiContactWorld(isLeft) {
@@ -317,6 +345,7 @@ const AlpineSkier = (() => {
       render,
       renderShadow,
       setTint,
+      setAppearance,
       getSkiContactWorld
     };
   }

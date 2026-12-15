@@ -38,7 +38,10 @@
 
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
-          <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+          <div class="sub-actions">
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-shop">Boutique · 0 pts</button>
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+          </div>
         </div>
 
         <div id="mp-panel" class="mp-panel hidden">
@@ -71,6 +74,25 @@
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
       </footer>
     </section>
+
+
+    <!-- BOUTIQUE SOBRE -->
+    <div id="shop-modal" class="shop-modal hidden" role="dialog" aria-label="Boutique">
+      <div class="shop-card">
+        <div class="shop-head">
+          <div class="shop-tabs" id="shop-tabs">
+            <button type="button" class="pill active" data-tab="skis">Skis</button>
+            <button type="button" class="pill" data-tab="chars">Tenue</button>
+            <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
+          </div>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="shop-bank">0 pts</span>
+            <button type="button" class="mini-btn" id="shop-close">Fermer</button>
+          </div>
+        </div>
+        <div class="shop-body" id="shop-body"></div>
+      </div>
+    </div>
 
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">

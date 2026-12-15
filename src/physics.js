@@ -154,7 +154,7 @@ const AlpinePhysics = (() => {
           state.chargeJump = Math.min(1.0, state.chargeJump + dt * 3.2);
           state.wasCharging = true;
         } else if (state.wasCharging) {
-          const pop = 7.2 + state.chargeJump * 4.2;
+          const pop = (7.2 + state.chargeJump * 4.2) * ((typeof AlpineShop !== "undefined") ? AlpineShop.getStats().jumpMult : 1);
           state.vy += pop;
           state.y += 0.22;
           state.grounded = false;
@@ -170,11 +170,12 @@ const AlpinePhysics = (() => {
         state.wasCharging = false;
       }
 
+      const stats = (typeof AlpineShop !== "undefined") ? AlpineShop.getStats() : { speedMult: 1, tuckMult: 1, jumpMult: 1, airGrav: 1, airRot: 1, carveMult: 1, dragMult: 1 };
       const GRAVITY = 22.8;
 
       if (state.grounded) {
         const speedNorm = AlpineMath.clamp(state.speed / 28, 0.25, 1.35);
-        const turnRate = (1.62 - (state.tuck ? 0.42 : 0)) * (0.65 + 0.35 * speedNorm);
+        const turnRate = (1.62 - (state.tuck ? 0.42 : 0)) * (0.65 + 0.35 * speedNorm) * stats.carveMult;
         state.theta = AlpineMath.clamp(state.theta + state.steer * turnRate * dt, -1.42, 1.42);
         state.carveTilt = AlpineMath.damp(state.carveTilt, state.steer * (0.45 + 0.55 * speedNorm), 11, dt);
         state.carveAbs = Math.abs(state.carveTilt);
@@ -203,12 +204,12 @@ const AlpinePhysics = (() => {
         const boost = (1.0 - keepLat) * Math.hypot(latX, latZ) * (state.brake > 0.2 ? 0.06 : 0.46);
 
         let newPar = Math.max(2.0, vPar + boost);
-        const powderDrag = 0.015 + state.powderDepth * 0.055 + state.carveAbs * 0.025 + state.brake * 2.0;
+        const powderDrag = (0.015 + state.powderDepth * 0.055 + state.carveAbs * 0.025) * stats.dragMult + state.brake * 2.0;
         const aeroDrag = state.tuck ? 0.0022 : 0.0052;
         newPar *= Math.exp(-powderDrag * dt);
         newPar -= aeroDrag * newPar * newPar * dt;
-        if (state.tuck) newPar += 5.4 * dt;
-        const maxSpd = (AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0;
+        if (state.tuck) newPar += 5.4 * stats.tuckMult * dt;
+        const maxSpd = ((AlpineTerrain.getMap && AlpineTerrain.getMap().maxSpeed) || 40.0) * stats.speedMult;
         newPar = AlpineMath.clamp(newPar, 2.0, maxSpd);
 
         state.vx = dfx * newPar + latX * keepLat;
@@ -224,15 +225,15 @@ const AlpinePhysics = (() => {
         state.snowSink = AlpineMath.clamp(state.snowSink + state.snowSinkVel * dt, 0.0, state.powderDepth * 1.15);
         state.compression = AlpineMath.damp(state.compression, 0, 8, dt);
       } else {
-        state.vy -= GRAVITY * dt;
+        state.vy -= GRAVITY * stats.airGrav * dt;
         state.vx *= Math.exp(-0.04 * dt);
         state.vz *= Math.exp(-0.04 * dt);
         state.airTime += dt;
         state.snowSink = AlpineMath.damp(state.snowSink, 0, 10, dt);
 
-        state.airSpin += state.steer * 5.2 * dt;
+        state.airSpin += state.steer * 5.2 * stats.airRot * dt;
         const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
-        state.airFlip += flipIn * 4.8 * dt;
+        state.airFlip += flipIn * 4.8 * stats.airRot * dt;
       }
 
       // Integrate position
