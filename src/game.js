@@ -433,7 +433,8 @@ const AlpineGame = (() => {
     }
 
     // Suspension / amortisseur caméra 3e personne (ressort amorti)
-    let camSpringY = 0, camSpringVel = 0, camShake = 0, camFovKick = 0, camRoll = 0;
+    let camSpringY = 0, camSpringVel = 0, camShake = 0, camFovKick = 0, camRoll = 0, camLatOff = 0;
+    const camBase = [0, 606, -10];
 
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
@@ -442,10 +443,11 @@ const AlpineGame = (() => {
       onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
-        const imp = AlpineMath.clamp(impactRel / 11, 0.28, 1.9);
-        camSpringVel -= (3.0 + imp * 5.6);
-        camShake = Math.min(1.0, camShake + Math.max(0, imp - 0.55) * 0.28);
-        camFovKick = Math.min(0.10, camFovKick + imp * 0.032);
+        // Intensité réelle de l'atterrissage : doux (0.15) -> moyen (0.6) -> dur (1.5)
+        const hardness = AlpineMath.clamp((impactRel - 2.0) / 14.0, 0.12, 1.5);
+        camSpringVel -= (1.8 + hardness * 7.2);
+        camShake = Math.min(1.0, camShake + Math.max(0, hardness - 0.45) * 0.42);
+        camFovKick = Math.min(0.09, camFovKick + hardness * 0.042);
         const st = physics.state;
         const count = Math.min(20, Math.round(8 + impactRel));
         for (let i = 0; i < count; i++) {
@@ -538,7 +540,8 @@ const AlpineGame = (() => {
       nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
-      camSpringY = 0; camSpringVel = 0; camShake = 0; camFovKick = 0; camRoll = 0;
+      camSpringY = 0; camSpringVel = 0; camShake = 0; camFovKick = 0; camRoll = 0; camLatOff = 0;
+      camBase[0] = physics.state.x; camBase[1] = physics.state.y + 3.2; camBase[2] = physics.state.z + 6.5;
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       el.menu.classList.add('hidden');
@@ -695,7 +698,7 @@ const AlpineGame = (() => {
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
-      camPos[0] = physics.state.x; camPos[1] = physics.state.y + 4; camPos[2] = physics.state.z + 6;
+      camBase[0] = camPos[0] = physics.state.x; camBase[1] = camPos[1] = physics.state.y + 4; camBase[2] = camPos[2] = physics.state.z + 6;
       if (!silent && AlpineNet.isActive()) AlpineNet.sendMeta();
     }
     function offsetSpawn() {
@@ -1229,38 +1232,63 @@ const AlpineGame = (() => {
         camUp[0] = ux; camUp[1] = uy; camUp[2] = uz;
         camFov = AlpineMath.damp(camFov, (86 + AlpineMath.clamp(st.speedKmh / 140, 0, 1) * 12) * AlpineMath.DEG2RAD, 8, dt);
       } else {
-        // Amortisseur ressort-masse sur l'axe vertical (rebond fluide à la réception)
-        const springF = -58.0 * camSpringY - 8.6 * camSpringVel;
+        // Amortisseur ressort-masse (ne s'accumule jamais dans camBase)
+        const springF = -62.0 * camSpringY - 9.2 * camSpringVel;
         camSpringVel += springF * dt;
-        camSpringY = AlpineMath.clamp(camSpringY + camSpringVel * dt, -1.05, 0.75);
-        camShake = AlpineMath.damp(camShake, 0, 14, dt);
+        camSpringY = AlpineMath.clamp(camSpringY + camSpringVel * dt, -0.95, 0.55);
+        camShake = AlpineMath.damp(camShake, 0, 13, dt);
         camFovKick = AlpineMath.damp(camFovKick, 0, 7, dt);
 
         const vLen = Math.hypot(st.vx, st.vz);
         const dirX = vLen > 2 ? st.vx / vLen : Math.sin(st.theta);
         const dirZ = vLen > 2 ? st.vz / vLen : -Math.cos(st.theta);
-        const airPull = st.grounded ? 0 : Math.min(1.1, st.airTime * 0.9);
-        const dist = (st.tuck ? 5.3 : 6.2) + airPull + camSpringY * 0.35;
-        const tx = st.x - dirX * dist;
-        const tz = st.z - dirZ * dist;
-        const gH = AlpineTerrain.getHeight(tx, tz, 0);
-        const baseTy = Math.max(gH + 1.75, st.y + (st.grounded ? 2.75 : 2.95));
+        const rightX = -dirZ, rightZ = dirX; // vecteur droite perpendiculaire à la trajectoire
 
-        camPos[0] = AlpineMath.damp(camPos[0], tx, 8.2, dt);
-        camPos[1] = AlpineMath.damp(camPos[1], baseTy, st.grounded ? 8.5 : 5.8, dt);
-        camPos[2] = AlpineMath.damp(camPos[2], tz, 8.2, dt);
+        // Intensité dynamique des virages (carving proportionnel à la vitesse et l'angle)
+        const spdFactor = AlpineMath.clamp(st.speedKmh / 95, 0.15, 1.25);
+        const carveDyn = st.grounded ? st.carveTilt * spdFactor : 0;
+        const carveAbsDyn = Math.abs(carveDyn);
+        camLatOff = AlpineMath.damp(camLatOff, -carveDyn * 1.15, 6.5, dt);
 
-        // Applique le débattement de l'amortisseur + légère secousse sur gros choc (sans jamais traverser la neige)
-        const joltX = camShake > 0.01 ? (Math.sin(globalTime * 68) * camShake * 0.14) : 0;
-        const joltY = camShake > 0.01 ? (Math.cos(globalTime * 82) * camShake * 0.12) : 0;
-        camPos[0] += joltX;
-        camPos[1] = Math.max(gH + 0.85, camPos[1] + camSpringY * 0.85 + joltY);
+        const airPull = st.grounded ? 0 : Math.min(1.15, st.airTime * 0.9);
+        const dist = (st.tuck ? 5.3 : 6.2) + airPull + camSpringY * 0.45;
+        const tx = st.x - dirX * dist + rightX * camLatOff;
+        const tz = st.z - dirZ * dist + rightZ * camLatOff;
+        const gTarget = AlpineTerrain.getHeight(tx, tz, 0);
+        const carveDrop = carveAbsDyn * 0.30;
+        const baseTy = Math.max(gTarget + 1.85, st.y + (st.grounded ? 2.75 - carveDrop : 3.0));
 
-        camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0, 12, dt);
-        camLook[1] = AlpineMath.damp(camLook[1], st.y + 0.95 + camSpringY * 0.32, 12, dt);
-        camLook[2] = AlpineMath.damp(camLook[2], st.z + dirZ * 9.0, 12, dt);
+        camBase[0] = AlpineMath.damp(camBase[0], tx, 8.5, dt);
+        camBase[1] = AlpineMath.damp(camBase[1], baseTy, st.grounded ? 9.0 : 6.0, dt);
+        camBase[2] = AlpineMath.damp(camBase[2], tz, 8.5, dt);
 
-        camRoll = AlpineMath.damp(camRoll, st.grounded ? -st.carveTilt * 0.055 : 0, 7, dt);
+        // Position finale = base + amortisseur + micro-secousse (puis clamp strict sur la VRAIE hauteur du sol sous la caméra!)
+        const joltX = camShake > 0.01 ? (Math.sin(globalTime * 70) * camShake * 0.16) : 0;
+        const joltY = camShake > 0.01 ? (Math.cos(globalTime * 86) * camShake * 0.13) : 0;
+        camPos[0] = camBase[0] + joltX;
+        camPos[2] = camBase[2];
+
+        const gActual = Math.max(
+          AlpineTerrain.getHeight(camPos[0], camPos[2], 0),
+          AlpineTerrain.getHeight(camPos[0], camPos[2] - 0.7, 0),
+          AlpineTerrain.getHeight(camPos[0], camPos[2] + 0.7, 0)
+        );
+        const minCamY = gActual + 1.25;
+        const rawCamY = camBase[1] + camSpringY + joltY;
+        if (rawCamY < minCamY) {
+          camPos[1] = minCamY;
+          if (camBase[1] < minCamY) camBase[1] = minCamY;
+          if (camSpringVel < 0) camSpringVel *= -0.25; // rebondit au lieu de traverser la neige
+        } else {
+          camPos[1] = rawCamY;
+        }
+
+        camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);
+        camLook[1] = AlpineMath.damp(camLook[1], st.y + 0.95 + camSpringY * 0.35, 12, dt);
+        camLook[2] = AlpineMath.damp(camLook[2], st.z + dirZ * 9.0 + rightZ * (carveDyn * 1.4), 12, dt);
+
+        // Inclinaison de la caméra proportionnelle à la force du virage (jusqu'à ~6°)
+        camRoll = AlpineMath.damp(camRoll, -carveDyn * 0.095, 7.5, dt);
         camUp[0] = Math.sin(camRoll); camUp[1] = Math.cos(camRoll); camUp[2] = 0;
         const baseFov = (54 + AlpineMath.clamp((st.speedKmh - 20) / 115, 0, 1) * 17) * AlpineMath.DEG2RAD;
         camFov = AlpineMath.damp(camFov, baseFov + camFovKick, 7, dt);
