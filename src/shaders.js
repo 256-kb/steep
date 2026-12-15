@@ -46,14 +46,28 @@ const AlpineShaders = (() => {
       return sum / norm;
     }
 
-    float centerX(float z) {
-      return sin(z * 0.0022) * 55.0 + sin(z * 0.0009 + 1.3) * 35.0;
-    }
-
     uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
+
+    float centerX(float z) {
+      return sin(z * 0.0028) * 92.0 + sin(z * 0.0011 + 1.3) * 62.0 + cos(z * 0.0058) * 20.0;
+    }
+
+    float corridorSplit(float z) {
+      if (uMapA.y < 18.0) return 0.0;
+      float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
+      return s * 24.0;
+    }
+
+    float corridorPisteMask(vec2 xz) {
+      float cx = centerX(xz.y);
+      float sp = corridorSplit(xz.y);
+      float d = min(abs(xz.x - (cx - sp)), abs(xz.x - (cx + sp)));
+      float hw = clamp(uMapA.y * 0.30, 8.0, 16.0);
+      return 1.0 - smoothstep(hw * 0.75, hw + 2.5, d);
+    }
 
     float openPisteMask(vec2 xz) {
       float r = length(xz);
@@ -332,7 +346,7 @@ const AlpineShaders = (() => {
       float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - h;
       float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
-      vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : 0.0;
+      vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -437,7 +451,9 @@ const AlpineShaders = (() => {
       float rockMask = smoothstep(0.15, 0.30, steep + (n1 - 0.5) * 0.05) * (1.0 - vPisteMask * 0.92);
       vec3 rockCol = mix(vec3(0.22, 0.25, 0.31), vec3(0.37, 0.40, 0.45), n2 * 0.7 + 0.3);
 
-      vec3 powderCol = mix(vec3(0.93, 0.96, 1.0), vec3(0.99, 0.995, 1.0), n2 * 0.5 + 0.5);
+      vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
+      // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
+      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
       // Compressed snow inside the deep ski trough reveals cool subsurface shadow blue!
       vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
       powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));

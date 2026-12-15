@@ -200,16 +200,16 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1100),
-      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 420),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1900),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520),
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 360),
-      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 420),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 480),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 520),
       treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
@@ -589,10 +589,10 @@ const AlpineGame = (() => {
     });
     // ===== Réglages persistants =====
     const RENDER_DISTS = [
-      { radius: 260, far: 900,  fogScale: 1.15 },
-      { radius: 420, far: 1350, fogScale: 0.85 },
-      { radius: 580, far: 1750, fogScale: 0.65 },
-      { radius: 760, far: 2200, fogScale: 0.48 }
+      { radius: 340,  far: 1500, fogScale: 0.92 },
+      { radius: 540,  far: 2200, fogScale: 0.58 },
+      { radius: 760,  far: 2800, fogScale: 0.38 },
+      { radius: 1040, far: 3600, fogScale: 0.24 }
     ];
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];

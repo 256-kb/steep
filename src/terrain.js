@@ -7,7 +7,24 @@ const AlpineTerrain = (() => {
 
   function centerX(z) {
     if (map && map.openMountain) return 0.0;
-    return Math.sin(z * 0.0022) * 55.0 + Math.sin(z * 0.0009 + 1.3) * 35.0;
+    return Math.sin(z * 0.0028) * 92.0 + Math.sin(z * 0.0011 + 1.3) * 62.0 + Math.cos(z * 0.0058) * 20.0;
+  }
+
+  function pisteSplit(z) {
+    if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
+    const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
+    return t * 24.0;
+  }
+
+  function pisteHalfW() {
+    if (!map || map.openMountain) return 15.0;
+    return AlpineMath.clamp(map.valleyHalf * 0.30, 8.0, 16.0);
+  }
+
+  function distToCorridorPiste(x, z) {
+    const cx = centerX(z);
+    const sp = pisteSplit(z);
+    return Math.min(Math.abs(x - (cx - sp)), Math.abs(x - (cx + sp)));
   }
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
@@ -15,19 +32,19 @@ const AlpineTerrain = (() => {
     { id: 'libre', name: 'Libre', desc: 'Vraie montagne 360° & station au sommet',
       openMountain: true, slope: 0.34, valleyHalf: 999, valleyW: 50, valleyH: 0, macro: 0, roll: 0, micro: 0, ridge: 0,
       kick: 0, kickPeriod: 200, rampW: 7, rampSpread: 0, rampSkip: 0, rails: false,
-      cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.08, maxSpeed: 46, lift: true },
+      cliff: 0, cliffPeriod: 120, trees: 1.25, rocks: 0.9, chalets: 0.08, maxSpeed: 46, lift: true },
     { id: 'snowpark', name: 'Snowpark', desc: 'Ramps de neige variées & rails à slider',
       slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 4.5, roll: 0.7, micro: 0.45, ridge: 24,
       kick: 5.8, kickPeriod: 85, rampW: 9.5, rampSpread: 17.5, rampSkip: 3.0, rails: true,
-      cliff: 0, cliffPeriod: 120, trees: 0.25, rocks: 0.18, chalets: 0.05, maxSpeed: 40, lift: true },
+      cliff: 0, cliffPeriod: 120, trees: 0.95, rocks: 0.18, chalets: 0.05, maxSpeed: 40, lift: true },
     { id: 'easy', name: 'Easy', desc: 'Large piste douce & mini-ramps',
       slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
       kick: 2.4, kickPeriod: 185, rampW: 7.5, rampSpread: 15.0, rampSkip: 0.0, rails: false,
-      cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
+      cliff: 0, cliffPeriod: 120, trees: 1.05, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
     { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse & mini-ramps',
       slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
       kick: 2.8, kickPeriod: 195, rampW: 7.2, rampSpread: 13.0, rampSkip: 0.0, rails: false,
-      cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
+      cliff: 0, cliffPeriod: 120, trees: 1.25, rocks: 0.9, chalets: 0.10, maxSpeed: 40, lift: true },
     { id: 'hard', name: 'Hard', desc: 'Raide, forêt, rochers & kickers',
       slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
       kick: 3.1, kickPeriod: 210, rampW: 6.2, rampSpread: 8.5, rampSkip: 0.0, rails: false,
@@ -46,7 +63,7 @@ const AlpineTerrain = (() => {
   }
   function getMapIndex() { return mapIdx; }
   function getMap() { return map; }
-  function liftOffsetX() { return map.openMountain ? 18 : Math.min(36, map.valleyHalf * 0.72); }
+  function liftOffsetX() { return map.openMountain ? 19 : (pisteHalfW() + (map.valleyHalf >= 18 ? 30 : 12)); }
 
   function getPylon(k) {
     const z = k * 75;
@@ -85,8 +102,9 @@ const AlpineTerrain = (() => {
 
   function getCheckpointAt(k) {
     const z = -k * 120;
-    const spread = Math.min(13, map.valleyHalf * 0.34);
-    const x = centerX(z) + Math.sin(k * 2.15) * spread;
+    const sp = pisteSplit(z);
+    const branch = sp > 4.0 ? (k % 2 === 0 ? sp : -sp) : Math.sin(k * 2.15) * Math.min(8, pisteHalfW() * 0.45);
+    const x = centerX(z) + branch;
     const s = getSample(x, z);
     const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
     return { k, x, y: s.height, z, yaw };
@@ -157,9 +175,13 @@ const AlpineTerrain = (() => {
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
     const scale = (map.kick / 4.2) * hVar;
     const L = 14.0 * scale;
-    const x0 = centerX(z0) + lane * map.rampSpread;
+    const sp0 = pisteSplit(z0);
+    const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
+    const x0 = centerX(z0) + br0;
     const z1 = z0 - L;
-    const x1 = centerX(z1) + lane * map.rampSpread;
+    const sp1 = pisteSplit(z1);
+    const br1 = sp1 > 4.0 ? (lane >= 0 ? sp1 : -sp1) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
+    const x1 = centerX(z1) + br1;
     const y0 = getBaseHeight(x0, z0, 0);
     const y1 = getBaseHeight(x1, z1, 0);
     const dx = x1 - x0, dy = y1 - y0, dz = -L;
@@ -227,7 +249,7 @@ const AlpineTerrain = (() => {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
         const m = k - FINE_HALF; // 1..48
-        step = FINE_STEP + 0.056 * m * m;
+        step = FINE_STEP + 0.115 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -281,7 +303,7 @@ const AlpineTerrain = (() => {
     if (cellCache.has(key)) return cellCache.get(key);
 
     // Keep cache bounded
-    if (cellCache.size > 2200) {
+    if (cellCache.size > 3600) {
       const firstKey = cellCache.keys().next().value;
       cellCache.delete(firstKey);
     }
@@ -365,32 +387,34 @@ const AlpineTerrain = (() => {
     }
 
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
-    const treeTries = Math.round(7 * map.trees);
+    const treeTries = Math.round(14 * map.trees);
+    const hwP = pisteHalfW();
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
+      let onSplitIsland = false;
       if (map.openMountain) {
-        if (rSum < 52 || openPisteMask(x, z) > 0.12) continue;
+        if (rSum < 50 || openPisteMask(x, z) > 0.06) continue;
         if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
-        // Clairières naturelles de poudreuse (forêts en bosquets)
-        if (AlpineMath.noise2D(x * 0.014, z * 0.014) < -0.05) continue;
       } else {
         if (Math.abs(z + 20) < 34 && distCenter < 18) continue;
-        if (distCenter > 155) continue;
+        if (distCenter > 180) continue;
         if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
-        if (distCenter < 20 && rng() < 0.80) continue;
+        const dP = distToCorridorPiste(x, z);
+        // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
+        if (dP < hwP + 1.8) continue;
+        onSplitIsland = pisteSplit(z) > 10 && distCenter < pisteSplit(z) - hwP * 0.5;
       }
 
       const s = getSample(x, z);
-      if (s.ny < 0.78) continue;
+      if (s.ny < 0.74) continue;
 
-      const scale = 0.85 + rng() * 0.95;
+      const scale = 0.85 + rng() * 1.05;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.55 * scale, h: 6.2 * scale, type: 'tree' });
-      // Filet de protection en amont des sapins situés au milieu de la piste
-      if (distCenter < Math.min(24, map.valleyHalf * 0.52)) {
+      if (onSplitIsland && rng() < 0.28) {
         const nz = z + 2.3;
         const ns = getSample(x, nz);
         const nyaw = -Math.atan2(centerX(nz - 12) - centerX(nz + 12), 24);
@@ -407,7 +431,7 @@ const AlpineTerrain = (() => {
       } else {
         if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
         const distCenter = Math.abs(x - centerX(z));
-        if (distCenter < 18 && rng() < 0.75) continue;
+        if (distToCorridorPiste(x, z) < hwP + 2.0) continue;
         if (distCenter > 170) continue;
       }
 
@@ -502,10 +526,14 @@ const AlpineTerrain = (() => {
         if (rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
         const kAbs = Math.abs(k);
         const rLane = ((kAbs + Math.floor(kAbs * 0.7) + 1) % 3) - 1; // -1, 0, +1
-        const rx0 = centerX(rz0) + rLane * 14.5;
+        const rsp0 = pisteSplit(rz0);
+        const rOff0 = rsp0 > 4.0 ? (rLane >= 0 ? rsp0 : -rsp0) : rLane * 9.5;
+        const rx0 = centerX(rz0) + rOff0;
         if (rx0 < x0 || rx0 >= x0 + CELL_SIZE) continue;
         const rz1 = rz0 - 14.0;
-        const rx1 = centerX(rz1) + rLane * 14.5;
+        const rsp1 = pisteSplit(rz1);
+        const rOff1 = rsp1 > 4.0 ? (rLane >= 0 ? rsp1 : -rsp1) : rLane * 9.5;
+        const rx1 = centerX(rz1) + rOff1;
         const h0 = getHeight(rx0, rz0, 0);
         const h1 = getHeight(rx1, rz1, 0);
         const dx = rx1 - rx0, dy = h1 - h0, dz = -14.0;
@@ -520,40 +548,38 @@ const AlpineTerrain = (() => {
 
     // Filets de piste orange sur les deux côtés (uniquement sur les pistes balisées)
     if (!map.openMountain) {
-    const netStep = 14;
-    const netEdge = Math.min(28, map.valleyHalf * 0.62);
-    const nMin = Math.floor(z0 / netStep);
-    const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
-    for (let k = nMin; k <= nMax; k++) {
-      const nz = k * netStep;
-      if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
-      for (const side of [-1, 1]) {
-        const nx0 = centerX(nz) + side * netEdge;
-        if (nx0 < x0 || nx0 >= x0 + CELL_SIZE) continue;
+      const netStep = 16;
+      const nMin = Math.floor(z0 / netStep);
+      const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
+      for (let k = nMin; k <= nMax; k++) {
+        const nz = k * netStep;
+        if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
+        const edge0 = pisteSplit(nz) + hwP + 1.2;
         const nz1 = nz - 10.0;
-        const nx1 = centerX(nz1) + side * netEdge;
-        const h0 = getHeight(nx0, nz, 0);
-        const h1 = getHeight(nx1, nz1, 0);
-        const dx = nx1 - nx0, dy = h1 - h0, dz = -10.0;
-        const horiz = Math.hypot(dx, dz);
-        const dist3D = Math.hypot(horiz, dy);
-        const yaw = Math.atan2(-dx, -dz);
-        const pitch = Math.atan2(dy, horiz);
-        sideNets.push(nx0, h0 - 0.05, nz, dist3D / 10.0, yaw, pitch, 0, 0);
+        const edge1 = pisteSplit(nz1) + hwP + 1.2;
+        for (const side of [-1, 1]) {
+          const nx0 = centerX(nz) + side * edge0;
+          if (nx0 < x0 || nx0 >= x0 + CELL_SIZE) continue;
+          const nx1 = centerX(nz1) + side * edge1;
+          const h0 = getBaseHeight(nx0, nz, 0);
+          const h1 = getBaseHeight(nx1, nz1, 0);
+          const dx = nx1 - nx0, dy = h1 - h0, dz = -10.0;
+          const horiz = Math.hypot(dx, dz);
+          const dist3D = Math.hypot(horiz, dy);
+          sideNets.push(nx0, h0 - 0.05, nz, dist3D / 10.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+        }
       }
-    }
 
-    // Jalons de piste
-    const mz = z0 + CELL_SIZE * 0.5;
-    const edgeOff = Math.min(26, map.valleyHalf * 0.58);
-    for (const side of [-1, 1]) {
-      const mx = centerX(mz) + side * edgeOff;
-      if (mx >= x0 && mx < x0 + CELL_SIZE) {
-        const ms = getSample(mx, mz);
-        markers.push(mx, ms.height, mz, 1.0, 0, 0, 0, 0);
+      // Jalons de piste le long des bords (suivent aussi les bifurcations)
+      const mz = z0 + CELL_SIZE * 0.5;
+      const edgeOff = pisteSplit(mz) + hwP + 0.4;
+      for (const side of [-1, 1]) {
+        const mx = centerX(mz) + side * edgeOff;
+        if (mx >= x0 && mx < x0 + CELL_SIZE) {
+          const ms = getBaseHeight(mx, mz, 0);
+          markers.push(mx, ms, mz, 1.0, 0, 0, 0, 0);
+        }
       }
-    }
-
     }
 
     const cell = {
