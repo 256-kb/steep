@@ -67,6 +67,8 @@ const AlpinePhysics = (() => {
       airTime: 0,
       airSpin: 0,
       airFlip: 0,
+      fakie: false,
+      fakieAngle: 0,
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
@@ -107,6 +109,8 @@ const AlpinePhysics = (() => {
       state.airTime = 0;
       state.airSpin = 0;
       state.airFlip = 0;
+      state.fakie = false;
+      state.fakieAngle = 0;
       state.tumbling = 0;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
@@ -133,6 +137,8 @@ const AlpinePhysics = (() => {
           state.vz = -Math.cos(state.theta) * 7.5;
           state.airSpin = 0;
           state.airFlip = 0;
+          state.fakie = false;
+          state.fakieAngle = 0;
         }
         return;
       }
@@ -224,6 +230,8 @@ const AlpinePhysics = (() => {
         state.snowSinkVel += springF * dt;
         state.snowSink = AlpineMath.clamp(state.snowSink + state.snowSinkVel * dt, 0.0, state.powderDepth * 1.15);
         state.compression = AlpineMath.damp(state.compression, 0, 8, dt);
+        const tgtFakie = state.fakie ? Math.PI : 0;
+        state.fakieAngle = AlpineMath.wrapAngle(state.fakieAngle + AlpineMath.wrapAngle(tgtFakie - state.fakieAngle) * (1 - Math.exp(-10 * dt)));
       } else {
         state.vy -= GRAVITY * stats.airGrav * dt;
         state.vx *= Math.exp(-0.04 * dt);
@@ -275,8 +283,12 @@ const AlpinePhysics = (() => {
         state.grounded = true;
 
         const flipErr = Math.abs(AlpineMath.wrapAngle(state.airFlip));
-        const completedSpins = Math.round(state.airSpin / (Math.PI * 2)) * Math.PI * 2;
-        state.theta = AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - completedSpins) * 0.25, -1.42, 1.42);
+        const nearestHalf = Math.round(state.airSpin / Math.PI) * Math.PI;
+        state.theta = AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - nearestHalf) * 0.22, -1.42, 1.42);
+        const landedYaw = AlpineMath.wrapAngle(state.fakieAngle - state.airSpin);
+        state.fakieAngle = landedYaw;
+        const wasFakie = state.fakie;
+        state.fakie = Math.abs(landedYaw) > Math.PI * 0.5;
 
         const vDotN = state.vx * ns.nx + state.vy * ns.ny + state.vz * ns.nz;
         if (vDotN < 0) {
@@ -300,7 +312,7 @@ const AlpinePhysics = (() => {
           if (halfSpins >= 1) {
             const deg = halfSpins * 180;
             pts += halfSpins === 1 ? 80 : halfSpins * 110;
-            parts.push(`${deg}°`);
+            parts.push(`${deg}°` + (state.fakie && !wasFakie ? " Switch" : ""));
           }
           if (flips >= 1) {
             pts += flips * 350;

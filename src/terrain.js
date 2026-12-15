@@ -224,6 +224,8 @@ const AlpineTerrain = (() => {
     const cables = [];
     const checkpoints = [];
     const markers = [];
+    const sideNets = [];
+    const treeNets = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -249,6 +251,13 @@ const AlpineTerrain = (() => {
       const scale = 0.85 + rng() * 0.95;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.55 * scale, h: 6.2 * scale, type: 'tree' });
+      // Filet de protection en amont des sapins situés au milieu de la piste
+      if (distCenter < Math.min(24, map.valleyHalf * 0.52)) {
+        const nz = z + 2.3;
+        const ns = getSample(x, nz);
+        const nyaw = -Math.atan2(centerX(nz - 12) - centerX(nz + 12), 24);
+        treeNets.push(x, ns.height - 0.08, nz, 1.0, nyaw, 0, 0, 0);
+      }
     }
 
     // Anchored Granite Boulders
@@ -320,6 +329,31 @@ const AlpineTerrain = (() => {
       }
     }
 
+
+    // Filets de piste orange sur les deux côtés (tous les 14m, alignés sur la pente)
+    const netStep = 14;
+    const netEdge = Math.min(28, map.valleyHalf * 0.62);
+    const nMin = Math.floor(z0 / netStep);
+    const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
+    for (let k = nMin; k <= nMax; k++) {
+      const nz = k * netStep;
+      if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
+      for (const side of [-1, 1]) {
+        const nx0 = centerX(nz) + side * netEdge;
+        if (nx0 < x0 || nx0 >= x0 + CELL_SIZE) continue;
+        const nz1 = nz - 10.0;
+        const nx1 = centerX(nz1) + side * netEdge;
+        const h0 = getHeight(nx0, nz, 0);
+        const h1 = getHeight(nx1, nz1, 0);
+        const dx = nx1 - nx0, dy = h1 - h0, dz = -10.0;
+        const horiz = Math.hypot(dx, dz);
+        const dist3D = Math.hypot(horiz, dy);
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, horiz);
+        sideNets.push(nx0, h0 - 0.05, nz, dist3D / 10.0, yaw, pitch, 0, 0);
+      }
+    }
+
     // Jalons de piste
     const mz = z0 + CELL_SIZE * 0.5;
     const edgeOff = Math.min(26, map.valleyHalf * 0.58);
@@ -339,6 +373,8 @@ const AlpineTerrain = (() => {
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),
       markers: new Float32Array(markers),
+      sideNets: new Float32Array(sideNets),
+      treeNets: new Float32Array(treeNets),
       colliders
     };
     cellCache.set(key, cell);

@@ -207,9 +207,11 @@ const AlpineGame = (() => {
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220)
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -725,12 +727,12 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r(st.fakieAngle || 0)];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
         brake: 0, brakeYaw: 0, compression: 0, chargeJump: 0, snowSink: 0.08, snowSinkVel: 0, tumbling: 0, airSpin: 0, airFlip: 0,
-        groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false };
+        groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false, fakie: false, fakieAngle: 0 };
     }
     function getRemote(id, name) {
       let r = remotes.get(id);
@@ -795,7 +797,7 @@ const AlpineGame = (() => {
         st.groundNormal[0] += (d[20] - st.groundNormal[0]) * kk;
         st.groundNormal[1] += (d[21] - st.groundNormal[1]) * kk;
         st.groundNormal[2] += (d[22] - st.groundNormal[2]) * kk;
-        st.speedKmh = d[23]; st.score = d[24] || 0;
+        st.speedKmh = d[23]; st.score = d[24] || 0; const fa = d[25] || 0; st.fakieAngle = AlpineMath.wrapAngle((st.fakieAngle || 0) + AlpineMath.wrapAngle(fa - (st.fakieAngle || 0)) * k); st.fakie = Math.abs(st.fakieAngle) > Math.PI * 0.5;
         st.runTime += dt * Math.min(8, st.speedKmh * 0.1);
         r.model.updatePose(st, dt);
         AlpinePhysics.basisFromState(st, r.basis);
@@ -1010,7 +1012,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {

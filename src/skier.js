@@ -410,7 +410,9 @@ const AlpineSkier = (() => {
       // Sink pelvis physically with snowSink so skis settle directly into the deformed snow trough!
       const pelvisY = 0.84 - anim.knee * 0.24 - state.snowSink * 0.65 - (state.tumbling > 0 ? 0.48 : 0);
       root.localPos = [0, pelvisY, 0];
-      root.localRot = [state.tumbling > 0 ? anim.tumble : 0, state.brake > 0.2 ? state.brakeYaw : 0, state.tumbling > 0 ? 0.55 : -anim.edge * 0.76];
+      const fAng = state.fakieAngle || 0;
+      const fCos = Math.cos(fAng);
+      root.localRot = [state.tumbling > 0 ? anim.tumble : 0, fAng + (state.brake > 0.2 ? state.brakeYaw : 0), state.tumbling > 0 ? 0.55 : -anim.edge * 0.76 * fCos];
 
       const thighFlex = anim.knee * 0.84;
       const shinFlex  = -anim.knee * 1.54;
@@ -424,7 +426,7 @@ const AlpineSkier = (() => {
       rSki.localRot = [skiPitch, state.brake > 0.2 ? -0.14 : 0, -anim.edge * 0.22];
 
       torso.localRot = [anim.lean, anim.twist, anim.edge * 0.24];
-      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45, 0];
+      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.48 : 0), 0];
 
       if (state.tuck && state.grounded) {
         lUpperArm.localRot = [0.75, 0.24, -0.20];

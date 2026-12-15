@@ -320,6 +320,54 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createSideNetMesh() {
+    const mb = new MeshBuilder();
+    const pole   = [0.16, 0.18, 0.22];
+    const netCol = [0.95, 0.36, 0.10];
+    const band   = [0.98, 0.55, 0.16];
+    // 10m long alpine B-net along -Z (from z=0 to z=-10)
+    for (let i = 0; i <= 3; i++) {
+      const z = -i * (10.0 / 3.0);
+      mb.addCylinder(0, -0.4, 1.55, z, 0.04, 0.035, 5, pole, 0.25, 0);
+    }
+    // Horizontal tension bands
+    for (const y of [0.22, 0.62, 1.02, 1.42]) {
+      mb.addBox(0, y, -5.0, 0.04, 0.065, 10.0, y > 1.2 ? band : netCol, 0.2, 0.10);
+    }
+    // Vertical mesh bars to give crisp alpine safety-net look
+    for (let i = 1; i < 15; i++) {
+      const z = -i * (10.0 / 15.0);
+      mb.addBox(0, 0.82, z, 0.032, 1.20, 0.045, netCol, 0.18, 0.08);
+    }
+    return mb.toData();
+  }
+
+  function createTreeNetMesh() {
+    const mb = new MeshBuilder();
+    const pole   = [0.16, 0.18, 0.22];
+    const netCol = [0.96, 0.34, 0.09];
+    const band   = [0.98, 0.88, 0.22];
+    // Protective 3.6m curved/V-shaped safety net placed uphill of mid-piste trees
+    const pts = [[-1.8, -0.35], [-0.9, 0.18], [0, 0.35], [0.9, 0.18], [1.8, -0.35]];
+    for (let i = 0; i < pts.length; i++) {
+      if (i % 2 === 0) mb.addCylinder(pts[i][0], -0.45, 1.50, pts[i][1], 0.045, 0.038, 5, pole, 0.25, 0);
+      if (i < pts.length - 1) {
+        const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        for (const y of [0.22, 0.62, 1.02, 1.38]) {
+          const h = y > 1.2 ? 0.09 : 0.065;
+          const col = y > 1.2 ? band : netCol;
+          mb.addQuad([ax, y - h, az], [bx, y - h, bz], [bx, y + h, bz], [ax, y + h, az], col, 0.2, 0.12);
+          mb.addQuad([bx, y - h, bz], [ax, y - h, az], [ax, y + h, az], [bx, y + h, bz], col, 0.2, 0.12);
+        }
+        // Mid vertical mesh strut per segment
+        mb.addBox(mx, 0.80, mz, 0.05, 1.16, 0.05, netCol, 0.18, 0.08);
+      }
+    }
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -329,6 +377,8 @@ const AlpineMeshes = (() => {
     createChairMesh,
     createCableMesh,
     createCheckpointMesh,
-    createMarkerMesh
+    createMarkerMesh,
+    createSideNetMesh,
+    createTreeNetMesh
   };
 })();

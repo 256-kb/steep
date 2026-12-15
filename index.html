@@ -2042,6 +2042,54 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createSideNetMesh() {
+    const mb = new MeshBuilder();
+    const pole   = [0.16, 0.18, 0.22];
+    const netCol = [0.95, 0.36, 0.10];
+    const band   = [0.98, 0.55, 0.16];
+    // 10m long alpine B-net along -Z (from z=0 to z=-10)
+    for (let i = 0; i <= 3; i++) {
+      const z = -i * (10.0 / 3.0);
+      mb.addCylinder(0, -0.4, 1.55, z, 0.04, 0.035, 5, pole, 0.25, 0);
+    }
+    // Horizontal tension bands
+    for (const y of [0.22, 0.62, 1.02, 1.42]) {
+      mb.addBox(0, y, -5.0, 0.04, 0.065, 10.0, y > 1.2 ? band : netCol, 0.2, 0.10);
+    }
+    // Vertical mesh bars to give crisp alpine safety-net look
+    for (let i = 1; i < 15; i++) {
+      const z = -i * (10.0 / 15.0);
+      mb.addBox(0, 0.82, z, 0.032, 1.20, 0.045, netCol, 0.18, 0.08);
+    }
+    return mb.toData();
+  }
+
+  function createTreeNetMesh() {
+    const mb = new MeshBuilder();
+    const pole   = [0.16, 0.18, 0.22];
+    const netCol = [0.96, 0.34, 0.09];
+    const band   = [0.98, 0.88, 0.22];
+    // Protective 3.6m curved/V-shaped safety net placed uphill of mid-piste trees
+    const pts = [[-1.8, -0.35], [-0.9, 0.18], [0, 0.35], [0.9, 0.18], [1.8, -0.35]];
+    for (let i = 0; i < pts.length; i++) {
+      if (i % 2 === 0) mb.addCylinder(pts[i][0], -0.45, 1.50, pts[i][1], 0.045, 0.038, 5, pole, 0.25, 0);
+      if (i < pts.length - 1) {
+        const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        for (const y of [0.22, 0.62, 1.02, 1.38]) {
+          const h = y > 1.2 ? 0.09 : 0.065;
+          const col = y > 1.2 ? band : netCol;
+          mb.addQuad([ax, y - h, az], [bx, y - h, bz], [bx, y + h, bz], [ax, y + h, az], col, 0.2, 0.12);
+          mb.addQuad([bx, y - h, bz], [ax, y - h, az], [ax, y + h, az], [bx, y + h, bz], col, 0.2, 0.12);
+        }
+        // Mid vertical mesh strut per segment
+        mb.addBox(mx, 0.80, mz, 0.05, 1.16, 0.05, netCol, 0.18, 0.08);
+      }
+    }
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -2051,7 +2099,9 @@ const AlpineMeshes = (() => {
     createChairMesh,
     createCableMesh,
     createCheckpointMesh,
-    createMarkerMesh
+    createMarkerMesh,
+    createSideNetMesh,
+    createTreeNetMesh
   };
 })();
 
@@ -2469,7 +2519,9 @@ const AlpineSkier = (() => {
       // Sink pelvis physically with snowSink so skis settle directly into the deformed snow trough!
       const pelvisY = 0.84 - anim.knee * 0.24 - state.snowSink * 0.65 - (state.tumbling > 0 ? 0.48 : 0);
       root.localPos = [0, pelvisY, 0];
-      root.localRot = [state.tumbling > 0 ? anim.tumble : 0, state.brake > 0.2 ? state.brakeYaw : 0, state.tumbling > 0 ? 0.55 : -anim.edge * 0.76];
+      const fAng = state.fakieAngle || 0;
+      const fCos = Math.cos(fAng);
+      root.localRot = [state.tumbling > 0 ? anim.tumble : 0, fAng + (state.brake > 0.2 ? state.brakeYaw : 0), state.tumbling > 0 ? 0.55 : -anim.edge * 0.76 * fCos];
 
       const thighFlex = anim.knee * 0.84;
       const shinFlex  = -anim.knee * 1.54;
@@ -2483,7 +2535,7 @@ const AlpineSkier = (() => {
       rSki.localRot = [skiPitch, state.brake > 0.2 ? -0.14 : 0, -anim.edge * 0.22];
 
       torso.localRot = [anim.lean, anim.twist, anim.edge * 0.24];
-      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45, 0];
+      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.48 : 0), 0];
 
       if (state.tuck && state.grounded) {
         lUpperArm.localRot = [0.75, 0.24, -0.20];
@@ -2838,6 +2890,8 @@ const AlpineTerrain = (() => {
     const cables = [];
     const checkpoints = [];
     const markers = [];
+    const sideNets = [];
+    const treeNets = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -2863,6 +2917,13 @@ const AlpineTerrain = (() => {
       const scale = 0.85 + rng() * 0.95;
       trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.55 * scale, h: 6.2 * scale, type: 'tree' });
+      // Filet de protection en amont des sapins situés au milieu de la piste
+      if (distCenter < Math.min(24, map.valleyHalf * 0.52)) {
+        const nz = z + 2.3;
+        const ns = getSample(x, nz);
+        const nyaw = -Math.atan2(centerX(nz - 12) - centerX(nz + 12), 24);
+        treeNets.push(x, ns.height - 0.08, nz, 1.0, nyaw, 0, 0, 0);
+      }
     }
 
     // Anchored Granite Boulders
@@ -2934,6 +2995,31 @@ const AlpineTerrain = (() => {
       }
     }
 
+
+    // Filets de piste orange sur les deux côtés (tous les 14m, alignés sur la pente)
+    const netStep = 14;
+    const netEdge = Math.min(28, map.valleyHalf * 0.62);
+    const nMin = Math.floor(z0 / netStep);
+    const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
+    for (let k = nMin; k <= nMax; k++) {
+      const nz = k * netStep;
+      if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
+      for (const side of [-1, 1]) {
+        const nx0 = centerX(nz) + side * netEdge;
+        if (nx0 < x0 || nx0 >= x0 + CELL_SIZE) continue;
+        const nz1 = nz - 10.0;
+        const nx1 = centerX(nz1) + side * netEdge;
+        const h0 = getHeight(nx0, nz, 0);
+        const h1 = getHeight(nx1, nz1, 0);
+        const dx = nx1 - nx0, dy = h1 - h0, dz = -10.0;
+        const horiz = Math.hypot(dx, dz);
+        const dist3D = Math.hypot(horiz, dy);
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, horiz);
+        sideNets.push(nx0, h0 - 0.05, nz, dist3D / 10.0, yaw, pitch, 0, 0);
+      }
+    }
+
     // Jalons de piste
     const mz = z0 + CELL_SIZE * 0.5;
     const edgeOff = Math.min(26, map.valleyHalf * 0.58);
@@ -2953,6 +3039,8 @@ const AlpineTerrain = (() => {
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),
       markers: new Float32Array(markers),
+      sideNets: new Float32Array(sideNets),
+      treeNets: new Float32Array(treeNets),
       colliders
     };
     cellCache.set(key, cell);
@@ -3063,6 +3151,8 @@ const AlpinePhysics = (() => {
       airTime: 0,
       airSpin: 0,
       airFlip: 0,
+      fakie: false,
+      fakieAngle: 0,
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
@@ -3103,6 +3193,8 @@ const AlpinePhysics = (() => {
       state.airTime = 0;
       state.airSpin = 0;
       state.airFlip = 0;
+      state.fakie = false;
+      state.fakieAngle = 0;
       state.tumbling = 0;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
@@ -3129,6 +3221,8 @@ const AlpinePhysics = (() => {
           state.vz = -Math.cos(state.theta) * 7.5;
           state.airSpin = 0;
           state.airFlip = 0;
+          state.fakie = false;
+          state.fakieAngle = 0;
         }
         return;
       }
@@ -3220,6 +3314,8 @@ const AlpinePhysics = (() => {
         state.snowSinkVel += springF * dt;
         state.snowSink = AlpineMath.clamp(state.snowSink + state.snowSinkVel * dt, 0.0, state.powderDepth * 1.15);
         state.compression = AlpineMath.damp(state.compression, 0, 8, dt);
+        const tgtFakie = state.fakie ? Math.PI : 0;
+        state.fakieAngle = AlpineMath.wrapAngle(state.fakieAngle + AlpineMath.wrapAngle(tgtFakie - state.fakieAngle) * (1 - Math.exp(-10 * dt)));
       } else {
         state.vy -= GRAVITY * stats.airGrav * dt;
         state.vx *= Math.exp(-0.04 * dt);
@@ -3271,8 +3367,12 @@ const AlpinePhysics = (() => {
         state.grounded = true;
 
         const flipErr = Math.abs(AlpineMath.wrapAngle(state.airFlip));
-        const completedSpins = Math.round(state.airSpin / (Math.PI * 2)) * Math.PI * 2;
-        state.theta = AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - completedSpins) * 0.25, -1.42, 1.42);
+        const nearestHalf = Math.round(state.airSpin / Math.PI) * Math.PI;
+        state.theta = AlpineMath.clamp(state.theta + AlpineMath.wrapAngle(state.airSpin - nearestHalf) * 0.22, -1.42, 1.42);
+        const landedYaw = AlpineMath.wrapAngle(state.fakieAngle - state.airSpin);
+        state.fakieAngle = landedYaw;
+        const wasFakie = state.fakie;
+        state.fakie = Math.abs(landedYaw) > Math.PI * 0.5;
 
         const vDotN = state.vx * ns.nx + state.vy * ns.ny + state.vz * ns.nz;
         if (vDotN < 0) {
@@ -3296,7 +3396,7 @@ const AlpinePhysics = (() => {
           if (halfSpins >= 1) {
             const deg = halfSpins * 180;
             pts += halfSpins === 1 ? 80 : halfSpins * 110;
-            parts.push(`${deg}°`);
+            parts.push(`${deg}°` + (state.fakie && !wasFakie ? " Switch" : ""));
           }
           if (flips >= 1) {
             pts += flips * 350;
@@ -4203,9 +4303,11 @@ const AlpineGame = (() => {
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220)
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -4721,12 +4823,12 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r(st.fakieAngle || 0)];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
         brake: 0, brakeYaw: 0, compression: 0, chargeJump: 0, snowSink: 0.08, snowSinkVel: 0, tumbling: 0, airSpin: 0, airFlip: 0,
-        groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false };
+        groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false, fakie: false, fakieAngle: 0 };
     }
     function getRemote(id, name) {
       let r = remotes.get(id);
@@ -4791,7 +4893,7 @@ const AlpineGame = (() => {
         st.groundNormal[0] += (d[20] - st.groundNormal[0]) * kk;
         st.groundNormal[1] += (d[21] - st.groundNormal[1]) * kk;
         st.groundNormal[2] += (d[22] - st.groundNormal[2]) * kk;
-        st.speedKmh = d[23]; st.score = d[24] || 0;
+        st.speedKmh = d[23]; st.score = d[24] || 0; const fa = d[25] || 0; st.fakieAngle = AlpineMath.wrapAngle((st.fakieAngle || 0) + AlpineMath.wrapAngle(fa - (st.fakieAngle || 0)) * k); st.fakie = Math.abs(st.fakieAngle) > Math.PI * 0.5;
         st.runTime += dt * Math.min(8, st.speedKmh * 0.1);
         r.model.updatePose(st, dt);
         AlpinePhysics.basisFromState(st, r.basis);
@@ -5006,7 +5108,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {
