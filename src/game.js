@@ -199,10 +199,16 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:   createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
-      rocks:   createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
-      chalets: createInstancedProp(AlpineMeshes.createChaletMesh(), 32)
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 32),
+      pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
+      cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 40),
+      chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
+      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220)
     };
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -423,6 +429,7 @@ const AlpineGame = (() => {
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
       onJump: () => AlpineAudio.playPowderThump(0.25),
+      onTrick: (label, pts) => { AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         const st = physics.state;
@@ -493,6 +500,9 @@ const AlpineGame = (() => {
       fps: document.getElementById('hud-fps'),
       speed: document.getElementById('hud-speed'),
       alt: document.getElementById('hud-alt'),
+      score: document.getElementById('hud-score'),
+      toast: document.getElementById('trick-toast'),
+      scoreboard: document.getElementById('scoreboard'),
       hint: document.getElementById('hud-hint'),
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
@@ -511,6 +521,7 @@ const AlpineGame = (() => {
     function startSki() {
       AlpineAudio.init();
       mode = 'play';
+      nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
@@ -528,6 +539,15 @@ const AlpineGame = (() => {
       el.hud.classList.add('hidden');
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
+    }
+
+    let toastTimer = 0;
+    let nextCpIdx = 1;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2100);
     }
 
     function toggleCam() {
@@ -564,6 +584,7 @@ const AlpineGame = (() => {
       mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
       AlpineTerrain.setMap(mapIdx);
       document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
+      nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
@@ -611,7 +632,7 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0)];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
@@ -681,7 +702,7 @@ const AlpineGame = (() => {
         st.groundNormal[0] += (d[20] - st.groundNormal[0]) * kk;
         st.groundNormal[1] += (d[21] - st.groundNormal[1]) * kk;
         st.groundNormal[2] += (d[22] - st.groundNormal[2]) * kk;
-        st.speedKmh = d[23];
+        st.speedKmh = d[23]; st.score = d[24] || 0;
         st.runTime += dt * Math.min(8, st.speedKmh * 0.1);
         r.model.updatePose(st, dt);
         AlpinePhysics.basisFromState(st, r.basis);
@@ -734,6 +755,7 @@ const AlpineGame = (() => {
         mpEl.active.classList.remove('hidden');
         mpEl.codeShow.textContent = code;
         mpEl.hud.classList.remove('hidden');
+        el.scoreboard.classList.remove('hidden');
         mpEl.hud.textContent = `${code} · 1 👥`;
         mpEl.btn.textContent = `Session ${code}`;
       });
@@ -744,6 +766,7 @@ const AlpineGame = (() => {
       mpEl.setup.classList.remove('hidden');
       mpEl.active.classList.add('hidden');
       mpEl.hud.classList.add('hidden');
+      el.scoreboard.classList.add('hidden');
       mpEl.btn.textContent = 'Jouer à plusieurs';
       mpEl.status.textContent = '';
     }
@@ -878,13 +901,14 @@ const AlpineGame = (() => {
 
     function uploadVisibleProps(cx, cz, radius) {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
-      for (const k of Object.keys(props)) props[k].active = 0;
+      for (const k of PROP_KEYS) props[k].active = 0;
 
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
-        for (const k of ['trees', 'rocks', 'chalets']) {
+        for (const k of cellKeys) {
           const src = cell[k];
-          if (!src.length) continue;
+          if (!src || !src.length) continue;
           const pr = props[k];
           const n = Math.min(src.length / 8, pr.maxCount - pr.active);
           if (n > 0) {
@@ -893,7 +917,31 @@ const AlpineGame = (() => {
           }
         }
       }
-      for (const k of ['trees', 'rocks', 'chalets']) {
+
+      // Sièges de télésiège animés (montée et descente en continu)
+      if (AlpineTerrain.getMap().lift) {
+        const ch = props.chairs;
+        const spacing = 28;
+        const speed = 4.6;
+        const zStart = Math.floor((cz - radius) / spacing) * spacing;
+        const zEnd = cz + radius;
+        const shiftUp = (globalTime * speed) % spacing;
+        const shiftDn = ((-globalTime * speed) % spacing + spacing) % spacing;
+        for (let zBase = zStart; zBase <= zEnd && ch.active + 2 <= ch.maxCount; zBase += spacing) {
+          for (const [side, sh, flip] of [[-1, shiftUp, 0], [1, shiftDn, Math.PI]]) {
+            const p = AlpineTerrain.getLiftPos(zBase + sh, side);
+            const idx = ch.active * 8;
+            ch.instData[idx] = p.x; ch.instData[idx + 1] = p.y; ch.instData[idx + 2] = p.z;
+            ch.instData[idx + 3] = 1.0;
+            ch.instData[idx + 4] = p.yaw + flip;
+            ch.instData[idx + 5] = Math.sin(globalTime * 1.4 + zBase) * 0.03; // léger balancement
+            ch.instData[idx + 6] = 0; ch.instData[idx + 7] = 0;
+            ch.active++;
+          }
+        }
+      }
+
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           gl.bindBuffer(gl.ARRAY_BUFFER, pr.instVbo);
@@ -965,6 +1013,16 @@ const AlpineGame = (() => {
         const input = readInput();
         physics.step(input, dt);
         AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
+
+        // Passage des checkpoints (tous les 120 m)
+        let cp = AlpineTerrain.getCheckpointAt(nextCpIdx);
+        while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
+        if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
+          st.score += 150;
+          AlpineAudio.playCheckpoint();
+          showToast('Checkpoint  +150');
+          nextCpIdx++;
+        }
 
         // Emit soft powder spray from deep snow carves & braking
         if (st.grounded && st.speedKmh > 16 && (st.carveAbs > 0.22 || st.brake > 0.2 || st.snowSink > 0.14)) {
@@ -1105,7 +1163,7 @@ const AlpineGame = (() => {
 
       gl.useProgram(progs.shadowProp);
       gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
-      for (const k of ['trees', 'rocks', 'chalets']) {
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           if (k === 'trees') gl.disable(gl.CULL_FACE);
@@ -1197,7 +1255,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uHeadlampPos, hlPos);
       gl.uniform3fv(U.prop.uHeadlampDir, hlDir);
 
-      for (const k of ['trees', 'rocks', 'chalets']) {
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           if (k === 'trees') gl.disable(gl.CULL_FACE);
@@ -1281,6 +1339,18 @@ const AlpineGame = (() => {
       if (mode === 'play') {
         el.speed.textContent = Math.round(st.speedKmh);
         el.alt.textContent = `${AlpineTerrain.getAltitudeMeters(st.y).toLocaleString('fr-FR')} m`;
+        el.score.textContent = `${Math.round(st.score).toLocaleString('fr-FR')} pts`;
+
+        if (AlpineNet.isActive() && Math.floor(globalTime * 4) !== Math.floor((globalTime - dt) * 4)) {
+          const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
+          for (const r of remotes.values()) {
+            rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+          }
+          rows.sort((a, b) => b.pts - a.pts);
+          el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
+            `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
+          ).join('');
+        }
       }
     }
 

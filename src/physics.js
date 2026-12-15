@@ -70,6 +70,7 @@ const AlpinePhysics = (() => {
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
+      score: 0,
       runTime: 0
     };
 
@@ -107,7 +108,7 @@ const AlpinePhysics = (() => {
       state.airSpin = 0;
       state.airFlip = 0;
       state.tumbling = 0;
-      if (atStart) state.runTime = 0;
+      if (atStart) { state.runTime = 0; state.score = 0; }
     }
 
     function step(input, dt) {
@@ -290,6 +291,29 @@ const AlpinePhysics = (() => {
 
         if (flipErr > 1.05 && state.airTime > 0.45) {
           state.tumbling = 1.05;
+        } else if (state.airTime > 0.35) {
+          const halfSpins = Math.floor((Math.abs(state.airSpin) + 0.75) / Math.PI);
+          const flips = Math.floor((Math.abs(state.airFlip) + 0.9) / (Math.PI * 2));
+          const parts = [];
+          let pts = 0;
+          if (halfSpins >= 1) {
+            const deg = halfSpins * 180;
+            pts += halfSpins === 1 ? 80 : halfSpins * 110;
+            parts.push(`${deg}°`);
+          }
+          if (flips >= 1) {
+            pts += flips * 350;
+            parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+          }
+          if (state.airTime >= 1.15) {
+            const airPts = Math.round(state.airTime * 90);
+            pts += airPts;
+            if (!parts.length) parts.push('Big Air');
+          }
+          if (pts > 0) {
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick(parts.join(' + '), pts);
+          }
         }
 
         state.airTime = 0;

@@ -75,8 +75,14 @@
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
-        <span class="hud-fps num" id="hud-fps">60 fps</span>
-        <span class="hud-session hidden" id="hud-session"></span>
+        <div class="hud-left-col">
+          <div class="hud-left-row">
+            <span class="hud-fps num" id="hud-fps">60 fps</span>
+            <span class="hud-session hidden" id="hud-session"></span>
+          </div>
+          <div id="scoreboard" class="scoreboard hidden"></div>
+        </div>
+        <div id="trick-toast" class="trick-toast"></div>
         <div class="hud-actions">
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
@@ -92,6 +98,7 @@
             <span class="speed-unit">km/h</span>
           </div>
           <span class="alt-val num" id="hud-alt">3 200 m</span>
+          <span class="score-val num" id="hud-score">0 pts</span>
         </div>
         <span class="hud-hint" id="hud-hint">T Thème • C Caméra • R Recentrer</span>
       </div>

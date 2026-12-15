@@ -425,3 +425,53 @@ html, body {
   white-space: nowrap;
   will-change: transform;
 }
+
+/* ===== Score, Figures & Scoreboard ===== */
+.hud-left-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hud-left-row { display: flex; align-items: center; gap: 8px; }
+.score-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+  margin-left: 4px;
+}
+.trick-toast {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.trick-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
+  min-width: 172px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.sb-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sb-name { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 115px; }
+.sb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.sb-pts { font-family: var(--font-mono); color: var(--ink); font-weight: 600; }
+.sb-me .sb-name { color: #fff; font-weight: 600; }

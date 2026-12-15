@@ -13,19 +13,19 @@ const AlpineTerrain = (() => {
   const MAPS = [
     { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
       slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
-      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39 },
+      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39, lift: true },
     { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
       slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34 },
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
     { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
       slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40 },
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
     { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
       slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
-      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46 },
+      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
     { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
       slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
-      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54 }
+      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -36,6 +36,25 @@ const AlpineTerrain = (() => {
   }
   function getMapIndex() { return mapIdx; }
   function getMap() { return map; }
+  function liftOffsetX() { return Math.min(36, map.valleyHalf * 0.72); }
+
+  function getLiftPos(z, side = 0) {
+    const x = centerX(z) + liftOffsetX() + side * 3.1;
+    const h = getHeight(x, z, 0);
+    const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
+    return { x, y: h + 11.0, z, yaw };
+  }
+
+  function getCheckpointAt(k) {
+    const z = -k * 120;
+    const spread = Math.min(13, map.valleyHalf * 0.34);
+    const x = centerX(z) + Math.sin(k * 2.15) * spread;
+    const s = getSample(x, z);
+    const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
+    return { k, x, y: s.height, z, yaw };
+  }
+
+
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getHeight(x, z, lodDist = 0) {
@@ -173,6 +192,10 @@ const AlpineTerrain = (() => {
     const trees = [];
     const rocks = [];
     const chalets = [];
+    const pylons = [];
+    const cables = [];
+    const checkpoints = [];
+    const markers = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -233,10 +256,59 @@ const AlpineTerrain = (() => {
       }
     }
 
+
+    // Pylônes et câbles du télésiège (tous les 75m)
+    if (map.lift) {
+      const kMin = Math.floor(z0 / 75);
+      const kMax = Math.floor((z0 + CELL_SIZE - 0.001) / 75);
+      for (let k = kMin; k <= kMax; k++) {
+        const pz = k * 75;
+        if (pz < z0 || pz >= z0 + CELL_SIZE) continue;
+        const px = centerX(pz) + liftOffsetX();
+        if (px < x0 || px >= x0 + CELL_SIZE) continue;
+        const ps = getSample(px, pz);
+        const nz = pz - 75;
+        const nx = centerX(nz) + liftOffsetX();
+        const ns = getSample(nx, nz);
+        const dx = nx - px, dy = (ns.height + 11.0) - (ps.height + 11.0), dz = -75;
+        const horiz = Math.hypot(dx, dz);
+        const yaw = -Math.atan2(dx, -dz);
+        const pitch = -Math.atan2(dy, horiz);
+        pylons.push(px, ps.height - 0.25, pz, 1.0, yaw, 0, 0, 0);
+        cables.push(px, ps.height + 11.0, pz, 1.0, yaw, pitch, 0, 0);
+        colliders.push({ x: px, y: ps.height, z: pz, r: 0.75, h: 11.0, type: 'pylon' });
+      }
+    }
+
+    // Checkpoints (tous les 120m en descente)
+    const cpMin = Math.max(1, Math.ceil(-(z0 + CELL_SIZE) / 120));
+    const cpMax = Math.floor(-z0 / 120);
+    for (let k = cpMin; k <= cpMax; k++) {
+      const cp = getCheckpointAt(k);
+      if (cp.z >= z0 && cp.z < z0 + CELL_SIZE && cp.x >= x0 && cp.x < x0 + CELL_SIZE) {
+        checkpoints.push(cp.x, cp.y, cp.z, 1.0, cp.yaw, 0, 0, k);
+      }
+    }
+
+    // Jalons de piste
+    const mz = z0 + CELL_SIZE * 0.5;
+    const edgeOff = Math.min(26, map.valleyHalf * 0.58);
+    for (const side of [-1, 1]) {
+      const mx = centerX(mz) + side * edgeOff;
+      if (mx >= x0 && mx < x0 + CELL_SIZE) {
+        const ms = getSample(mx, mz);
+        markers.push(mx, ms.height, mz, 1.0, 0, 0, 0, 0);
+      }
+    }
+
     const cell = {
       trees: new Float32Array(trees),
       rocks: new Float32Array(rocks),
       chalets: new Float32Array(chalets),
+      pylons: new Float32Array(pylons),
+      cables: new Float32Array(cables),
+      checkpoints: new Float32Array(checkpoints),
+      markers: new Float32Array(markers),
       colliders
     };
     cellCache.set(key, cell);
@@ -266,6 +338,8 @@ const AlpineTerrain = (() => {
     setMap,
     getMapIndex,
     getMap,
+    getLiftPos,
+    getCheckpointAt,
     uploadMapUniforms,
     getSample,
     getAltitudeMeters,

@@ -464,9 +464,13 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     }
+    mat3 rotX(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+    }
 
     void main() {
-      mat3 r = rotY(aInstRotVar.x);
+      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y);
       vec3 wp = aInstPosScale.xyz + r * (aPos * aInstPosScale.w);
       vWorldPos = wp;
       vNormal = normalize(r * aNormal);
@@ -572,8 +576,12 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     }
+    mat3 rotX(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+    }
     void main() {
-      vec3 wp = aInstPosScale.xyz + rotY(aInstRotVar.x) * (aPos * aInstPosScale.w);
+      vec3 wp = aInstPosScale.xyz + (rotY(aInstRotVar.x) * rotX(aInstRotVar.y)) * (aPos * aInstPosScale.w);
       gl_Position = uLightViewProj * vec4(wp, 1.0);
     }
   `.trimStart();

@@ -433,6 +433,56 @@ html, body {
   white-space: nowrap;
   will-change: transform;
 }
+
+/* ===== Score, Figures & Scoreboard ===== */
+.hud-left-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.hud-left-row { display: flex; align-items: center; gap: 8px; }
+.score-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+  margin-left: 4px;
+}
+.trick-toast {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.trick-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
+  min-width: 172px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.sb-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sb-name { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 115px; }
+.sb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.sb-pts { font-family: var(--font-mono); color: var(--ink); font-weight: 600; }
+.sb-me .sb-name { color: #fff; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -502,8 +552,14 @@ html, body {
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
-        <span class="hud-fps num" id="hud-fps">60 fps</span>
-        <span class="hud-session hidden" id="hud-session"></span>
+        <div class="hud-left-col">
+          <div class="hud-left-row">
+            <span class="hud-fps num" id="hud-fps">60 fps</span>
+            <span class="hud-session hidden" id="hud-session"></span>
+          </div>
+          <div id="scoreboard" class="scoreboard hidden"></div>
+        </div>
+        <div id="trick-toast" class="trick-toast"></div>
         <div class="hud-actions">
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
@@ -519,6 +575,7 @@ html, body {
             <span class="speed-unit">km/h</span>
           </div>
           <span class="alt-val num" id="hud-alt">3 200 m</span>
+          <span class="score-val num" id="hud-score">0 pts</span>
         </div>
         <span class="hud-hint" id="hud-hint">T Thème • C Caméra • R Recentrer</span>
       </div>
@@ -1270,9 +1327,13 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     }
+    mat3 rotX(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+    }
 
     void main() {
-      mat3 r = rotY(aInstRotVar.x);
+      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y);
       vec3 wp = aInstPosScale.xyz + r * (aPos * aInstPosScale.w);
       vWorldPos = wp;
       vNormal = normalize(r * aNormal);
@@ -1378,8 +1439,12 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     }
+    mat3 rotX(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+    }
     void main() {
-      vec3 wp = aInstPosScale.xyz + rotY(aInstRotVar.x) * (aPos * aInstPosScale.w);
+      vec3 wp = aInstPosScale.xyz + (rotY(aInstRotVar.x) * rotX(aInstRotVar.y)) * (aPos * aInstPosScale.w);
       gl_Position = uLightViewProj * vec4(wp, 1.0);
     }
   `.trimStart();
@@ -1762,11 +1827,97 @@ const AlpineMeshes = (() => {
     return { vertices: verts, indices, indexCount: indices.length };
   }
 
+
+  function createPylonMesh() {
+    const mb = new MeshBuilder();
+    const concrete = [0.46, 0.48, 0.51];
+    const steel    = [0.24, 0.27, 0.31];
+    const steelLt  = [0.58, 0.62, 0.67];
+    const accent   = [0.88, 0.34, 0.16];
+    const beacon   = [1.0, 0.45, 0.15];
+
+    mb.addBox(0, -0.2, 0, 1.8, 1.6, 1.8, concrete, 0.08, 0);
+    mb.addCylinder(0, 0.5, 10.9, 0, 0.34, 0.21, 8, steelLt, 0.32, 0);
+    // Cross-arm at cable height y = 11.0
+    mb.addBox(0, 10.85, 0, 6.8, 0.28, 0.34, steel, 0.35, 0);
+    // Diagonal braces
+    mb.addBox(-1.3, 10.1, 0, 2.2, 0.14, 0.14, steel, 0.3, 0);
+    mb.addBox( 1.3, 10.1, 0, 2.2, 0.14, 0.14, steel, 0.3, 0);
+    // Sheave wheel batteries at x = +-3.1
+    for (const sx of [-3.1, 3.1]) {
+      mb.addBox(sx, 11.05, 0, 0.36, 0.26, 1.8, steel, 0.4, 0);
+      mb.addBox(sx, 11.24, 0, 0.40, 0.08, 0.5, accent, 0.25, 0);
+    }
+    // Night safety beacon
+    mb.addBox(0, 11.35, 0, 0.20, 0.20, 0.20, beacon, 0.5, 0.9);
+    return mb.toData();
+  }
+
+  function createChairMesh() {
+    const mb = new MeshBuilder();
+    const metal = [0.22, 0.25, 0.29];
+    const seat  = [0.14, 0.20, 0.30];
+    const pad   = [0.85, 0.33, 0.18];
+
+    // Cable grip at y = 0 & suspension arm down to y = -2.4
+    mb.addBox(0, 0.0, 0, 0.18, 0.22, 0.32, metal, 0.45, 0);
+    mb.addCylinder(0, -2.35, 0.0, 0, 0.055, 0.055, 6, metal, 0.45, 0);
+    mb.addBox(0, -2.25, 0, 1.8, 0.10, 0.10, metal, 0.4, 0);
+    // 4-seat bench
+    mb.addBox(0, -2.72, 0.12, 2.15, 0.14, 0.62, seat, 0.18, 0);
+    mb.addBox(0, -2.28, 0.38, 2.15, 0.72, 0.12, seat, 0.18, 0);
+    mb.addBox(0, -2.02, 0.37, 2.05, 0.16, 0.14, pad, 0.2, 0);
+    // Footrest bar
+    mb.addBox(0, -3.12, -0.18, 1.9, 0.06, 0.10, metal, 0.4, 0);
+    return mb.toData();
+  }
+
+  function createCableMesh() {
+    const mb = new MeshBuilder();
+    const cable = [0.16, 0.18, 0.21];
+    // Twin 75m cable span along -Z at x = -3.1 and +3.1
+    for (const sx of [-3.1, 3.1]) {
+      mb.addBox(sx, 0, -37.5, 0.075, 0.075, 75.2, cable, 0.4, 0);
+    }
+    return mb.toData();
+  }
+
+  function createCheckpointMesh() {
+    const mb = new MeshBuilder();
+    const poleCol = [0.92, 0.30, 0.16];
+    const baseCol = [0.18, 0.20, 0.24];
+    const banner  = [0.95, 0.97, 1.00];
+    const trim    = [0.92, 0.30, 0.16];
+
+    for (const sx of [-4.2, 4.2]) {
+      mb.addCylinder(sx, -0.3, 0.2, 0, 0.14, 0.12, 6, baseCol, 0.2, 0);
+      mb.addCylinder(sx, 0.2, 3.5, 0, 0.07, 0.06, 6, poleCol, 0.35, 0.25);
+    }
+    // High-mounted alpine gate banner
+    mb.addBox(0, 3.05, 0, 8.3, 0.55, 0.08, banner, 0.2, 0.22);
+    mb.addBox(0, 3.35, 0, 8.35, 0.10, 0.10, trim, 0.25, 0.35);
+    return mb.toData();
+  }
+
+  function createMarkerMesh() {
+    const mb = new MeshBuilder();
+    const dark = [0.16, 0.18, 0.22];
+    const tip  = [0.92, 0.36, 0.15];
+    mb.addCylinder(0, -0.3, 1.7, 0, 0.045, 0.04, 6, dark, 0.2, 0);
+    mb.addCylinder(0, 1.7, 2.35, 0, 0.042, 0.036, 6, tip, 0.25, 0.22);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
     createChaletMesh,
-    createParticleMesh
+    createParticleMesh,
+    createPylonMesh,
+    createChairMesh,
+    createCableMesh,
+    createCheckpointMesh,
+    createMarkerMesh
   };
 })();
 
@@ -2115,19 +2266,19 @@ const AlpineTerrain = (() => {
   const MAPS = [
     { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
       slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
-      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39 },
+      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39, lift: true },
     { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
       slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34 },
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
     { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
       slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40 },
+      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
     { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
       slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
-      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46 },
+      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
     { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
       slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
-      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54 }
+      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -2138,6 +2289,25 @@ const AlpineTerrain = (() => {
   }
   function getMapIndex() { return mapIdx; }
   function getMap() { return map; }
+  function liftOffsetX() { return Math.min(36, map.valleyHalf * 0.72); }
+
+  function getLiftPos(z, side = 0) {
+    const x = centerX(z) + liftOffsetX() + side * 3.1;
+    const h = getHeight(x, z, 0);
+    const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
+    return { x, y: h + 11.0, z, yaw };
+  }
+
+  function getCheckpointAt(k) {
+    const z = -k * 120;
+    const spread = Math.min(13, map.valleyHalf * 0.34);
+    const x = centerX(z) + Math.sin(k * 2.15) * spread;
+    const s = getSample(x, z);
+    const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
+    return { k, x, y: s.height, z, yaw };
+  }
+
+
 
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getHeight(x, z, lodDist = 0) {
@@ -2275,6 +2445,10 @@ const AlpineTerrain = (() => {
     const trees = [];
     const rocks = [];
     const chalets = [];
+    const pylons = [];
+    const cables = [];
+    const checkpoints = [];
+    const markers = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -2335,10 +2509,59 @@ const AlpineTerrain = (() => {
       }
     }
 
+
+    // Pylônes et câbles du télésiège (tous les 75m)
+    if (map.lift) {
+      const kMin = Math.floor(z0 / 75);
+      const kMax = Math.floor((z0 + CELL_SIZE - 0.001) / 75);
+      for (let k = kMin; k <= kMax; k++) {
+        const pz = k * 75;
+        if (pz < z0 || pz >= z0 + CELL_SIZE) continue;
+        const px = centerX(pz) + liftOffsetX();
+        if (px < x0 || px >= x0 + CELL_SIZE) continue;
+        const ps = getSample(px, pz);
+        const nz = pz - 75;
+        const nx = centerX(nz) + liftOffsetX();
+        const ns = getSample(nx, nz);
+        const dx = nx - px, dy = (ns.height + 11.0) - (ps.height + 11.0), dz = -75;
+        const horiz = Math.hypot(dx, dz);
+        const yaw = -Math.atan2(dx, -dz);
+        const pitch = -Math.atan2(dy, horiz);
+        pylons.push(px, ps.height - 0.25, pz, 1.0, yaw, 0, 0, 0);
+        cables.push(px, ps.height + 11.0, pz, 1.0, yaw, pitch, 0, 0);
+        colliders.push({ x: px, y: ps.height, z: pz, r: 0.75, h: 11.0, type: 'pylon' });
+      }
+    }
+
+    // Checkpoints (tous les 120m en descente)
+    const cpMin = Math.max(1, Math.ceil(-(z0 + CELL_SIZE) / 120));
+    const cpMax = Math.floor(-z0 / 120);
+    for (let k = cpMin; k <= cpMax; k++) {
+      const cp = getCheckpointAt(k);
+      if (cp.z >= z0 && cp.z < z0 + CELL_SIZE && cp.x >= x0 && cp.x < x0 + CELL_SIZE) {
+        checkpoints.push(cp.x, cp.y, cp.z, 1.0, cp.yaw, 0, 0, k);
+      }
+    }
+
+    // Jalons de piste
+    const mz = z0 + CELL_SIZE * 0.5;
+    const edgeOff = Math.min(26, map.valleyHalf * 0.58);
+    for (const side of [-1, 1]) {
+      const mx = centerX(mz) + side * edgeOff;
+      if (mx >= x0 && mx < x0 + CELL_SIZE) {
+        const ms = getSample(mx, mz);
+        markers.push(mx, ms.height, mz, 1.0, 0, 0, 0, 0);
+      }
+    }
+
     const cell = {
       trees: new Float32Array(trees),
       rocks: new Float32Array(rocks),
       chalets: new Float32Array(chalets),
+      pylons: new Float32Array(pylons),
+      cables: new Float32Array(cables),
+      checkpoints: new Float32Array(checkpoints),
+      markers: new Float32Array(markers),
       colliders
     };
     cellCache.set(key, cell);
@@ -2368,6 +2591,8 @@ const AlpineTerrain = (() => {
     setMap,
     getMapIndex,
     getMap,
+    getLiftPos,
+    getCheckpointAt,
     uploadMapUniforms,
     getSample,
     getAltitudeMeters,
@@ -2450,6 +2675,7 @@ const AlpinePhysics = (() => {
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
+      score: 0,
       runTime: 0
     };
 
@@ -2487,7 +2713,7 @@ const AlpinePhysics = (() => {
       state.airSpin = 0;
       state.airFlip = 0;
       state.tumbling = 0;
-      if (atStart) state.runTime = 0;
+      if (atStart) { state.runTime = 0; state.score = 0; }
     }
 
     function step(input, dt) {
@@ -2670,6 +2896,29 @@ const AlpinePhysics = (() => {
 
         if (flipErr > 1.05 && state.airTime > 0.45) {
           state.tumbling = 1.05;
+        } else if (state.airTime > 0.35) {
+          const halfSpins = Math.floor((Math.abs(state.airSpin) + 0.75) / Math.PI);
+          const flips = Math.floor((Math.abs(state.airFlip) + 0.9) / (Math.PI * 2));
+          const parts = [];
+          let pts = 0;
+          if (halfSpins >= 1) {
+            const deg = halfSpins * 180;
+            pts += halfSpins === 1 ? 80 : halfSpins * 110;
+            parts.push(`${deg}°`);
+          }
+          if (flips >= 1) {
+            pts += flips * 350;
+            parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+          }
+          if (state.airTime >= 1.15) {
+            const airPts = Math.round(state.airTime * 90);
+            pts += airPts;
+            if (!parts.length) parts.push('Big Air');
+          }
+          if (pts > 0) {
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick(parts.join(' + '), pts);
+          }
         }
 
         state.airTime = 0;
@@ -2835,6 +3084,22 @@ const AlpineAudio = (() => {
     src.stop(now + 0.3);
   }
 
+  function tone(freq, dur, vol, delay = 0) {
+    if (!ready || !ctx || muted) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function playCheckpoint() { tone(587.3, 0.14, 0.16, 0); tone(880.0, 0.22, 0.14, 0.08); }
+  function playTrick() { tone(659.3, 0.12, 0.13, 0); tone(987.8, 0.18, 0.11, 0.06); }
+
   function setMuted(v) {
     muted = !!v;
     if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.36, ctx.currentTime, 0.04);
@@ -2843,7 +3108,7 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, setMuted, isMuted };
 })();
 
 
@@ -3375,10 +3640,16 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:   createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
-      rocks:   createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
-      chalets: createInstancedProp(AlpineMeshes.createChaletMesh(), 32)
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 32),
+      pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
+      cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 40),
+      chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
+      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220)
     };
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -3599,6 +3870,7 @@ const AlpineGame = (() => {
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
       onJump: () => AlpineAudio.playPowderThump(0.25),
+      onTrick: (label, pts) => { AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         const st = physics.state;
@@ -3669,6 +3941,9 @@ const AlpineGame = (() => {
       fps: document.getElementById('hud-fps'),
       speed: document.getElementById('hud-speed'),
       alt: document.getElementById('hud-alt'),
+      score: document.getElementById('hud-score'),
+      toast: document.getElementById('trick-toast'),
+      scoreboard: document.getElementById('scoreboard'),
       hint: document.getElementById('hud-hint'),
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
@@ -3687,6 +3962,7 @@ const AlpineGame = (() => {
     function startSki() {
       AlpineAudio.init();
       mode = 'play';
+      nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
@@ -3704,6 +3980,15 @@ const AlpineGame = (() => {
       el.hud.classList.add('hidden');
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
+    }
+
+    let toastTimer = 0;
+    let nextCpIdx = 1;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2100);
     }
 
     function toggleCam() {
@@ -3740,6 +4025,7 @@ const AlpineGame = (() => {
       mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
       AlpineTerrain.setMap(mapIdx);
       document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
+      nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
@@ -3787,7 +4073,7 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0)];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
@@ -3857,7 +4143,7 @@ const AlpineGame = (() => {
         st.groundNormal[0] += (d[20] - st.groundNormal[0]) * kk;
         st.groundNormal[1] += (d[21] - st.groundNormal[1]) * kk;
         st.groundNormal[2] += (d[22] - st.groundNormal[2]) * kk;
-        st.speedKmh = d[23];
+        st.speedKmh = d[23]; st.score = d[24] || 0;
         st.runTime += dt * Math.min(8, st.speedKmh * 0.1);
         r.model.updatePose(st, dt);
         AlpinePhysics.basisFromState(st, r.basis);
@@ -3910,6 +4196,7 @@ const AlpineGame = (() => {
         mpEl.active.classList.remove('hidden');
         mpEl.codeShow.textContent = code;
         mpEl.hud.classList.remove('hidden');
+        el.scoreboard.classList.remove('hidden');
         mpEl.hud.textContent = `${code} · 1 👥`;
         mpEl.btn.textContent = `Session ${code}`;
       });
@@ -3920,6 +4207,7 @@ const AlpineGame = (() => {
       mpEl.setup.classList.remove('hidden');
       mpEl.active.classList.add('hidden');
       mpEl.hud.classList.add('hidden');
+      el.scoreboard.classList.add('hidden');
       mpEl.btn.textContent = 'Jouer à plusieurs';
       mpEl.status.textContent = '';
     }
@@ -4054,13 +4342,14 @@ const AlpineGame = (() => {
 
     function uploadVisibleProps(cx, cz, radius) {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
-      for (const k of Object.keys(props)) props[k].active = 0;
+      for (const k of PROP_KEYS) props[k].active = 0;
 
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
-        for (const k of ['trees', 'rocks', 'chalets']) {
+        for (const k of cellKeys) {
           const src = cell[k];
-          if (!src.length) continue;
+          if (!src || !src.length) continue;
           const pr = props[k];
           const n = Math.min(src.length / 8, pr.maxCount - pr.active);
           if (n > 0) {
@@ -4069,7 +4358,31 @@ const AlpineGame = (() => {
           }
         }
       }
-      for (const k of ['trees', 'rocks', 'chalets']) {
+
+      // Sièges de télésiège animés (montée et descente en continu)
+      if (AlpineTerrain.getMap().lift) {
+        const ch = props.chairs;
+        const spacing = 28;
+        const speed = 4.6;
+        const zStart = Math.floor((cz - radius) / spacing) * spacing;
+        const zEnd = cz + radius;
+        const shiftUp = (globalTime * speed) % spacing;
+        const shiftDn = ((-globalTime * speed) % spacing + spacing) % spacing;
+        for (let zBase = zStart; zBase <= zEnd && ch.active + 2 <= ch.maxCount; zBase += spacing) {
+          for (const [side, sh, flip] of [[-1, shiftUp, 0], [1, shiftDn, Math.PI]]) {
+            const p = AlpineTerrain.getLiftPos(zBase + sh, side);
+            const idx = ch.active * 8;
+            ch.instData[idx] = p.x; ch.instData[idx + 1] = p.y; ch.instData[idx + 2] = p.z;
+            ch.instData[idx + 3] = 1.0;
+            ch.instData[idx + 4] = p.yaw + flip;
+            ch.instData[idx + 5] = Math.sin(globalTime * 1.4 + zBase) * 0.03; // léger balancement
+            ch.instData[idx + 6] = 0; ch.instData[idx + 7] = 0;
+            ch.active++;
+          }
+        }
+      }
+
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           gl.bindBuffer(gl.ARRAY_BUFFER, pr.instVbo);
@@ -4141,6 +4454,16 @@ const AlpineGame = (() => {
         const input = readInput();
         physics.step(input, dt);
         AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
+
+        // Passage des checkpoints (tous les 120 m)
+        let cp = AlpineTerrain.getCheckpointAt(nextCpIdx);
+        while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
+        if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
+          st.score += 150;
+          AlpineAudio.playCheckpoint();
+          showToast('Checkpoint  +150');
+          nextCpIdx++;
+        }
 
         // Emit soft powder spray from deep snow carves & braking
         if (st.grounded && st.speedKmh > 16 && (st.carveAbs > 0.22 || st.brake > 0.2 || st.snowSink > 0.14)) {
@@ -4281,7 +4604,7 @@ const AlpineGame = (() => {
 
       gl.useProgram(progs.shadowProp);
       gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
-      for (const k of ['trees', 'rocks', 'chalets']) {
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           if (k === 'trees') gl.disable(gl.CULL_FACE);
@@ -4373,7 +4696,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uHeadlampPos, hlPos);
       gl.uniform3fv(U.prop.uHeadlampDir, hlDir);
 
-      for (const k of ['trees', 'rocks', 'chalets']) {
+      for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
           if (k === 'trees') gl.disable(gl.CULL_FACE);
@@ -4457,6 +4780,18 @@ const AlpineGame = (() => {
       if (mode === 'play') {
         el.speed.textContent = Math.round(st.speedKmh);
         el.alt.textContent = `${AlpineTerrain.getAltitudeMeters(st.y).toLocaleString('fr-FR')} m`;
+        el.score.textContent = `${Math.round(st.score).toLocaleString('fr-FR')} pts`;
+
+        if (AlpineNet.isActive() && Math.floor(globalTime * 4) !== Math.floor((globalTime - dt) * 4)) {
+          const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
+          for (const r of remotes.values()) {
+            rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+          }
+          rows.sort((a, b) => b.pts - a.pts);
+          el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
+            `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
+          ).join('');
+        }
       }
     }
 
