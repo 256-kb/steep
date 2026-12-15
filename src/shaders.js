@@ -58,40 +58,33 @@ const AlpineShaders = (() => {
     float openPisteMask(vec2 xz) {
       float r = length(xz);
       if (r < 24.0) return 0.0;
-      float ang = atan(xz.x, -xz.y);
-      float m = 0.0;
-      // 4 pistes balisées partant de la station au sommet : Sud, Ouest, Est, Nord
-      float a0 = sin(r * 0.008) * 0.14;
-      float a1 = -1.32 + sin(r * 0.009 + 1.1) * 0.18;
-      float a2 =  1.35 + sin(r * 0.010 - 0.8) * 0.16;
-      float a3 =  3.14159 + sin(r * 0.007 + 2.0) * 0.16;
-      float d0 = abs(atan(sin(ang - a0), cos(ang - a0))) * r;
-      float d1 = abs(atan(sin(ang - a1), cos(ang - a1))) * r;
-      float d2 = abs(atan(sin(ang - a2), cos(ang - a2))) * r;
-      float d3 = abs(atan(sin(ang - a3), cos(ang - a3))) * r;
-      m = max(m, 1.0 - smoothstep(10.0, 17.0, d0));
-      m = max(m, 1.0 - smoothstep(9.0,  15.5, d1));
-      m = max(m, 1.0 - smoothstep(8.5,  14.5, d2));
-      m = max(m, 1.0 - smoothstep(9.5,  16.0, d3));
-      return m * smoothstep(24.0, 50.0, r);
+      float ang = atan(xz.x, -xz.y) - sin(r * 0.0045) * 0.14;
+      // 4 pistes au cœur des 4 grands versants (Sud 0°, Est +90°, Ouest -90°, Nord 180°)
+      float d0 = abs(atan(sin(ang), cos(ang))) * r;
+      float d1 = abs(atan(sin(ang + 1.5708), cos(ang + 1.5708))) * r;
+      float d2 = abs(atan(sin(ang - 1.5708), cos(ang - 1.5708))) * r;
+      float d3 = abs(atan(sin(ang - 3.14159), cos(ang - 3.14159))) * r;
+      float dMin = min(min(d0, d1), min(d2, d3));
+      return (1.0 - smoothstep(9.5, 16.5, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
     float mountainHeight(vec2 xz, float lodDist) {
       if (uMapD.w > 0.5) {
-        // Vraie montagne 360° ouverte avec station au sommet (0, 0) + 4 pistes damées
+        // Vraie montagne alpine à 4 grands versants et 4 arêtes radiales depuis le sommet (0, 0)
         float r = length(xz);
-        float plateau = smoothstep(22.0, 74.0, r);
-        float pm = openPisteMask(xz);
-        float smoothK = 1.0 - pm * 0.72;
-        float cone = -r * 0.34 * plateau;
-        float broad = fbm2D(xz * 0.0036) * 62.0 * plateau * (1.0 - pm * 0.25);
-        float ridgeFade = 1.0 - smoothstep(320.0, 720.0, lodDist) * 0.45;
-        float ridges = (ridged2D(xz * 0.0072 + vec2(2.3, -1.7)) - 0.35) * 56.0 * smoothstep(55.0, 210.0, r) * smoothK * ridgeFade;
-        float bowls = sin(xz.x * 0.011) * cos(xz.y * 0.011) * 14.0 * smoothstep(45.0, 140.0, r) * smoothK;
-        float detailAmp = 1.0 - smoothstep(95.0, 260.0, lodDist);
-        float micro = fbm2D(xz * 0.024) * 1.45 * detailAmp * plateau * (1.0 - pm * 0.7);
-        float outerPeaks = ridged2D(xz * 0.0022 + vec2(-4.1, 3.2)) * 110.0 * smoothstep(420.0, 950.0, r);
-        return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
+        float ang = atan(xz.x, -xz.y);
+        float tSlope = smoothstep(22.0, 68.0, r);
+        float rc = min(r, 950.0);
+        float mainDrop = (-0.43 * r + 0.00013 * rc * rc) * tSlope;
+        // 4 arêtes montagneuses entre les 4 combes (à ±45° et ±135°)
+        float curvedAng = ang - sin(r * 0.0045) * 0.14;
+        float ridgeWave = 0.5 - 0.5 * cos(curvedAng * 4.0);
+        float arete = pow(ridgeWave, 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
+        float rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(ridgeWave, 1.5) * smoothstep(75.0, 260.0, r);
+        float macro = fbm2D(xz * 0.0026) * 20.0 * tSlope;
+        float detailAmp = 1.0 - smoothstep(90.0, 240.0, lodDist);
+        float micro = fbm2D(xz * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(xz) * 0.65);
+        return 1120.0 + mainDrop + arete + rockCrest + macro + micro;
       }
       float baseY = 600.0 + xz.y * uMapA.x;
       float dx = xz.x - centerX(xz.y);
