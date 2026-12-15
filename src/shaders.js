@@ -58,7 +58,17 @@ const AlpineShaders = (() => {
     float corridorSplit(float z) {
       if (uMapA.y < 18.0) return 0.0;
       float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
-      return s * 24.0;
+      float tunKeep = 1.0;
+      if (uMapD.w < 0.5 && z < -140.0) {
+        float tk = floor((z - 180.0 + 95.0) / 1050.0);
+        if (tk < 0.0) {
+          float zS = tk * 1050.0 + 180.0;
+          float zE = zS - 112.0;
+          float dTun = max(z - zS, zE - z);
+          tunKeep = smoothstep(25.0, 95.0, dTun);
+        }
+      }
+      return s * 24.0 * tunKeep;
     }
 
     float corridorPisteMask(vec2 xz) {
@@ -336,6 +346,7 @@ const AlpineShaders = (() => {
     out float vPisteMask;
     out float vMtnShadow;
     out float vInTunnel;
+    out float vTunPhase;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -363,19 +374,32 @@ const AlpineShaders = (() => {
       occ = max(occ, smoothstep(0.0, 16.0, h2));
       occ = max(occ, smoothstep(0.0, 26.0, h3));
       vMtnShadow = 1.0 - occ * 0.68;
-      // Exact curving underground tunnel detection per-vertex (works in every curve & before entering!)
+      // Exact curving underground tunnel detection per-vertex (corridor + Libre, works in curves & from afar!)
       vInTunnel = 0.0;
-      if (uMapD.w < 0.5 && uMapA.y >= 15.0 && xz.y < -220.0) {
+      vTunPhase = 0.0;
+      if (uMapD.w > 0.5) {
+        float rT = length(xz);
+        if (rT >= 278.0 && rT <= 366.0) {
+          float angT = atan(xz.x, -xz.y) - sin(rT * 0.0045) * 0.14;
+          float dS = abs(atan(sin(angT), cos(angT))) * rT;
+          float dW = abs(atan(sin(angT + 1.5708), cos(angT + 1.5708))) * rT;
+          float dMinT = min(dS, dW);
+          float inX = smoothstep(7.0, 5.2, dMinT);
+          float inR = smoothstep(279.0, 283.0, rT) * smoothstep(365.0, 361.0, rT);
+          vInTunnel = inX * inR;
+          vTunPhase = (rT - 280.0) * (6.2831853 / 14.0);
+        }
+      } else if (uMapA.y >= 15.0 && xz.y < -220.0) {
         float tkT = floor((xz.y - 180.0) / 1050.0);
         if (tkT < 0.0) {
           float zS = tkT * 1050.0 + 180.0;
           float zE = zS - 112.0;
           if (xz.y <= zS && xz.y >= zE) {
-            float spT = corridorSplit(xz.y);
-            float cxT = centerX(xz.y) + (spT > 4.0 ? spT : 0.0);
+            float cxT = centerX(xz.y);
             float inX = smoothstep(7.2, 5.2, abs(xz.x - cxT));
             float inZ = smoothstep(zS, zS - 3.5, xz.y) * smoothstep(zE, zE + 3.5, xz.y);
             vInTunnel = inX * inZ;
+            vTunPhase = (zS - xz.y) * (6.2831853 / 14.0);
           }
         }
       }
@@ -410,6 +434,7 @@ const AlpineShaders = (() => {
     in float vPisteMask;
     in float vMtnShadow;
     in float vInTunnel;
+    in float vTunPhase;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -462,6 +487,7 @@ const AlpineShaders = (() => {
       vec2 uv = vWorldPos.xz;
       float distCam = length(uCamPos - vWorldPos);
       float detailFade = 1.0 - smoothstep(28.0, 145.0, distCam);
+      float rockDetFade = 1.0 - smoothstep(90.0, 620.0, distCam);
       float n1 = mix(0.5, snoise(uv * 0.22), detailFade);
       float n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
 
@@ -478,24 +504,35 @@ const AlpineShaders = (() => {
         troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
       }
 
-      // Stries de dameuse (corduroy) réalistes sur les pistes damées (fondues à distance = zéro scintillement)
-      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
-      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade);
-
-      // Realistic stratified Alpine granite cliffs & rock faces (exposed on steep slopes, zero rock on pistes)
+      // Realistic stratified Alpine granite cliffs & rock faces with cracks, strata & normal relief
       float steep = 1.0 - N.y;
-      float strata = sin(vWorldPos.y * 0.42 + snoise(uv * 0.03) * 4.5) * 0.5 + 0.5;
       float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
+      float strataPos = vWorldPos.y * 0.36 + macroRock * 5.2 + snoise(uv * 0.06) * 2.2;
+      float strata = sin(strataPos) * 0.5 + 0.5;
+      float crack = abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0;
+      float fissure = smoothstep(0.0, 0.22, crack);
+      float rockGrain = mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade);
       float rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
-      vec3 graniteDark = vec3(0.17, 0.19, 0.24);
-      vec3 graniteMid  = vec3(0.34, 0.35, 0.38);
-      vec3 graniteWarm = vec3(0.46, 0.43, 0.39);
-      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.65 + n2 * 0.35);
-      rockCol = mix(rockCol, graniteWarm, smoothstep(0.55, 0.88, macroRock) * 0.55);
+
+      vec3 graniteCrevice = vec3(0.11, 0.12, 0.16);
+      vec3 graniteDark    = vec3(0.20, 0.22, 0.27);
+      vec3 graniteMid     = vec3(0.37, 0.37, 0.40);
+      vec3 graniteWarm    = vec3(0.50, 0.45, 0.39);
+      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.55 + rockGrain * 0.45);
+      rockCol = mix(rockCol, graniteWarm, smoothstep(0.50, 0.86, macroRock) * 0.58);
+      rockCol = mix(graniteCrevice, rockCol, mix(0.35, 1.0, fissure));
+      // Neige accrochée sur les vires rocheuses horizontales
+      float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
+      rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
       // Touches de verdure alpine sur les replats rocheux modérés
       float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
       rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
+
+      // Stries de dameuse (corduroy) + micro-relief neige & roche (zéro surface plate!)
+      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
+      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
+      vec3 rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade + rockBump);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
@@ -534,12 +571,10 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
-      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (marche de loin, dans les virages et à Minuit!)
+      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (corridor + Libre, de loin, dans les virages et à Minuit!)
       if (vInTunnel > 0.01) {
-        // Halos chauds réguliers tous les 14 m sous chaque lampe du plafond (alignés sur les segments du tunnel)
-        float phase = (vWorldPos.z - 180.0) * (6.2831853 / 14.0);
-        float lampPool = pow(0.5 - 0.5 * cos(phase), 2.2);
-        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.24 + 1.35 * lampPool)) * troughAO;
+        float lampPool = pow(0.5 - 0.5 * cos(vTunPhase), 2.2);
+        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.26 + 1.40 * lampPool)) * troughAO;
         color = mix(color, tunSnow, vInTunnel * 0.96);
       }
 
@@ -618,13 +653,46 @@ const AlpineShaders = (() => {
 
     ${SHADOW_HELPERS}
 
+    float pHash(vec2 p) {
+      p = fract(p * vec2(127.1, 311.7));
+      p += dot(p, p + 34.5);
+      return fract(p.x * p.y);
+    }
+
+    float pNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), u.x),
+                 mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+
     void main() {
       vec3 N = normalize(vNormal);
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 H = normalize(L + V);
-
       vec3 baseCol = vColor * mix(0.90, 1.10, vVar);
+
+      // Texture procédurale 3D roche/pierre/béton (évite les surfaces grises toutes plates sur les tunnels & rochers)
+      float distCam = length(uCamPos - vWorldPos);
+      float detFade = 1.0 - smoothstep(45.0, 260.0, distCam);
+      float cMax = max(baseCol.r, max(baseCol.g, baseCol.b));
+      float cMin = min(baseCol.r, min(baseCol.g, baseCol.b));
+      float isStone = smoothstep(0.14, 0.04, cMax - cMin) * smoothstep(0.84, 0.62, cMax) * smoothstep(0.04, 0.14, cMax) * (1.0 - step(0.15, vMat.y));
+      if (isStone > 0.02 && detFade > 0.01) {
+        vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
+        float nA = pNoise(pXY * 0.65);
+        float nB = pNoise(pXY * 2.15 + vec2(4.1, -2.7));
+        float strata = sin(vWorldPos.y * 1.45 + nA * 3.8) * 0.5 + 0.5;
+        float crack = smoothstep(0.0, 0.24, abs(nB - 0.5) * 2.0);
+        float shade = mix(0.68, 1.22, strata * 0.48 + nA * 0.30 + nB * 0.22) * mix(0.62, 1.0, crack);
+        baseCol *= mix(1.0, shade, isStone * detFade);
+        // Légère poussière de neige sur les faces supérieures des rochers
+        float topSnow = smoothstep(0.64, 0.86, N.y) * smoothstep(0.35, 0.72, nA) * isStone * detFade;
+        baseCol = mix(baseCol, vec3(0.90, 0.94, 0.99), topSnow * 0.55);
+        N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
+      }
+
+      vec3 H = normalize(L + V);
       float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps);
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));

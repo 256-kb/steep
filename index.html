@@ -604,6 +604,28 @@ html, body {
   color: var(--accent-ink);
   font-weight: 600;
 }
+
+.mouse-bar {
+  position: relative;
+  width: 116px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+.mouse-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+}
+
 </style>
 </head>
 <body>
@@ -742,6 +764,13 @@ html, body {
               <button type="button" class="mini-btn" data-val="2">Dynamique</button>
             </div>
           </div>
+          <div class="set-row">
+            <span class="set-label">Contrôle souris</span>
+            <div class="set-opts" data-set="mouseCtrl">
+              <button type="button" class="mini-btn active" data-val="0">Désactivé</button>
+              <button type="button" class="mini-btn" data-val="1">Activé</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -758,6 +787,7 @@ html, body {
         </div>
         <div id="trick-toast" class="trick-toast"></div>
         <div class="hud-actions">
+          <button type="button" class="mini-btn" id="btn-mouse-hud">Souris [M]</button>
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
           <button type="button" class="mini-btn" id="btn-reset-hud">Centre [R]</button>
@@ -774,7 +804,8 @@ html, body {
           <span class="alt-val num" id="hud-alt">3 200 m</span>
           <span class="score-val num" id="hud-score">0 pts</span>
         </div>
-        <span class="hud-hint" id="hud-hint">T Thème • C Caméra • R Recentrer</span>
+        <div id="mouse-bar" class="mouse-bar hidden" aria-hidden="true"><span class="mouse-dot" id="mouse-dot"></span></div>
+        <span class="hud-hint" id="hud-hint">M Souris • T Thème • C Caméra • R Recentrer</span>
       </div>
     </section>
 
@@ -1118,7 +1149,17 @@ const AlpineShaders = (() => {
     float corridorSplit(float z) {
       if (uMapA.y < 18.0) return 0.0;
       float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
-      return s * 24.0;
+      float tunKeep = 1.0;
+      if (uMapD.w < 0.5 && z < -140.0) {
+        float tk = floor((z - 180.0 + 95.0) / 1050.0);
+        if (tk < 0.0) {
+          float zS = tk * 1050.0 + 180.0;
+          float zE = zS - 112.0;
+          float dTun = max(z - zS, zE - z);
+          tunKeep = smoothstep(25.0, 95.0, dTun);
+        }
+      }
+      return s * 24.0 * tunKeep;
     }
 
     float corridorPisteMask(vec2 xz) {
@@ -1396,6 +1437,7 @@ const AlpineShaders = (() => {
     out float vPisteMask;
     out float vMtnShadow;
     out float vInTunnel;
+    out float vTunPhase;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -1423,19 +1465,32 @@ const AlpineShaders = (() => {
       occ = max(occ, smoothstep(0.0, 16.0, h2));
       occ = max(occ, smoothstep(0.0, 26.0, h3));
       vMtnShadow = 1.0 - occ * 0.68;
-      // Exact curving underground tunnel detection per-vertex (works in every curve & before entering!)
+      // Exact curving underground tunnel detection per-vertex (corridor + Libre, works in curves & from afar!)
       vInTunnel = 0.0;
-      if (uMapD.w < 0.5 && uMapA.y >= 15.0 && xz.y < -220.0) {
+      vTunPhase = 0.0;
+      if (uMapD.w > 0.5) {
+        float rT = length(xz);
+        if (rT >= 278.0 && rT <= 366.0) {
+          float angT = atan(xz.x, -xz.y) - sin(rT * 0.0045) * 0.14;
+          float dS = abs(atan(sin(angT), cos(angT))) * rT;
+          float dW = abs(atan(sin(angT + 1.5708), cos(angT + 1.5708))) * rT;
+          float dMinT = min(dS, dW);
+          float inX = smoothstep(7.0, 5.2, dMinT);
+          float inR = smoothstep(279.0, 283.0, rT) * smoothstep(365.0, 361.0, rT);
+          vInTunnel = inX * inR;
+          vTunPhase = (rT - 280.0) * (6.2831853 / 14.0);
+        }
+      } else if (uMapA.y >= 15.0 && xz.y < -220.0) {
         float tkT = floor((xz.y - 180.0) / 1050.0);
         if (tkT < 0.0) {
           float zS = tkT * 1050.0 + 180.0;
           float zE = zS - 112.0;
           if (xz.y <= zS && xz.y >= zE) {
-            float spT = corridorSplit(xz.y);
-            float cxT = centerX(xz.y) + (spT > 4.0 ? spT : 0.0);
+            float cxT = centerX(xz.y);
             float inX = smoothstep(7.2, 5.2, abs(xz.x - cxT));
             float inZ = smoothstep(zS, zS - 3.5, xz.y) * smoothstep(zE, zE + 3.5, xz.y);
             vInTunnel = inX * inZ;
+            vTunPhase = (zS - xz.y) * (6.2831853 / 14.0);
           }
         }
       }
@@ -1470,6 +1525,7 @@ const AlpineShaders = (() => {
     in float vPisteMask;
     in float vMtnShadow;
     in float vInTunnel;
+    in float vTunPhase;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -1522,6 +1578,7 @@ const AlpineShaders = (() => {
       vec2 uv = vWorldPos.xz;
       float distCam = length(uCamPos - vWorldPos);
       float detailFade = 1.0 - smoothstep(28.0, 145.0, distCam);
+      float rockDetFade = 1.0 - smoothstep(90.0, 620.0, distCam);
       float n1 = mix(0.5, snoise(uv * 0.22), detailFade);
       float n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
 
@@ -1538,24 +1595,35 @@ const AlpineShaders = (() => {
         troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
       }
 
-      // Stries de dameuse (corduroy) réalistes sur les pistes damées (fondues à distance = zéro scintillement)
-      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
-      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade);
-
-      // Realistic stratified Alpine granite cliffs & rock faces (exposed on steep slopes, zero rock on pistes)
+      // Realistic stratified Alpine granite cliffs & rock faces with cracks, strata & normal relief
       float steep = 1.0 - N.y;
-      float strata = sin(vWorldPos.y * 0.42 + snoise(uv * 0.03) * 4.5) * 0.5 + 0.5;
       float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
+      float strataPos = vWorldPos.y * 0.36 + macroRock * 5.2 + snoise(uv * 0.06) * 2.2;
+      float strata = sin(strataPos) * 0.5 + 0.5;
+      float crack = abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0;
+      float fissure = smoothstep(0.0, 0.22, crack);
+      float rockGrain = mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade);
       float rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
-      vec3 graniteDark = vec3(0.17, 0.19, 0.24);
-      vec3 graniteMid  = vec3(0.34, 0.35, 0.38);
-      vec3 graniteWarm = vec3(0.46, 0.43, 0.39);
-      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.65 + n2 * 0.35);
-      rockCol = mix(rockCol, graniteWarm, smoothstep(0.55, 0.88, macroRock) * 0.55);
+
+      vec3 graniteCrevice = vec3(0.11, 0.12, 0.16);
+      vec3 graniteDark    = vec3(0.20, 0.22, 0.27);
+      vec3 graniteMid     = vec3(0.37, 0.37, 0.40);
+      vec3 graniteWarm    = vec3(0.50, 0.45, 0.39);
+      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.55 + rockGrain * 0.45);
+      rockCol = mix(rockCol, graniteWarm, smoothstep(0.50, 0.86, macroRock) * 0.58);
+      rockCol = mix(graniteCrevice, rockCol, mix(0.35, 1.0, fissure));
+      // Neige accrochée sur les vires rocheuses horizontales
+      float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
+      rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
       // Touches de verdure alpine sur les replats rocheux modérés
       float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
       rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
+
+      // Stries de dameuse (corduroy) + micro-relief neige & roche (zéro surface plate!)
+      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
+      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
+      vec3 rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade + rockBump);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
@@ -1594,12 +1662,10 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
       }
 
-      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (marche de loin, dans les virages et à Minuit!)
+      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (corridor + Libre, de loin, dans les virages et à Minuit!)
       if (vInTunnel > 0.01) {
-        // Halos chauds réguliers tous les 14 m sous chaque lampe du plafond (alignés sur les segments du tunnel)
-        float phase = (vWorldPos.z - 180.0) * (6.2831853 / 14.0);
-        float lampPool = pow(0.5 - 0.5 * cos(phase), 2.2);
-        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.24 + 1.35 * lampPool)) * troughAO;
+        float lampPool = pow(0.5 - 0.5 * cos(vTunPhase), 2.2);
+        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.26 + 1.40 * lampPool)) * troughAO;
         color = mix(color, tunSnow, vInTunnel * 0.96);
       }
 
@@ -1678,13 +1744,46 @@ const AlpineShaders = (() => {
 
     ${SHADOW_HELPERS}
 
+    float pHash(vec2 p) {
+      p = fract(p * vec2(127.1, 311.7));
+      p += dot(p, p + 34.5);
+      return fract(p.x * p.y);
+    }
+
+    float pNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), u.x),
+                 mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+
     void main() {
       vec3 N = normalize(vNormal);
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 H = normalize(L + V);
-
       vec3 baseCol = vColor * mix(0.90, 1.10, vVar);
+
+      // Texture procédurale 3D roche/pierre/béton (évite les surfaces grises toutes plates sur les tunnels & rochers)
+      float distCam = length(uCamPos - vWorldPos);
+      float detFade = 1.0 - smoothstep(45.0, 260.0, distCam);
+      float cMax = max(baseCol.r, max(baseCol.g, baseCol.b));
+      float cMin = min(baseCol.r, min(baseCol.g, baseCol.b));
+      float isStone = smoothstep(0.14, 0.04, cMax - cMin) * smoothstep(0.84, 0.62, cMax) * smoothstep(0.04, 0.14, cMax) * (1.0 - step(0.15, vMat.y));
+      if (isStone > 0.02 && detFade > 0.01) {
+        vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
+        float nA = pNoise(pXY * 0.65);
+        float nB = pNoise(pXY * 2.15 + vec2(4.1, -2.7));
+        float strata = sin(vWorldPos.y * 1.45 + nA * 3.8) * 0.5 + 0.5;
+        float crack = smoothstep(0.0, 0.24, abs(nB - 0.5) * 2.0);
+        float shade = mix(0.68, 1.22, strata * 0.48 + nA * 0.30 + nB * 0.22) * mix(0.62, 1.0, crack);
+        baseCol *= mix(1.0, shade, isStone * detFade);
+        // Légère poussière de neige sur les faces supérieures des rochers
+        float topSnow = smoothstep(0.64, 0.86, N.y) * smoothstep(0.35, 0.72, nA) * isStone * detFade;
+        baseCol = mix(baseCol, vec3(0.90, 0.94, 0.99), topSnow * 0.55);
+        N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
+      }
+
+      vec3 H = normalize(L + V);
       float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps);
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
@@ -2513,22 +2612,21 @@ const AlpineMeshes = (() => {
   }
 
   function createTunnelMesh() {
-    // Segment de tunnel souterrain détaillé de 14.5 m : la VRAIE neige (avec tes traces!) passe au sol à l'intérieur !
+    // Segment de tunnel souterrain détaillé de 14.6 m : la VRAIE neige (avec tes traces!) passe au sol à l'intérieur !
     const mb = new MeshBuilder();
-    const rockDark = [0.18, 0.20, 0.25];
-    const rockMid  = [0.27, 0.29, 0.34];
+    const rockDark = [0.22, 0.24, 0.28];
+    const rockMid  = [0.33, 0.35, 0.39];
     const snowTop  = [0.92, 0.96, 1.00];
-    const vaultDk  = [0.07, 0.08, 0.11];
-    const vaultRib = [0.15, 0.17, 0.21];
-    const vaultLit = [0.26, 0.21, 0.15];
+    const vaultDk  = [0.09, 0.10, 0.13];
+    const vaultRib = [0.18, 0.20, 0.24];
+    const vaultLit = [0.28, 0.23, 0.17];
     const lampCol  = [1.00, 0.86, 0.48];
     const stripe   = [0.94, 0.36, 0.12];
 
     const L = 14.6;
     const rInX = 6.2, rInY = 6.4;
-    const rOutX = 24.0, rOutY = 17.5; // Vaste masse montagneuse roche+neige fixe en 3D (zéro clignotement!)
+    const rOutX = 28.0, rOutY = 10.6; // Colline enneigée large et douce (plus de mur vertical!)
     const segs = 12;
-    const baseB = -6.5;
 
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI;
@@ -2538,77 +2636,86 @@ const AlpineMeshes = (() => {
 
       const ix0 = -c0 * rInX, iy0 = s0 * rInY;
       const ix1 = -c1 * rInX, iy1 = s1 * rInY;
-      const ox0 = -c0 * rOutX, oy0 = Math.pow(s0, 0.80) * rOutY - (1.0 - s0) * 3.8;
-      const ox1 = -c1 * rOutX, oy1 = Math.pow(s1, 0.80) * rOutY - (1.0 - s1) * 3.8;
+      // Profil de pente alpine douce (courbe en cloche qui se fond dans la neige au lieu d'un mur droit)
+      const h0 = Math.pow(s0, 1.55);
+      const h1 = Math.pow(s1, 1.55);
+      const ox0 = -c0 * rOutX, oy0 = h0 * (rOutY + 2.8) - 2.8;
+      const ox1 = -c1 * rOutX, oy1 = h1 * (rOutY + 2.8) - 2.8;
 
-      // Dark stone arched interior vault with warm lit zone under the ceiling lamp
-      const isUpper = (s0 + s1) * 0.5 > 0.62;
+      // Voûte intérieure sombre en pierre/béton avec zone chaude éclairée sous la lampe
+      const isUpper = (s0 + s1) * 0.5 > 0.58;
       mb.addQuad([ix1, iy1,  0.0], [ix0, iy0,  0.0], [ix0, iy0, -4.5], [ix1, iy1, -4.5], vaultDk, 0.08, 0.0);
-      mb.addQuad([ix1, iy1, -4.5], [ix0, iy0, -4.5], [ix0, iy0, -10.1], [ix1, iy1, -10.1], isUpper ? vaultLit : vaultDk, 0.10, isUpper ? 0.30 : 0.04);
+      mb.addQuad([ix1, iy1, -4.5], [ix0, iy0, -4.5], [ix0, iy0, -10.1], [ix1, iy1, -10.1], isUpper ? vaultLit : vaultDk, 0.10, isUpper ? 0.28 : 0.04);
       mb.addQuad([ix1, iy1,-10.1], [ix0, iy0,-10.1], [ix0, iy0, -L], [ix1, iy1, -L], vaultDk, 0.08, 0.0);
 
-      // Structural concrete arch ribs inside the tunnel (every 7m) for rich architectural detail!
+      // Nervures architecturales en béton tous les 7 m
       for (const rz of [-2.2, -11.8]) {
         const rx0 = -c0 * (rInX - 0.24), ry0 = s0 * (rInY - 0.24);
         const rx1 = -c1 * (rInX - 0.24), ry1 = s1 * (rInY - 0.24);
         mb.addQuad([rx1, ry1, rz], [rx0, ry0, rz], [rx0, ry0, rz - 0.55], [rx1, ry1, rz - 0.55], vaultRib, 0.12, 0.02);
       }
 
-      // Sculpted rocky mountain ridge exterior with snow-covered crest
-      const midS = (s0 + s1) * 0.5;
-      const extCol = midS > 0.65 ? snowTop : (midS > 0.38 ? rockMid : rockDark);
-      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], extCol, midS > 0.65 ? 0.18 : 0.08, 0);
-      // Rock wall skirts on front/back of segment (hidden between segments, solid mountain cliff at portals)
-      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ix0, iy0, 0], [ix1, iy1, 0], rockMid, 0.10, 0);
-      mb.addQuad([ox0, oy0, -L], [ox1, oy1, -L], [ix1, iy1, -L], [ix0, iy0, -L], rockMid, 0.10, 0);
+      // Colline extérieure douce enneigée avec touches de roche sur les flancs (sans cloisons de bout qui dépassent!)
+      const midH = (h0 + h1) * 0.5;
+      const extCol = midH > 0.35 ? snowTop : (midH > 0.14 ? rockMid : rockDark);
+      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ox1, oy1, -L], [ox0, oy0, -L], extCol, midH > 0.35 ? 0.18 : 0.08, 0);
     }
 
-    // Buried rocky side walls down to -6.5m + snowbanks along lower interior tunnel edges + reflective guide strips
+    // Bourrelets de neige en bas des parois intérieures + bandes réfléchissantes orange
     for (const side of [-1, 1]) {
-      const ix = side * rInX, ox = side * rOutX;
-      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.5, L, rockDark, 0.08, 0);
-      // Lower snowbank trim tucked along tunnel wall base
-      mb.addBox(side * (rInX - 0.35), 0.22, -L * 0.5, 0.72, 0.45, L, snowTop, 0.16, 0.08);
-      // Reflective orange guide strip + cable conduit
-      mb.addBox(side * (rInX - 0.08), 1.25, -L * 0.5, 0.10, 0.14, L * 0.60, stripe, 0.3, 0.75);
+      mb.addBox(side * (rInX - 0.35), 0.22, -L * 0.5, 0.74, 0.52, L, snowTop, 0.16, 0.06);
+      mb.addBox(side * (rInX - 0.08), 1.25, -L * 0.5, 0.10, 0.14, L * 0.62, stripe, 0.3, 0.78);
     }
 
-    // Detailed ceiling lamp housing + bright warm glowing diffuser
+    // Boîtier de lampe au plafond + diffuseur chaud lumineux
     mb.addBox(0, rInY - 0.10, -L * 0.5, 2.3, 0.14, 1.0, vaultRib, 0.3, 0);
     mb.addBox(0, rInY - 0.22, -L * 0.5, 2.0, 0.16, 0.80, lampCol, 0.5, 1.0);
     return mb.toData();
   }
 
   function createTunnelPortalMesh() {
-    // Entrée/sortie monumentale de tunnel de train en pierre de taille avec voussoirs, murs d'aile, chevrons & projecteurs !
+    // Entrée/sortie monumentale en pierre de taille (100% double-face solide, zéro bloc transparent d'un côté!)
     const mb = new MeshBuilder();
-    const stoneLt  = [0.46, 0.48, 0.52];
-    const stoneDk  = [0.28, 0.30, 0.35];
+    const stoneLt  = [0.44, 0.46, 0.50];
+    const stoneDk  = [0.27, 0.29, 0.34];
+    const rockMid  = [0.32, 0.34, 0.38];
     const snowCap  = [0.93, 0.96, 1.00];
     const orange   = [0.94, 0.34, 0.10];
     const white    = [0.96, 0.97, 0.99];
     const lamp     = [1.00, 0.88, 0.52];
 
     const rInX = 6.1, rInY = 6.3, rArchX = 7.7, rArchY = 7.9;
+    const rOutX = 28.0, rOutY = 10.6;
     const segs = 12;
-    // Heavy stone voussoir arch ring proud of the mountain face (+0.85m forward)
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI, a1 = ((i + 1) / segs) * Math.PI;
       const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
       const col = (i % 2 === 0) ? stoneLt : stoneDk;
       const ix0 = -c0 * rInX, iy0 = s0 * rInY, ix1 = -c1 * rInX, iy1 = s1 * rInY;
-      const ox0 = -c0 * rArchX, oy0 = s0 * rArchY, ox1 = -c1 * rArchX, oy1 = s1 * rArchY;
-      mb.addQuad([ox1, oy1, 0.85], [ox0, oy0, 0.85], [ix0, iy0, 0.85], [ix1, iy1, 0.85], col, 0.16, 0);
-      mb.addQuad([ox0, oy0, 0.85], [ox1, oy1, 0.85], [ox1, oy1, -0.4], [ox0, oy0, -0.4], col, 0.14, 0);
-      mb.addQuad([ix1, iy1, 0.85], [ix0, iy0, 0.85], [ix0, iy0, -0.4], [ix1, iy1, -0.4], stoneDk, 0.12, 0);
+      const ax0 = -c0 * rArchX, ay0 = s0 * rArchY, ax1 = -c1 * rArchX, ay1 = s1 * rArchY;
+      // Face avant (+Z), face arrière (-Z), dessus et intrados de l'arche en pierre (fermé des 2 côtés!)
+      mb.addQuad([ax1, ay1,  0.85], [ax0, ay0,  0.85], [ix0, iy0,  0.85], [ix1, iy1,  0.85], col, 0.16, 0);
+      mb.addQuad([ax0, ay0, -0.55], [ax1, ay1, -0.55], [ix1, iy1, -0.55], [ix0, iy0, -0.55], stoneDk, 0.12, 0);
+      mb.addQuad([ax0, ay0,  0.85], [ax1, ay1,  0.85], [ax1, ay1, -0.55], [ax0, ay0, -0.55], col, 0.14, 0);
+      mb.addQuad([ix1, iy1,  0.85], [ix0, iy0,  0.85], [ix0, iy0, -0.55], [ix1, iy1, -0.55], stoneDk, 0.12, 0);
+
+      // Talus rocheux/enneigé qui ferme proprement la colline autour du portique (double face, jamais troué!)
+      const h0 = Math.pow(s0, 1.55), h1 = Math.pow(s1, 1.55);
+      const ox0 = -c0 * rOutX, oy0 = h0 * (rOutY + 2.8) - 2.8;
+      const ox1 = -c1 * rOutX, oy1 = h1 * (rOutY + 2.8) - 2.8;
+      const midH = (h0 + h1) * 0.5;
+      const slopeCol = midH > 0.42 ? snowCap : rockMid;
+      // Pente douce qui descend vers l'avant (+Z = +5.5m) pour fondre la colline dans la montagne!
+      mb.addQuad([ox1, oy1, -0.15], [ox0, oy0, -0.15], [ax0, ay0, 0.55], [ax1, ay1, 0.55], slopeCol, 0.12, 0);
+      mb.addQuad([ox0, oy0, -0.15], [ox1, oy1, -0.15], [ax1, ay1, 0.55], [ax0, ay0, 0.55], rockMid, 0.10, 0);
     }
-    // Stone parapet lintel on top of the arch + snow ledge + glowing keystone floodlight
-    mb.addBox(0, rArchY + 0.35, 0.35, 16.4, 1.15, 1.35, stoneLt, 0.15, 0);
-    mb.addBox(0, rArchY + 1.05, 0.35, 16.8, 0.38, 1.55, snowCap, 0.22, 0);
+    // Linteau en pierre + corniche de neige + projecteur d'entrée
+    mb.addBox(0, rArchY + 0.35, 0.25, 16.4, 1.15, 1.45, stoneLt, 0.15, 0);
+    mb.addBox(0, rArchY + 1.05, 0.25, 16.8, 0.38, 1.65, snowCap, 0.22, 0);
     mb.addBox(0, rInY + 0.55, 0.92, 2.4, 0.45, 0.25, lamp, 0.5, 1.0);
-    // Wing retaining walls & high-visibility alpine orange/white entry chevrons
+    // Murs d'aile en pierre + chevrons orange/blanc haute visibilité
     for (const side of [-1, 1]) {
-      mb.addBox(side * 8.6, 2.2, 0.45, 3.2, 10.2, 1.4, stoneDk, 0.14, 0);
+      mb.addBox(side * 8.8, 1.6, 0.35, 3.6, 8.8, 1.6, stoneDk, 0.14, 0);
       mb.addBox(side * 6.55, 2.2, 0.95, 0.65, 4.4, 0.18, orange, 0.28, 0.45);
       mb.addBox(side * 6.55, 3.0, 1.02, 0.68, 0.55, 0.08, white, 0.25, 0.35);
       mb.addBox(side * 6.55, 1.4, 1.02, 0.68, 0.55, 0.08, white, 0.25, 0.35);
@@ -3290,7 +3397,17 @@ const AlpineTerrain = (() => {
   function pisteSplit(z) {
     if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
     const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
-    return t * 24.0;
+    let tunKeep = 1.0;
+    if (z < -140.0) {
+      const tk = Math.floor((z - 180.0 + 95.0) / TUNNEL_STEP);
+      if (tk < 0) {
+        const zS = tk * TUNNEL_STEP + 180.0;
+        const zE = zS - TUNNEL_LEN;
+        const dTun = Math.max(z - zS, zE - z);
+        tunKeep = AlpineMath.smoothstep(25.0, 95.0, dTun);
+      }
+    }
+    return t * 24.0 * tunKeep;
   }
 
   function pisteHalfW() {
@@ -3381,17 +3498,51 @@ const AlpineTerrain = (() => {
   const TUNNEL_STEP = 1050;
   const TUNNEL_LEN  = 112; // 8 segments courbes de 14 m
   function getTunnelSpanForZ(z) {
-    if (!map || map.openMountain || map.id === 'extreme' || z > -240) return null;
-    const tk = Math.floor((z - 180) / TUNNEL_STEP);
+    if (!map || map.openMountain || map.id === 'extreme' || z > -180) return null;
+    const tk = Math.floor((z - 180 + 60) / TUNNEL_STEP);
     if (tk >= 0) return null;
     const zStart = tk * TUNNEL_STEP + 180;
     const zEnd = zStart - TUNNEL_LEN;
     if (z <= zStart + 220 && z >= zEnd - 80) {
-      const sp = pisteSplit(z);
-      const cx = centerX(z) + (sp > 4 ? sp : 0);
-      return { zStart, zEnd, cx, halfW: 5.7, active: z <= zStart && z >= zEnd, near: z <= zStart + 20 && z >= zEnd - 20 };
+      const cx = centerX(z);
+      return { zStart, zEnd, cx, halfW: 5.8, active: z <= zStart && z >= zEnd, near: z <= zStart + 42 && z >= zEnd - 42 };
     }
     return null;
+  }
+
+  // Détection exacte de tunnel (corridor ET mode Libre) pour collisions murs/plafond & caméra
+  function getTunnelInfo(x, z) {
+    if (!map || map.id === 'extreme') return null;
+    if (map.openMountain) {
+      const r = Math.hypot(x, z);
+      if (r < 276 || r > 368) return null;
+      const pAng = Math.atan2(x, -z);
+      for (const baseA of [0.0, -1.5708]) {
+        const a0 = baseA + Math.sin(r * 0.0045) * 0.14;
+        const dAng = Math.atan2(Math.sin(pAng - a0), Math.cos(pAng - a0));
+        if (Math.abs(dAng) * r > 28) continue;
+        const cx = Math.sin(a0) * r, cz = -Math.cos(a0) * r;
+        const r2 = r + 6.0;
+        const a2 = baseA + Math.sin(r2 * 0.0045) * 0.14;
+        const fx = Math.sin(a2) * r2 - cx, fz = -Math.cos(a2) * r2 - cz;
+        const fl = Math.hypot(fx, fz) || 1;
+        const fwdX = fx / fl, fwdZ = fz / fl;
+        const rightX = -fwdZ, rightZ = fwdX;
+        const latOff = (x - cx) * rightX + (z - cz) * rightZ;
+        return { active: r >= 279.5 && r <= 364.5, cx, cz, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
+      }
+      return null;
+    }
+    const tun = getTunnelSpanForZ(z);
+    if (!tun || !tun.active) return null;
+    const cx = tun.cx;
+    const cx2 = centerX(z - 6.0);
+    const fx = cx2 - cx, fz = -6.0;
+    const fl = Math.hypot(fx, fz) || 1;
+    const fwdX = fx / fl, fwdZ = fz / fl;
+    const rightX = -fwdZ, rightZ = fwdX;
+    const latOff = (x - cx) * rightX;
+    return { active: true, cx, cz: z, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
   }
 
   function getCheckpointAt(k) {
@@ -3470,7 +3621,9 @@ const AlpineTerrain = (() => {
     if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
     const z0 = slot * map.kickPeriod + 32.0;
     if (z0 > -45.0) return null;
-    const t0 = getTunnelSpanForZ(z0), t1 = getTunnelSpanForZ(z0 - 18); if ((t0 && t0.near) || (t1 && t1.near)) return null;
+    // Large marge de sécurité (aucun coin de rampe ne peut dépasser près d'un tunnel!)
+    const t0 = getTunnelSpanForZ(z0 + 12), t1 = getTunnelSpanForZ(z0 - 34);
+    if ((t0 && t0.near) || (t1 && t1.near)) return null;
     const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
@@ -3528,6 +3681,7 @@ const AlpineTerrain = (() => {
       const ang = Math.atan2(x, -z);
       const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
       for (let pi = 0; pi < 4; pi++) {
+        if ((pi === 0 || pi === 1) && rr >= 240 && rr <= 405) continue;
         const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
         if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 7.5) continue;
         const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
@@ -3777,7 +3931,7 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
-          const inLibreTun = (pi === 0 || pi === 1) && rr >= 255 && rr <= 385;
+          const inLibreTun = (pi === 0 || pi === 1) && rr >= 240 && rr <= 405;
           if (inLibreTun) continue;
           // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
           if (ri >= 4 && ri % 6 === 0) {
@@ -3847,12 +4001,10 @@ const AlpineTerrain = (() => {
         for (let seg = 0; seg < 8; seg++) {
           const tz0 = zStart - seg * 14.0;
           if (tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-          const sp0 = pisteSplit(tz0);
-          const tx0 = centerX(tz0) + (sp0 > 4 ? sp0 : 0);
+          const tx0 = centerX(tz0);
           if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
           const tz1 = tz0 - 14.0;
-          const sp1 = pisteSplit(tz1);
-          const tx1 = centerX(tz1) + (sp1 > 4 ? sp1 : 0);
+          const tx1 = centerX(tz1);
           const ty0 = getBaseHeight(tx0, tz0, 0);
           const ty1 = getBaseHeight(tx1, tz1, 0);
           const dx = tx1 - tx0, dy = ty1 - ty0, dz = -14.0;
@@ -3861,7 +4013,7 @@ const AlpineTerrain = (() => {
           tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYaw, tPitch, 0, 0);
           if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYaw, tPitch, 0, 0);
           if (seg === 7) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYaw + Math.PI, -tPitch, 0, 0);
-          clearZones.push([tx0, tz0 - 7, 28.0]);
+          clearZones.push([tx0, tz0 - 7, 32.0]);
         }
       }
     } else if (map.openMountain) {
@@ -3882,7 +4034,7 @@ const AlpineTerrain = (() => {
           tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYawL, tPitchL, 0, 0);
           if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYawL, tPitchL, 0, 0);
           if (seg === 5) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYawL + Math.PI, -tPitchL, 0, 0);
-          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 26.0]);
+          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 32.0]);
         }
       }
     }
@@ -4157,6 +4309,7 @@ const AlpineTerrain = (() => {
     pisteSplit,
     pisteHalfW,
     getTunnelSpanForZ,
+    getTunnelInfo,
     getBaseHeight,
     getHeight,
     MAPS,
@@ -4300,6 +4453,7 @@ const AlpinePhysics = (() => {
       state.grindYaw = 0;
       state.grindCooldown = 0;
       state.tumbling = 0;
+      state._inTunnel = false;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
 
@@ -4550,20 +4704,46 @@ const AlpinePhysics = (() => {
         }
       }
 
-      // Murs & plafond solides à l'intérieur des tunnels Black Hole (impossible de passer à travers!)
-      const tun = AlpineTerrain.getTunnelSpanForZ && AlpineTerrain.getTunnelSpanForZ(state.z);
+      // Murs & plafond solides des tunnels Black Hole (corridor + Libre, impossible de passer à travers dedans OU dehors!)
+      const tun = AlpineTerrain.getTunnelInfo && AlpineTerrain.getTunnelInfo(state.x, state.z);
       if (tun && tun.active) {
-        const offT = state.x - tun.cx;
-        const maxOff = tun.halfW - 0.75;
-        if (Math.abs(offT) > maxOff) {
-          state.x = tun.cx + Math.sign(offT) * maxOff;
-          if (offT * state.vx > 0) state.vx *= -0.25;
+        const absLat = Math.abs(tun.latOff);
+        if (!state._inTunnel && absLat < 6.0) state._inTunnel = true;
+        if (state._inTunnel) {
+          const maxOff = 5.05; // Bord intérieur avant les bourrelets de neige et la paroi béton
+          if (absLat > maxOff) {
+            const sign = Math.sign(tun.latOff) || 1;
+            const excess = absLat - maxOff;
+            state.x -= tun.rightX * sign * excess;
+            state.z -= tun.rightZ * sign * excess;
+            // Supprimer la composante de vitesse qui rentre dans le mur + redresser le skieur le long du tunnel
+            const vOut = (state.vx * tun.rightX + state.vz * tun.rightZ) * sign;
+            if (vOut > 0) {
+              state.vx -= tun.rightX * sign * (vOut * 1.15);
+              state.vz -= tun.rightZ * sign * (vOut * 1.15);
+            }
+            const tunYaw = Math.atan2(tun.fwdX, -tun.fwdZ);
+            state.theta = AlpineMath.wrapAngle(state.theta + AlpineMath.wrapAngle(tunYaw - state.theta) * Math.min(1, dt * 10));
+          }
+          const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.15;
+          if (state.y > ceilY) {
+            state.y = ceilY;
+            if (state.vy > 0) state.vy = -1.2;
+          }
+        } else if (absLat < 9.2) {
+          // Empêche aussi de traverser les murs extérieurs en pierre depuis le hors-piste
+          const sign = Math.sign(tun.latOff) || 1;
+          const push = 9.2 - absLat;
+          state.x += tun.rightX * sign * push;
+          state.z += tun.rightZ * sign * push;
+          const vIn = -(state.vx * tun.rightX + state.vz * tun.rightZ) * sign;
+          if (vIn > 0) {
+            state.vx += tun.rightX * sign * (vIn * 1.2);
+            state.vz += tun.rightZ * sign * (vIn * 1.2);
+          }
         }
-        const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.4;
-        if (state.y > ceilY) {
-          state.y = ceilY;
-          if (state.vy > 0) state.vy = -1.0;
-        }
+      } else {
+        state._inTunnel = false;
       }
 
       const ns = AlpineTerrain.getSample(state.x, state.z);
@@ -5877,10 +6057,13 @@ const AlpineGame = (() => {
       toast: document.getElementById('trick-toast'),
       scoreboard: document.getElementById('scoreboard'),
       hint: document.getElementById('hud-hint'),
+      btnMouseHud: document.getElementById('btn-mouse-hud'),
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
       btnResetHud: document.getElementById('btn-reset-hud'),
-      btnSound: document.getElementById('btn-sound')
+      btnSound: document.getElementById('btn-sound'),
+      mouseBar: document.getElementById('mouse-bar'),
+      mouseDot: document.getElementById('mouse-dot')
     };
 
     function setTheme(idx) {
@@ -5953,7 +6136,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -5968,6 +6151,18 @@ const AlpineGame = (() => {
     function saveSettings() {
       try { localStorage.setItem('poudreuse.settings.v1', JSON.stringify(settings)); } catch (_) {}
     }
+    function syncMouseUI() {
+      const on = !!settings.mouseCtrl;
+      if (el.btnMouseHud) el.btnMouseHud.textContent = on ? 'Souris : On [M]' : 'Souris [M]';
+      if (el.mouseBar) el.mouseBar.classList.toggle('hidden', !on);
+      if (!on) { mouseState.axisX = 0; mouseState.tuck = false; mouseState.brake = false; mouseState.jump = false; }
+    }
+    function toggleMouseCtrl() {
+      settings.mouseCtrl = settings.mouseCtrl ? 0 : 1;
+      saveSettings();
+      syncSettingsUI();
+      if (mode === 'play') showToast(settings.mouseCtrl ? 'Contrôle souris activé (Clic G : Saut • Clic D : Frein)' : 'Contrôle clavier');
+    }
     function syncSettingsUI() {
       document.querySelectorAll('.set-opts').forEach(grp => {
         const k = grp.dataset.set;
@@ -5975,6 +6170,7 @@ const AlpineGame = (() => {
           b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
         });
       });
+      syncMouseUI();
     }
     document.querySelectorAll('.set-opts').forEach(grp => {
       const k = grp.dataset.set;
@@ -5988,9 +6184,11 @@ const AlpineGame = (() => {
         });
       });
     });
+    if (el.btnMouseHud) el.btnMouseHud.addEventListener('click', toggleMouseCtrl);
     setEl.btn.addEventListener('click', () => { syncSettingsUI(); setEl.modal.classList.remove('hidden'); });
     setEl.close.addEventListener('click', () => setEl.modal.classList.add('hidden'));
     setEl.modal.addEventListener('click', (e) => { if (e.target === setEl.modal) setEl.modal.classList.add('hidden'); });
+    const mouseState = { axisX: 0, tuck: false, brake: false, jump: false };
     syncSettingsUI();
     el.btnSound.addEventListener('click', () => {
       AlpineAudio.init();
@@ -6330,6 +6528,7 @@ const AlpineGame = (() => {
         return;
       }
       if (e.code === 'KeyT') setTheme(themeIdx + 1);
+      if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
       if (e.code === 'KeyC' && mode === 'play') toggleCam();
       if (e.code === 'KeyR' && mode === 'play') {
         physics.reset(false);
@@ -6339,6 +6538,34 @@ const AlpineGame = (() => {
     });
 
     window.addEventListener('keyup', (e) => { if (e.target && e.target.tagName === 'INPUT') return; keys.delete(e.code); });
+
+    // Contrôle fluide à la souris (gauche/droite = virer, haut = schuss, clic gauche = saut, clic droit = frein)
+    window.addEventListener('mousemove', (e) => {
+      if (!settings.mouseCtrl || mode !== 'play') return;
+      const w = window.innerWidth || 1280, h = window.innerHeight || 720;
+      const nx = (e.clientX / w) * 2 - 1;
+      const absX = Math.abs(nx);
+      const ax = absX < 0.06 ? 0 : Math.sign(nx) * Math.pow(Math.min(1, (absX - 0.06) / 0.72), 1.12);
+      mouseState.axisX = ax;
+      mouseState.tuck = (e.clientY / h) < 0.22;
+      if (el.mouseDot) el.mouseDot.style.left = `${(50 + ax * 44).toFixed(1)}%`;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (!settings.mouseCtrl || mode !== 'play') return;
+      AlpineAudio.init();
+      if (e.button === 0) mouseState.jump = true;
+      if (e.button === 2) mouseState.brake = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouseState.jump = false;
+      if (e.button === 2) mouseState.brake = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => {
+      if (settings.mouseCtrl && mode === 'play') e.preventDefault();
+    });
+    window.addEventListener('blur', () => {
+      mouseState.axisX = 0; mouseState.tuck = false; mouseState.brake = false; mouseState.jump = false;
+    });
 
     document.querySelectorAll('#touch-ui .touch-circle').forEach(btn => {
       const k = btn.dataset.k;
@@ -6360,12 +6587,15 @@ const AlpineGame = (() => {
         }
       } catch (_) {}
 
+      const mOn = !!settings.mouseCtrl;
+      if (mOn) axisX = AlpineMath.clamp(axisX + mouseState.axisX, -1, 1);
+
       return {
         left:  keys.has('KeyQ') || keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
         right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.right,
-        up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up,
-        down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down,
-        jump:  keys.has('Space') || touchState.jump || gpJump,
+        up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
+        down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
+        jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
         axisX, axisY
       };
     }
@@ -6759,10 +6989,15 @@ const AlpineGame = (() => {
         } else {
           camPos[1] = rawCamY;
         }
-        const camTun = AlpineTerrain.getTunnelSpanForZ(camPos[2]);
-        if (camTun && camTun.active) {
-          camPos[0] = AlpineMath.clamp(camPos[0], camTun.cx - 4.4, camTun.cx + 4.4);
-          camPos[1] = Math.min(camPos[1], gActual + 4.8);
+        const camTun = AlpineTerrain.getTunnelInfo(camPos[0], camPos[2]);
+        if (camTun && camTun.active && st._inTunnel) {
+          if (Math.abs(camTun.latOff) > 4.4) {
+            const sign = Math.sign(camTun.latOff) || 1;
+            const ex = Math.abs(camTun.latOff) - 4.4;
+            camPos[0] -= camTun.rightX * sign * ex;
+            camPos[2] -= camTun.rightZ * sign * ex;
+          }
+          camPos[1] = Math.min(camPos[1], gActual + 4.7);
         }
 
         camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);

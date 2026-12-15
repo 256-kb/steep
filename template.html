@@ -144,6 +144,13 @@
               <button type="button" class="mini-btn" data-val="2">Dynamique</button>
             </div>
           </div>
+          <div class="set-row">
+            <span class="set-label">Contrôle souris</span>
+            <div class="set-opts" data-set="mouseCtrl">
+              <button type="button" class="mini-btn active" data-val="0">Désactivé</button>
+              <button type="button" class="mini-btn" data-val="1">Activé</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -160,6 +167,7 @@
         </div>
         <div id="trick-toast" class="trick-toast"></div>
         <div class="hud-actions">
+          <button type="button" class="mini-btn" id="btn-mouse-hud">Souris [M]</button>
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
           <button type="button" class="mini-btn" id="btn-reset-hud">Centre [R]</button>
@@ -176,7 +184,8 @@
           <span class="alt-val num" id="hud-alt">3 200 m</span>
           <span class="score-val num" id="hud-score">0 pts</span>
         </div>
-        <span class="hud-hint" id="hud-hint">T Thème • C Caméra • R Recentrer</span>
+        <div id="mouse-bar" class="mouse-bar hidden" aria-hidden="true"><span class="mouse-dot" id="mouse-dot"></span></div>
+        <span class="hud-hint" id="hud-hint">M Souris • T Thème • C Caméra • R Recentrer</span>
       </div>
     </section>
 

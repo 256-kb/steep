@@ -122,6 +122,7 @@ const AlpinePhysics = (() => {
       state.grindYaw = 0;
       state.grindCooldown = 0;
       state.tumbling = 0;
+      state._inTunnel = false;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
 
@@ -372,20 +373,46 @@ const AlpinePhysics = (() => {
         }
       }
 
-      // Murs & plafond solides à l'intérieur des tunnels Black Hole (impossible de passer à travers!)
-      const tun = AlpineTerrain.getTunnelSpanForZ && AlpineTerrain.getTunnelSpanForZ(state.z);
+      // Murs & plafond solides des tunnels Black Hole (corridor + Libre, impossible de passer à travers dedans OU dehors!)
+      const tun = AlpineTerrain.getTunnelInfo && AlpineTerrain.getTunnelInfo(state.x, state.z);
       if (tun && tun.active) {
-        const offT = state.x - tun.cx;
-        const maxOff = tun.halfW - 0.75;
-        if (Math.abs(offT) > maxOff) {
-          state.x = tun.cx + Math.sign(offT) * maxOff;
-          if (offT * state.vx > 0) state.vx *= -0.25;
+        const absLat = Math.abs(tun.latOff);
+        if (!state._inTunnel && absLat < 6.0) state._inTunnel = true;
+        if (state._inTunnel) {
+          const maxOff = 5.05; // Bord intérieur avant les bourrelets de neige et la paroi béton
+          if (absLat > maxOff) {
+            const sign = Math.sign(tun.latOff) || 1;
+            const excess = absLat - maxOff;
+            state.x -= tun.rightX * sign * excess;
+            state.z -= tun.rightZ * sign * excess;
+            // Supprimer la composante de vitesse qui rentre dans le mur + redresser le skieur le long du tunnel
+            const vOut = (state.vx * tun.rightX + state.vz * tun.rightZ) * sign;
+            if (vOut > 0) {
+              state.vx -= tun.rightX * sign * (vOut * 1.15);
+              state.vz -= tun.rightZ * sign * (vOut * 1.15);
+            }
+            const tunYaw = Math.atan2(tun.fwdX, -tun.fwdZ);
+            state.theta = AlpineMath.wrapAngle(state.theta + AlpineMath.wrapAngle(tunYaw - state.theta) * Math.min(1, dt * 10));
+          }
+          const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.15;
+          if (state.y > ceilY) {
+            state.y = ceilY;
+            if (state.vy > 0) state.vy = -1.2;
+          }
+        } else if (absLat < 9.2) {
+          // Empêche aussi de traverser les murs extérieurs en pierre depuis le hors-piste
+          const sign = Math.sign(tun.latOff) || 1;
+          const push = 9.2 - absLat;
+          state.x += tun.rightX * sign * push;
+          state.z += tun.rightZ * sign * push;
+          const vIn = -(state.vx * tun.rightX + state.vz * tun.rightZ) * sign;
+          if (vIn > 0) {
+            state.vx += tun.rightX * sign * (vIn * 1.2);
+            state.vz += tun.rightZ * sign * (vIn * 1.2);
+          }
         }
-        const ceilY = AlpineTerrain.getBaseHeight(state.x, state.z, 0) + 5.4;
-        if (state.y > ceilY) {
-          state.y = ceilY;
-          if (state.vy > 0) state.vy = -1.0;
-        }
+      } else {
+        state._inTunnel = false;
       }
 
       const ns = AlpineTerrain.getSample(state.x, state.z);

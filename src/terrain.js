@@ -13,7 +13,17 @@ const AlpineTerrain = (() => {
   function pisteSplit(z) {
     if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
     const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
-    return t * 24.0;
+    let tunKeep = 1.0;
+    if (z < -140.0) {
+      const tk = Math.floor((z - 180.0 + 95.0) / TUNNEL_STEP);
+      if (tk < 0) {
+        const zS = tk * TUNNEL_STEP + 180.0;
+        const zE = zS - TUNNEL_LEN;
+        const dTun = Math.max(z - zS, zE - z);
+        tunKeep = AlpineMath.smoothstep(25.0, 95.0, dTun);
+      }
+    }
+    return t * 24.0 * tunKeep;
   }
 
   function pisteHalfW() {
@@ -104,17 +114,51 @@ const AlpineTerrain = (() => {
   const TUNNEL_STEP = 1050;
   const TUNNEL_LEN  = 112; // 8 segments courbes de 14 m
   function getTunnelSpanForZ(z) {
-    if (!map || map.openMountain || map.id === 'extreme' || z > -240) return null;
-    const tk = Math.floor((z - 180) / TUNNEL_STEP);
+    if (!map || map.openMountain || map.id === 'extreme' || z > -180) return null;
+    const tk = Math.floor((z - 180 + 60) / TUNNEL_STEP);
     if (tk >= 0) return null;
     const zStart = tk * TUNNEL_STEP + 180;
     const zEnd = zStart - TUNNEL_LEN;
     if (z <= zStart + 220 && z >= zEnd - 80) {
-      const sp = pisteSplit(z);
-      const cx = centerX(z) + (sp > 4 ? sp : 0);
-      return { zStart, zEnd, cx, halfW: 5.7, active: z <= zStart && z >= zEnd, near: z <= zStart + 20 && z >= zEnd - 20 };
+      const cx = centerX(z);
+      return { zStart, zEnd, cx, halfW: 5.8, active: z <= zStart && z >= zEnd, near: z <= zStart + 42 && z >= zEnd - 42 };
     }
     return null;
+  }
+
+  // Détection exacte de tunnel (corridor ET mode Libre) pour collisions murs/plafond & caméra
+  function getTunnelInfo(x, z) {
+    if (!map || map.id === 'extreme') return null;
+    if (map.openMountain) {
+      const r = Math.hypot(x, z);
+      if (r < 276 || r > 368) return null;
+      const pAng = Math.atan2(x, -z);
+      for (const baseA of [0.0, -1.5708]) {
+        const a0 = baseA + Math.sin(r * 0.0045) * 0.14;
+        const dAng = Math.atan2(Math.sin(pAng - a0), Math.cos(pAng - a0));
+        if (Math.abs(dAng) * r > 28) continue;
+        const cx = Math.sin(a0) * r, cz = -Math.cos(a0) * r;
+        const r2 = r + 6.0;
+        const a2 = baseA + Math.sin(r2 * 0.0045) * 0.14;
+        const fx = Math.sin(a2) * r2 - cx, fz = -Math.cos(a2) * r2 - cz;
+        const fl = Math.hypot(fx, fz) || 1;
+        const fwdX = fx / fl, fwdZ = fz / fl;
+        const rightX = -fwdZ, rightZ = fwdX;
+        const latOff = (x - cx) * rightX + (z - cz) * rightZ;
+        return { active: r >= 279.5 && r <= 364.5, cx, cz, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
+      }
+      return null;
+    }
+    const tun = getTunnelSpanForZ(z);
+    if (!tun || !tun.active) return null;
+    const cx = tun.cx;
+    const cx2 = centerX(z - 6.0);
+    const fx = cx2 - cx, fz = -6.0;
+    const fl = Math.hypot(fx, fz) || 1;
+    const fwdX = fx / fl, fwdZ = fz / fl;
+    const rightX = -fwdZ, rightZ = fwdX;
+    const latOff = (x - cx) * rightX;
+    return { active: true, cx, cz: z, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
   }
 
   function getCheckpointAt(k) {
@@ -193,7 +237,9 @@ const AlpineTerrain = (() => {
     if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
     const z0 = slot * map.kickPeriod + 32.0;
     if (z0 > -45.0) return null;
-    const t0 = getTunnelSpanForZ(z0), t1 = getTunnelSpanForZ(z0 - 18); if ((t0 && t0.near) || (t1 && t1.near)) return null;
+    // Large marge de sécurité (aucun coin de rampe ne peut dépasser près d'un tunnel!)
+    const t0 = getTunnelSpanForZ(z0 + 12), t1 = getTunnelSpanForZ(z0 - 34);
+    if ((t0 && t0.near) || (t1 && t1.near)) return null;
     const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
@@ -251,6 +297,7 @@ const AlpineTerrain = (() => {
       const ang = Math.atan2(x, -z);
       const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
       for (let pi = 0; pi < 4; pi++) {
+        if ((pi === 0 || pi === 1) && rr >= 240 && rr <= 405) continue;
         const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
         if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 7.5) continue;
         const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
@@ -500,7 +547,7 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
-          const inLibreTun = (pi === 0 || pi === 1) && rr >= 255 && rr <= 385;
+          const inLibreTun = (pi === 0 || pi === 1) && rr >= 240 && rr <= 405;
           if (inLibreTun) continue;
           // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
           if (ri >= 4 && ri % 6 === 0) {
@@ -570,12 +617,10 @@ const AlpineTerrain = (() => {
         for (let seg = 0; seg < 8; seg++) {
           const tz0 = zStart - seg * 14.0;
           if (tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
-          const sp0 = pisteSplit(tz0);
-          const tx0 = centerX(tz0) + (sp0 > 4 ? sp0 : 0);
+          const tx0 = centerX(tz0);
           if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
           const tz1 = tz0 - 14.0;
-          const sp1 = pisteSplit(tz1);
-          const tx1 = centerX(tz1) + (sp1 > 4 ? sp1 : 0);
+          const tx1 = centerX(tz1);
           const ty0 = getBaseHeight(tx0, tz0, 0);
           const ty1 = getBaseHeight(tx1, tz1, 0);
           const dx = tx1 - tx0, dy = ty1 - ty0, dz = -14.0;
@@ -584,7 +629,7 @@ const AlpineTerrain = (() => {
           tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYaw, tPitch, 0, 0);
           if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYaw, tPitch, 0, 0);
           if (seg === 7) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYaw + Math.PI, -tPitch, 0, 0);
-          clearZones.push([tx0, tz0 - 7, 28.0]);
+          clearZones.push([tx0, tz0 - 7, 32.0]);
         }
       }
     } else if (map.openMountain) {
@@ -605,7 +650,7 @@ const AlpineTerrain = (() => {
           tunnels.push(tx0, ty0, tz0, horiz / 14.0, tYawL, tPitchL, 0, 0);
           if (seg === 0) tunnelPortals.push(tx0, ty0, tz0, 1.0, tYawL, tPitchL, 0, 0);
           if (seg === 5) tunnelPortals.push(tx1, ty1, tz1, 1.0, tYawL + Math.PI, -tPitchL, 0, 0);
-          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 26.0]);
+          clearZones.push([(tx0 + tx1) * 0.5, (tz0 + tz1) * 0.5, 32.0]);
         }
       }
     }
@@ -880,6 +925,7 @@ const AlpineTerrain = (() => {
     pisteSplit,
     pisteHalfW,
     getTunnelSpanForZ,
+    getTunnelInfo,
     getBaseHeight,
     getHeight,
     MAPS,

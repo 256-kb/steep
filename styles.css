@@ -596,3 +596,25 @@ html, body {
   color: var(--accent-ink);
   font-weight: 600;
 }
+
+.mouse-bar {
+  position: relative;
+  width: 116px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+.mouse-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+}
+

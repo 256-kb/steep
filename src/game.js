@@ -555,10 +555,13 @@ const AlpineGame = (() => {
       toast: document.getElementById('trick-toast'),
       scoreboard: document.getElementById('scoreboard'),
       hint: document.getElementById('hud-hint'),
+      btnMouseHud: document.getElementById('btn-mouse-hud'),
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
       btnResetHud: document.getElementById('btn-reset-hud'),
-      btnSound: document.getElementById('btn-sound')
+      btnSound: document.getElementById('btn-sound'),
+      mouseBar: document.getElementById('mouse-bar'),
+      mouseDot: document.getElementById('mouse-dot')
     };
 
     function setTheme(idx) {
@@ -631,7 +634,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -646,6 +649,18 @@ const AlpineGame = (() => {
     function saveSettings() {
       try { localStorage.setItem('poudreuse.settings.v1', JSON.stringify(settings)); } catch (_) {}
     }
+    function syncMouseUI() {
+      const on = !!settings.mouseCtrl;
+      if (el.btnMouseHud) el.btnMouseHud.textContent = on ? 'Souris : On [M]' : 'Souris [M]';
+      if (el.mouseBar) el.mouseBar.classList.toggle('hidden', !on);
+      if (!on) { mouseState.axisX = 0; mouseState.tuck = false; mouseState.brake = false; mouseState.jump = false; }
+    }
+    function toggleMouseCtrl() {
+      settings.mouseCtrl = settings.mouseCtrl ? 0 : 1;
+      saveSettings();
+      syncSettingsUI();
+      if (mode === 'play') showToast(settings.mouseCtrl ? 'Contrôle souris activé (Clic G : Saut • Clic D : Frein)' : 'Contrôle clavier');
+    }
     function syncSettingsUI() {
       document.querySelectorAll('.set-opts').forEach(grp => {
         const k = grp.dataset.set;
@@ -653,6 +668,7 @@ const AlpineGame = (() => {
           b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
         });
       });
+      syncMouseUI();
     }
     document.querySelectorAll('.set-opts').forEach(grp => {
       const k = grp.dataset.set;
@@ -666,9 +682,11 @@ const AlpineGame = (() => {
         });
       });
     });
+    if (el.btnMouseHud) el.btnMouseHud.addEventListener('click', toggleMouseCtrl);
     setEl.btn.addEventListener('click', () => { syncSettingsUI(); setEl.modal.classList.remove('hidden'); });
     setEl.close.addEventListener('click', () => setEl.modal.classList.add('hidden'));
     setEl.modal.addEventListener('click', (e) => { if (e.target === setEl.modal) setEl.modal.classList.add('hidden'); });
+    const mouseState = { axisX: 0, tuck: false, brake: false, jump: false };
     syncSettingsUI();
     el.btnSound.addEventListener('click', () => {
       AlpineAudio.init();
@@ -1008,6 +1026,7 @@ const AlpineGame = (() => {
         return;
       }
       if (e.code === 'KeyT') setTheme(themeIdx + 1);
+      if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
       if (e.code === 'KeyC' && mode === 'play') toggleCam();
       if (e.code === 'KeyR' && mode === 'play') {
         physics.reset(false);
@@ -1017,6 +1036,34 @@ const AlpineGame = (() => {
     });
 
     window.addEventListener('keyup', (e) => { if (e.target && e.target.tagName === 'INPUT') return; keys.delete(e.code); });
+
+    // Contrôle fluide à la souris (gauche/droite = virer, haut = schuss, clic gauche = saut, clic droit = frein)
+    window.addEventListener('mousemove', (e) => {
+      if (!settings.mouseCtrl || mode !== 'play') return;
+      const w = window.innerWidth || 1280, h = window.innerHeight || 720;
+      const nx = (e.clientX / w) * 2 - 1;
+      const absX = Math.abs(nx);
+      const ax = absX < 0.06 ? 0 : Math.sign(nx) * Math.pow(Math.min(1, (absX - 0.06) / 0.72), 1.12);
+      mouseState.axisX = ax;
+      mouseState.tuck = (e.clientY / h) < 0.22;
+      if (el.mouseDot) el.mouseDot.style.left = `${(50 + ax * 44).toFixed(1)}%`;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (!settings.mouseCtrl || mode !== 'play') return;
+      AlpineAudio.init();
+      if (e.button === 0) mouseState.jump = true;
+      if (e.button === 2) mouseState.brake = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouseState.jump = false;
+      if (e.button === 2) mouseState.brake = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => {
+      if (settings.mouseCtrl && mode === 'play') e.preventDefault();
+    });
+    window.addEventListener('blur', () => {
+      mouseState.axisX = 0; mouseState.tuck = false; mouseState.brake = false; mouseState.jump = false;
+    });
 
     document.querySelectorAll('#touch-ui .touch-circle').forEach(btn => {
       const k = btn.dataset.k;
@@ -1038,12 +1085,15 @@ const AlpineGame = (() => {
         }
       } catch (_) {}
 
+      const mOn = !!settings.mouseCtrl;
+      if (mOn) axisX = AlpineMath.clamp(axisX + mouseState.axisX, -1, 1);
+
       return {
         left:  keys.has('KeyQ') || keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
         right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.right,
-        up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up,
-        down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down,
-        jump:  keys.has('Space') || touchState.jump || gpJump,
+        up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
+        down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
+        jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
         axisX, axisY
       };
     }
@@ -1437,10 +1487,15 @@ const AlpineGame = (() => {
         } else {
           camPos[1] = rawCamY;
         }
-        const camTun = AlpineTerrain.getTunnelSpanForZ(camPos[2]);
-        if (camTun && camTun.active) {
-          camPos[0] = AlpineMath.clamp(camPos[0], camTun.cx - 4.4, camTun.cx + 4.4);
-          camPos[1] = Math.min(camPos[1], gActual + 4.8);
+        const camTun = AlpineTerrain.getTunnelInfo(camPos[0], camPos[2]);
+        if (camTun && camTun.active && st._inTunnel) {
+          if (Math.abs(camTun.latOff) > 4.4) {
+            const sign = Math.sign(camTun.latOff) || 1;
+            const ex = Math.abs(camTun.latOff) - 4.4;
+            camPos[0] -= camTun.rightX * sign * ex;
+            camPos[2] -= camTun.rightZ * sign * ex;
+          }
+          camPos[1] = Math.min(camPos[1], gActual + 4.7);
         }
 
         camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);
