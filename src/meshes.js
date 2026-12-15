@@ -228,55 +228,69 @@ const AlpineMeshes = (() => {
 
   function createPylonMesh() {
     const mb = new MeshBuilder();
-    const concrete = [0.46, 0.48, 0.51];
+    const concrete = [0.46, 0.49, 0.53];
     const steel    = [0.24, 0.27, 0.31];
-    const steelLt  = [0.58, 0.62, 0.67];
+    const steelLt  = [0.56, 0.60, 0.65];
     const accent   = [0.88, 0.34, 0.16];
     const beacon   = [1.0, 0.45, 0.15];
 
-    mb.addBox(0, -0.2, 0, 1.8, 1.6, 1.8, concrete, 0.08, 0);
-    mb.addCylinder(0, 0.5, 10.9, 0, 0.34, 0.21, 8, steelLt, 0.32, 0);
-    // Cross-arm at cable height y = 11.0
-    mb.addBox(0, 10.85, 0, 6.8, 0.28, 0.34, steel, 0.35, 0);
-    // Diagonal braces
-    mb.addBox(-1.3, 10.1, 0, 2.2, 0.14, 0.14, steel, 0.3, 0);
-    mb.addBox( 1.3, 10.1, 0, 2.2, 0.14, 0.14, steel, 0.3, 0);
-    // Sheave wheel batteries at x = +-3.1
-    for (const sx of [-3.1, 3.1]) {
-      mb.addBox(sx, 11.05, 0, 0.36, 0.26, 1.8, steel, 0.4, 0);
-      mb.addBox(sx, 11.24, 0, 0.40, 0.08, 0.5, accent, 0.25, 0);
+    // Deep concrete foundation so it never floats on steep slopes
+    mb.addBox(0, -0.7, 0, 1.7, 2.6, 1.7, concrete, 0.08, 0);
+    // Tapered galvanized steel mast
+    mb.addCylinder(0, 0.5, 10.75, 0, 0.36, 0.22, 8, steelLt, 0.32, 0);
+    // Main horizontal cross-arm
+    mb.addBox(0, 10.62, 0, 6.9, 0.30, 0.34, steel, 0.35, 0);
+    // Center gusset collar
+    mb.addBox(0, 10.35, 0, 0.9, 0.55, 0.46, steel, 0.32, 0);
+    // Angled diagonal struts from mast (y=9.1) to cross-arm (x=+-2.2, y=10.55)
+    for (const side of [-1, 1]) {
+      const x0 = side * 0.22, y0 = 9.05;
+      const x1 = side * 2.25, y1 = 10.52;
+      const t = 0.08;
+      mb.addQuad([x0, y0 - t, t], [x1, y1 - t, t], [x1, y1 + t, t], [x0, y0 + t, t], steel, 0.3, 0);
+      mb.addQuad([x1, y1 - t, -t], [x0, y0 - t, -t], [x0, y0 + t, -t], [x1, y1 + t, -t], steel, 0.3, 0);
+      mb.addQuad([x0, y0 + t, t], [x1, y1 + t, t], [x1, y1 + t, -t], [x0, y0 + t, -t], steelLt, 0.3, 0);
+      mb.addQuad([x0, y0 - t, -t], [x1, y1 - t, -t], [x1, y1 - t, t], [x0, y0 - t, t], steel, 0.3, 0);
     }
-    // Night safety beacon
-    mb.addBox(0, 11.35, 0, 0.20, 0.20, 0.20, beacon, 0.5, 0.9);
+    // Roller-battery sheaves at x = +-3.1, y = 11.0 (exact cable height)
+    for (const sx of [-3.1, 3.1]) {
+      mb.addBox(sx, 10.86, 0, 0.26, 0.32, 1.95, steel, 0.4, 0);
+      mb.addBox(sx, 11.04, 0, 0.32, 0.10, 1.75, accent, 0.28, 0);
+    }
+    // Night safety beacon at mast top
+    mb.addBox(0, 11.05, 0, 0.20, 0.24, 0.20, beacon, 0.5, 0.95);
     return mb.toData();
   }
 
   function createChairMesh() {
     const mb = new MeshBuilder();
     const metal = [0.22, 0.25, 0.29];
-    const seat  = [0.14, 0.20, 0.30];
+    const seat  = [0.14, 0.19, 0.28];
     const pad   = [0.85, 0.33, 0.18];
 
-    // Cable grip at y = 0 & suspension arm down to y = -2.4
-    mb.addBox(0, 0.0, 0, 0.18, 0.22, 0.32, metal, 0.45, 0);
-    mb.addCylinder(0, -2.35, 0.0, 0, 0.055, 0.055, 6, metal, 0.45, 0);
-    mb.addBox(0, -2.25, 0, 1.8, 0.10, 0.10, metal, 0.4, 0);
-    // 4-seat bench
-    mb.addBox(0, -2.72, 0.12, 2.15, 0.14, 0.62, seat, 0.18, 0);
-    mb.addBox(0, -2.28, 0.38, 2.15, 0.72, 0.12, seat, 0.18, 0);
-    mb.addBox(0, -2.02, 0.37, 2.05, 0.16, 0.14, pad, 0.2, 0);
-    // Footrest bar
-    mb.addBox(0, -3.12, -0.18, 1.9, 0.06, 0.10, metal, 0.4, 0);
+    // Cable grip clamp centered at y = 0 (locks onto cable)
+    mb.addBox(0, 0.0, 0, 0.20, 0.22, 0.38, metal, 0.45, 0);
+    // Vertical hanger bar
+    mb.addCylinder(0, -2.05, -0.05, 0, 0.055, 0.055, 6, metal, 0.45, 0);
+    // Top frame bar behind backrest
+    mb.addBox(0, -2.05, 0.18, 0.10, 0.10, 0.42, metal, 0.42, 0);
+    mb.addBox(0, -2.08, 0.36, 2.05, 0.10, 0.10, metal, 0.42, 0);
+    // 4-seat padded bench + backrest
+    mb.addBox(0, -2.74, 0.08, 2.20, 0.14, 0.62, seat, 0.18, 0);
+    mb.addBox(0, -2.34, 0.36, 2.20, 0.72, 0.12, seat, 0.18, 0);
+    mb.addBox(0, -2.06, 0.35, 2.10, 0.16, 0.14, pad, 0.20, 0);
+    // Side armrests & footrest bar
+    mb.addBox(-1.08, -2.52, 0.06, 0.07, 0.38, 0.56, metal, 0.35, 0);
+    mb.addBox( 1.08, -2.52, 0.06, 0.07, 0.38, 0.56, metal, 0.35, 0);
+    mb.addBox(0, -3.14, -0.22, 1.95, 0.06, 0.10, metal, 0.4, 0);
     return mb.toData();
   }
 
   function createCableMesh() {
     const mb = new MeshBuilder();
-    const cable = [0.16, 0.18, 0.21];
-    // Twin 75m cable span along -Z at x = -3.1 and +3.1
-    for (const sx of [-3.1, 3.1]) {
-      mb.addBox(sx, 0, -37.5, 0.075, 0.075, 75.2, cable, 0.4, 0);
-    }
+    const cable = [0.15, 0.17, 0.20];
+    // Single 75m cable segment from (0,0,0) to (0,0,-75), scaled uniformly to exact 3D pylon-to-pylon distance
+    mb.addBox(0, 0, -37.5, 0.07, 0.07, 75.0, cable, 0.35, 0);
     return mb.toData();
   }
 

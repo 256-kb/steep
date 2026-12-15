@@ -38,11 +38,39 @@ const AlpineTerrain = (() => {
   function getMap() { return map; }
   function liftOffsetX() { return Math.min(36, map.valleyHalf * 0.72); }
 
+  function getPylon(k) {
+    const z = k * 75;
+    const x = centerX(z) + liftOffsetX();
+    const y = getHeight(x, z, 0);
+    const xPrev = centerX(z + 75) + liftOffsetX();
+    const xNext = centerX(z - 75) + liftOffsetX();
+    const yaw = Math.atan2(-(xNext - xPrev), 150);
+    return { x, y, z, yaw };
+  }
+
+  function getSheave(pylon, side) {
+    const sx = side * 3.1;
+    return {
+      x: pylon.x + sx * Math.cos(pylon.yaw),
+      y: pylon.y + 11.0,
+      z: pylon.z - sx * Math.sin(pylon.yaw)
+    };
+  }
+
   function getLiftPos(z, side = 0) {
-    const x = centerX(z) + liftOffsetX() + side * 3.1;
-    const h = getHeight(x, z, 0);
-    const yaw = -Math.atan2(centerX(z - 15) - centerX(z + 15), 30);
-    return { x, y: h + 11.0, z, yaw };
+    const k0 = Math.ceil(z / 75);
+    const p0 = getPylon(k0);
+    const p1 = getPylon(k0 - 1);
+    const a = getSheave(p0, side);
+    const b = getSheave(p1, side);
+    const t = AlpineMath.clamp((k0 * 75 - z) / 75, 0, 1);
+    const yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z));
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t,
+      yaw
+    };
   }
 
   function getCheckpointAt(k) {
@@ -211,6 +239,7 @@ const AlpineTerrain = (() => {
 
       const distCenter = Math.abs(x - centerX(z));
       if (distCenter > 155) continue;
+      if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
       // More trees on the valley flanks, open powder line near center
       if (distCenter < 20 && rng() < 0.80) continue;
 
@@ -257,26 +286,27 @@ const AlpineTerrain = (() => {
     }
 
 
-    // Pylônes et câbles du télésiège (tous les 75m)
+    // Pylônes et câbles du télésiège (tous les 75m, câbles exacts de poulie à poulie)
     if (map.lift) {
       const kMin = Math.floor(z0 / 75);
       const kMax = Math.floor((z0 + CELL_SIZE - 0.001) / 75);
       for (let k = kMin; k <= kMax; k++) {
-        const pz = k * 75;
-        if (pz < z0 || pz >= z0 + CELL_SIZE) continue;
-        const px = centerX(pz) + liftOffsetX();
-        if (px < x0 || px >= x0 + CELL_SIZE) continue;
-        const ps = getSample(px, pz);
-        const nz = pz - 75;
-        const nx = centerX(nz) + liftOffsetX();
-        const ns = getSample(nx, nz);
-        const dx = nx - px, dy = (ns.height + 11.0) - (ps.height + 11.0), dz = -75;
-        const horiz = Math.hypot(dx, dz);
-        const yaw = -Math.atan2(dx, -dz);
-        const pitch = -Math.atan2(dy, horiz);
-        pylons.push(px, ps.height - 0.25, pz, 1.0, yaw, 0, 0, 0);
-        cables.push(px, ps.height + 11.0, pz, 1.0, yaw, pitch, 0, 0);
-        colliders.push({ x: px, y: ps.height, z: pz, r: 0.75, h: 11.0, type: 'pylon' });
+        const p0 = getPylon(k);
+        if (p0.z < z0 || p0.z >= z0 + CELL_SIZE) continue;
+        if (p0.x < x0 || p0.x >= x0 + CELL_SIZE) continue;
+        const p1 = getPylon(k - 1);
+        pylons.push(p0.x, p0.y, p0.z, 1.0, p0.yaw, 0, 0, 0);
+        colliders.push({ x: p0.x, y: p0.y, z: p0.z, r: 0.75, h: 11.0, type: 'pylon' });
+        for (const side of [-1, 1]) {
+          const sa = getSheave(p0, side);
+          const sb = getSheave(p1, side);
+          const dx = sb.x - sa.x, dy = sb.y - sa.y, dz = sb.z - sa.z;
+          const horiz = Math.hypot(dx, dz);
+          const dist3D = Math.hypot(horiz, dy);
+          const yaw = Math.atan2(-dx, -dz);
+          const pitch = Math.atan2(dy, horiz);
+          cables.push(sa.x, sa.y, sa.z, dist3D / 75.0, yaw, pitch, 0, 0);
+        }
       }
     }
 

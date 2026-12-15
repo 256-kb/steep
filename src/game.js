@@ -203,7 +203,7 @@ const AlpineGame = (() => {
       rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 32),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
-      cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 40),
+      cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
       markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220)
