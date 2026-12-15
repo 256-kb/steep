@@ -69,6 +69,10 @@ const AlpinePhysics = (() => {
       airFlip: 0,
       fakie: false,
       fakieAngle: 0,
+      grinding: false,
+      grindTime: 0,
+      grindYaw: 0,
+      grindCooldown: 0,
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
@@ -111,6 +115,10 @@ const AlpinePhysics = (() => {
       state.airFlip = 0;
       state.fakie = false;
       state.fakieAngle = 0;
+      state.grinding = false;
+      state.grindTime = 0;
+      state.grindYaw = 0;
+      state.grindCooldown = 0;
       state.tumbling = 0;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
@@ -139,6 +147,72 @@ const AlpinePhysics = (() => {
           state.airFlip = 0;
           state.fakie = false;
           state.fakieAngle = 0;
+        }
+        return;
+      }
+
+      if (state.grindCooldown > 0) state.grindCooldown = Math.max(0, state.grindCooldown - dt);
+
+      // Si le skieur est en train de slider sur un rail
+      if (state.grinding && state._rail) {
+        const rail = state._rail;
+        state.grindTime += dt;
+        const steerIn = (input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.axisX || 0);
+        state.steer = AlpineMath.clamp(steerIn, -1, 1);
+        state.tuck = false; state.brake = 0;
+
+        // Saut pour quitter le rail
+        if (input.jump) {
+          state.grinding = false;
+          state._rail = null;
+          state.grindCooldown = 0.35;
+          const jumpMult = (typeof AlpineShop !== "undefined") ? AlpineShop.getStats().jumpMult : 1;
+          state.vy = Math.max(state.vy, 0) + 8.6 * jumpMult;
+          state.y += 0.25;
+          state.grounded = false;
+          state.airTime = 0;
+          state.airSpin = 0;
+          state.airFlip = 0;
+          if (state.grindTime > 0.22) {
+            const pts = Math.round(160 + state.grindTime * 260);
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+          }
+          state.grindTime = 0;
+          if (callbacks.onJump) callbacks.onJump();
+          return;
+        }
+
+        // Glisse fluide le long du rail (peu de friction)
+        const spd = AlpineMath.clamp(Math.max(11.5, Math.hypot(state.vx, state.vz) + 2.2 * dt), 11.5, 42.0);
+        const ux = rail.dx / rail.len, uy = rail.dy / rail.len, uz = rail.dz / rail.len;
+        state.vx = ux * spd; state.vy = uy * spd; state.vz = uz * spd;
+        state.x += state.vx * dt; state.y += state.vy * dt; state.z += state.vz * dt;
+        const t = ((state.x - rail.x0) * rail.dx + (state.z - rail.z0) * rail.dz) / (rail.dx * rail.dx + rail.dz * rail.dz);
+        state.speed = spd; state.speedKmh = spd * 3.6;
+        state.snowSink = 0; state.carveTilt = state.steer * 0.28; state.carveAbs = Math.abs(state.carveTilt);
+        state.theta = Math.atan2(ux, -uz);
+
+        if (t >= 1.02 || t < -0.05) {
+          // Fin du rail : petite impulsion propre
+          state.grinding = false;
+          state._rail = null;
+          state.grindCooldown = 0.3;
+          state.grounded = false;
+          state.vy = Math.max(state.vy, 1.8);
+          state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+          if (state.grindTime > 0.22) {
+            const pts = Math.round(160 + state.grindTime * 260);
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+          }
+          state.grindTime = 0;
+        } else {
+          state.x = rail.x0 + rail.dx * t;
+          state.y = rail.y0 + rail.dy * t;
+          state.z = rail.z0 + rail.dz * t;
+          state.grounded = true;
+          state.groundNormal = [0, 1, 0];
         }
         return;
       }
@@ -256,6 +330,37 @@ const AlpinePhysics = (() => {
         const push = off > 0 ? -1 : 1;
         state.vx += push * 22 * dt;
         state.theta = AlpineMath.damp(state.theta, push * 0.32, 3.2, dt);
+      }
+
+      // Accrochage sur les rails du Snowpark (en saut ou à l'entrée du rail)
+      if (!state.grinding && state.grindCooldown <= 0 && state.vy < 4.5 && AlpineTerrain.getMap().rails) {
+        const rCells = AlpineTerrain.gatherCells(state.x, state.z, 26);
+        outerRail:
+        for (let c = 0; c < rCells.length; c++) {
+          const segs = rCells[c].railSegs;
+          if (!segs || !segs.length) continue;
+          for (let i = 0; i < segs.length; i++) {
+            const rl = segs[i];
+            const denom = rl.dx * rl.dx + rl.dz * rl.dz;
+            const t = ((state.x - rl.x0) * rl.dx + (state.z - rl.z0) * rl.dz) / denom;
+            if (t < -0.03 || t > 0.96) continue;
+            const px = rl.x0 + rl.dx * t;
+            const py = rl.y0 + rl.dy * t;
+            const pz = rl.z0 + rl.dz * t;
+            const latDist = Math.hypot(state.x - px, state.z - pz);
+            if (latDist < 1.15 && state.y >= py - 0.55 && state.y <= py + 0.95) {
+              state.grinding = true;
+              state._rail = rl;
+              state.grindTime = 0;
+              state.grindYaw = (state.steer >= 0 ? 1 : -1) * 1.38; // posture de slide à 80°
+              state.x = px; state.y = py; state.z = pz;
+              state.grounded = true;
+              state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+              if (callbacks.onRail) callbacks.onRail();
+              break outerRail;
+            }
+          }
+        }
       }
 
       const ns = AlpineTerrain.getSample(state.x, state.z);

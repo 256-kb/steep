@@ -368,6 +368,26 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createRailMesh() {
+    const mb = new MeshBuilder();
+    const legCol  = [0.18, 0.21, 0.26];
+    const railCol = [0.96, 0.72, 0.14]; // alpine yellow-gold steel box rail
+    const edgeCol = [0.85, 0.90, 0.96]; // polished metal grind edge
+    // 14m long snowpark grind rail along -Z (from z=0 to z=-14), height 0.78m
+    for (const z of [-1.2, -5.0, -9.0, -12.8]) {
+      mb.addBox(0, 0.28, z, 0.14, 1.05, 0.14, legCol, 0.35, 0);
+      mb.addBox(0, -0.22, z, 0.58, 0.08, 0.26, legCol, 0.2, 0);
+    }
+    // Main flat box bar + shiny top coping
+    mb.addBox(0, 0.76, -7.0, 0.34, 0.14, 14.0, railCol, 0.55, 0.08);
+    mb.addBox(0, 0.84, -7.0, 0.38, 0.04, 14.05, edgeCol, 0.95, 0.12);
+    // Entry & exit end caps
+    mb.addBox(0, 0.72,  0.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
+    mb.addBox(0, 0.72, -14.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -379,6 +399,7 @@ const AlpineMeshes = (() => {
     createCheckpointMesh,
     createMarkerMesh,
     createSideNetMesh,
-    createTreeNetMesh
+    createTreeNetMesh,
+    createRailMesh
   };
 })();

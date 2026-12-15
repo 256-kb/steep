@@ -11,21 +11,26 @@ const AlpineTerrain = (() => {
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
   const MAPS = [
-    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
-      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
-      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39, lift: true },
-    { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
+    { id: 'snowpark', name: 'Snowpark', desc: 'Ramps de neige variées & rails à slider',
+      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 4.5, roll: 0.7, micro: 0.45, ridge: 24,
+      kick: 5.8, kickPeriod: 85, rampW: 9.5, rampSpread: 17.5, rampSkip: 3.0, rails: true,
+      cliff: 0, cliffPeriod: 120, trees: 0.25, rocks: 0.18, chalets: 0.05, maxSpeed: 40, lift: true },
+    { id: 'easy', name: 'Easy', desc: 'Large piste douce & mini-ramps',
       slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
-    { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
+      kick: 2.4, kickPeriod: 185, rampW: 7.5, rampSpread: 15.0, rampSkip: 0.0, rails: false,
+      cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
+    { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse & mini-ramps',
       slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
-    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
+      kick: 2.8, kickPeriod: 195, rampW: 7.2, rampSpread: 13.0, rampSkip: 0.0, rails: false,
+      cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
+    { id: 'hard', name: 'Hard', desc: 'Raide, forêt, rochers & kickers',
       slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
-      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
+      kick: 3.1, kickPeriod: 210, rampW: 6.2, rampSpread: 8.5, rampSkip: 0.0, rails: false,
+      cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
     { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
       slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
-      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
+      kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5, rampSkip: 0.0, rails: false,
+      cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -100,10 +105,26 @@ const AlpineTerrain = (() => {
     const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
 
     let kick = 0.0;
-    if (map.kick > 0) {
-      const u = z - Math.floor(z / map.kickPeriod) * map.kickPeriod;
-      const prof = AlpineMath.smoothstep(0.0, 3.0, u) * (1.0 - AlpineMath.smoothstep(3.0, 19.0, u));
-      kick = prof * map.kick * (1.0 - AlpineMath.smoothstep(10.0, 26.0, absDx));
+    if (map.kick > 0 && z < -45.0) {
+      const slot = Math.floor(z / map.kickPeriod);
+      const sAbs = Math.abs(slot);
+      const active = (map.rampSkip < 1.5 || (sAbs % map.rampSkip) > 0.5);
+      if (active) {
+        const u = z - slot * map.kickPeriod;
+        const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
+        const rampZ = slot * map.kickPeriod + 12.0;
+        const rampX = centerX(rampZ) + lane * map.rampSpread;
+        const lat = Math.abs(x - rampX);
+        const latMask = 1.0 - AlpineMath.smoothstep(map.rampW * 0.52, map.rampW, lat);
+        if (latMask > 0.001 && u > 2.5 && u < 24.0) {
+          const tUp = AlpineMath.clamp((24.0 - u) / 19.0, 0.0, 1.0);
+          const upCurve = Math.pow(tUp, 1.65);
+          const lipDrop = AlpineMath.smoothstep(2.5, 5.0, u);
+          const sv = Math.sin(sAbs * 2.31) * 7.13;
+          const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
+          kick = upCurve * lipDrop * map.kick * hVar * latMask;
+        }
+      }
     }
 
     let cliff = 0.0;
@@ -120,6 +141,7 @@ const AlpineTerrain = (() => {
     gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
     gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
+    gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, 0);
   }
 
   function getSample(x, z) {
@@ -226,6 +248,8 @@ const AlpineTerrain = (() => {
     const markers = [];
     const sideNets = [];
     const treeNets = [];
+    const rails = [];
+    const railSegs = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -330,6 +354,34 @@ const AlpineTerrain = (() => {
     }
 
 
+
+    // Rails de slide dans le Snowpark (placés à gauche / centre / droite, sans gêner les ramps)
+    if (map.rails) {
+      const rStep = 65;
+      const rMin = Math.floor(z0 / rStep);
+      const rMax = Math.floor((z0 + CELL_SIZE - 0.001) / rStep);
+      for (let k = rMin; k <= rMax; k++) {
+        const rz0 = k * rStep - 22;
+        if (rz0 > -55) continue;
+        if (rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
+        const kAbs = Math.abs(k);
+        const rLane = ((kAbs + Math.floor(kAbs * 0.7) + 1) % 3) - 1; // -1, 0, +1
+        const rx0 = centerX(rz0) + rLane * 14.5;
+        if (rx0 < x0 || rx0 >= x0 + CELL_SIZE) continue;
+        const rz1 = rz0 - 14.0;
+        const rx1 = centerX(rz1) + rLane * 14.5;
+        const h0 = getHeight(rx0, rz0, 0);
+        const h1 = getHeight(rx1, rz1, 0);
+        const dx = rx1 - rx0, dy = h1 - h0, dz = -14.0;
+        const horiz = Math.hypot(dx, dz);
+        const dist3D = Math.hypot(horiz, dy);
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, horiz);
+        rails.push(rx0, h0, rz0, dist3D / 14.0, yaw, pitch, 0, 0);
+        railSegs.push({ x0: rx0, y0: h0 + 0.86, z0: rz0, x1: rx1, y1: h1 + 0.86, z1: rz1, dx, dy, dz, len: dist3D });
+      }
+    }
+
     // Filets de piste orange sur les deux côtés (tous les 14m, alignés sur la pente)
     const netStep = 14;
     const netEdge = Math.min(28, map.valleyHalf * 0.62);
@@ -375,6 +427,8 @@ const AlpineTerrain = (() => {
       markers: new Float32Array(markers),
       sideNets: new Float32Array(sideNets),
       treeNets: new Float32Array(treeNets),
+      rails: new Float32Array(rails),
+      railSegs,
       colliders
     };
     cellCache.set(key, cell);

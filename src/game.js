@@ -108,10 +108,10 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
-      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
+      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity'])
@@ -209,9 +209,10 @@ const AlpineGame = (() => {
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
       markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
       sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
-      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120)
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
+      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -383,7 +384,7 @@ const AlpineGame = (() => {
 
     const localTrk = { L: null, R: null };
     function stampSkis(st, model = skierModel, trk = localTrk) {
-      if (!st.grounded) {
+      if (!st.grounded || st.grinding) {
         trk.L = null;
         trk.R = null;
         return;
@@ -432,6 +433,7 @@ const AlpineGame = (() => {
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
       onJump: () => AlpineAudio.playPowderThump(0.25),
+      onRail: () => AlpineAudio.playRail(),
       onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
@@ -727,7 +729,7 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r(st.fakieAngle || 0)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r((st.fakieAngle || 0) + (st.grinding ? (st.grindYaw || 1.38) : 0))];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
@@ -1012,7 +1014,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {

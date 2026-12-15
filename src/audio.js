@@ -124,6 +124,7 @@ const AlpineAudio = (() => {
   }
   function playCheckpoint() { tone(587.3, 0.14, 0.16, 0); tone(880.0, 0.22, 0.14, 0.08); }
   function playTrick() { tone(659.3, 0.12, 0.13, 0); tone(987.8, 0.18, 0.11, 0.06); }
+  function playRail() { tone(330, 0.09, 0.12, 0); tone(495, 0.12, 0.09, 0.03); }
 
   function setMuted(v) {
     muted = !!v;
@@ -133,5 +134,5 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, playCheckpoint, playTrick, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, setMuted, isMuted };
 })();

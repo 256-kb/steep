@@ -1036,6 +1036,7 @@ const AlpineShaders = (() => {
     uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
+    uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, 0
 
     float mountainHeight(vec2 xz, float lodDist) {
       float baseY = 600.0 + xz.y * uMapA.x;
@@ -1052,10 +1053,26 @@ const AlpineShaders = (() => {
       float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
 
       float kick = 0.0;
-      if (uMapC.x > 0.0) {
-        float u = mod(xz.y, uMapC.y);
-        float prof = smoothstep(0.0, 3.0, u) * (1.0 - smoothstep(3.0, 19.0, u));
-        kick = prof * uMapC.x * (1.0 - smoothstep(10.0, 26.0, absDx));
+      if (uMapC.x > 0.0 && xz.y < -45.0) {
+        float slot = floor(xz.y / uMapC.y);
+        float sAbs = abs(slot);
+        // Skip some slots so ramps feel varied and natural
+        float hasRamp = (uMapD.z < 1.5 || mod(sAbs, uMapD.z) > 0.5) ? 1.0 : 0.0;
+        if (hasRamp > 0.5) {
+          float u = xz.y - slot * uMapC.y; // skier moves -Z: u goes 24 -> 5 (up ramp) -> 2.8 (lip drop)
+          float lane = mod(sAbs * 2.0 + floor(sAbs * 0.5), 3.0) - 1.0; // -1 left, 0 center, +1 right
+          float rampZ = slot * uMapC.y + 12.0;
+          float rampX = centerX(rampZ) + lane * uMapD.y;
+          float lat = abs(xz.x - rampX);
+          float latMask = 1.0 - smoothstep(uMapD.x * 0.52, uMapD.x, lat);
+          if (latMask > 0.001 && u > 2.5 && u < 24.0) {
+            float tUp = clamp((24.0 - u) / 19.0, 0.0, 1.0);
+            float upCurve = pow(tUp, 1.65); // concave ski-jump ramp accelerating upward to lip
+            float lipDrop = smoothstep(2.5, 5.0, u); // sharp takeoff lip at u = 5.0
+            float hVar = 0.85 + 0.30 * fract(sin(sAbs * 2.31) * 7.13);
+            kick = upCurve * lipDrop * uMapC.x * hVar * latMask;
+          }
+        }
       }
 
       float cliff = 0.0;
@@ -2090,6 +2107,26 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createRailMesh() {
+    const mb = new MeshBuilder();
+    const legCol  = [0.18, 0.21, 0.26];
+    const railCol = [0.96, 0.72, 0.14]; // alpine yellow-gold steel box rail
+    const edgeCol = [0.85, 0.90, 0.96]; // polished metal grind edge
+    // 14m long snowpark grind rail along -Z (from z=0 to z=-14), height 0.78m
+    for (const z of [-1.2, -5.0, -9.0, -12.8]) {
+      mb.addBox(0, 0.28, z, 0.14, 1.05, 0.14, legCol, 0.35, 0);
+      mb.addBox(0, -0.22, z, 0.58, 0.08, 0.26, legCol, 0.2, 0);
+    }
+    // Main flat box bar + shiny top coping
+    mb.addBox(0, 0.76, -7.0, 0.34, 0.14, 14.0, railCol, 0.55, 0.08);
+    mb.addBox(0, 0.84, -7.0, 0.38, 0.04, 14.05, edgeCol, 0.95, 0.12);
+    // Entry & exit end caps
+    mb.addBox(0, 0.72,  0.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
+    mb.addBox(0, 0.72, -14.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -2101,7 +2138,8 @@ const AlpineMeshes = (() => {
     createCheckpointMesh,
     createMarkerMesh,
     createSideNetMesh,
-    createTreeNetMesh
+    createTreeNetMesh,
+    createRailMesh
   };
 })();
 
@@ -2519,7 +2557,7 @@ const AlpineSkier = (() => {
       // Sink pelvis physically with snowSink so skis settle directly into the deformed snow trough!
       const pelvisY = 0.84 - anim.knee * 0.24 - state.snowSink * 0.65 - (state.tumbling > 0 ? 0.48 : 0);
       root.localPos = [0, pelvisY, 0];
-      const fAng = state.fakieAngle || 0;
+      const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
       root.localRot = [state.tumbling > 0 ? anim.tumble : 0, fAng + (state.brake > 0.2 ? state.brakeYaw : 0), state.tumbling > 0 ? 0.55 : -anim.edge * 0.76 * fCos];
 
@@ -2677,21 +2715,26 @@ const AlpineTerrain = (() => {
 
   // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
   const MAPS = [
-    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec gros tremplins',
-      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.5, ridge: 24,
-      kick: 5.4, kickPeriod: 85, cliff: 0, cliffPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05, maxSpeed: 39, lift: true },
-    { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
+    { id: 'snowpark', name: 'Snowpark', desc: 'Ramps de neige variées & rails à slider',
+      slope: 0.18, valleyHalf: 68, valleyW: 46, valleyH: 14, macro: 4.5, roll: 0.7, micro: 0.45, ridge: 24,
+      kick: 5.8, kickPeriod: 85, rampW: 9.5, rampSpread: 17.5, rampSkip: 3.0, rails: true,
+      cliff: 0, cliffPeriod: 120, trees: 0.25, rocks: 0.18, chalets: 0.05, maxSpeed: 40, lift: true },
+    { id: 'easy', name: 'Easy', desc: 'Large piste douce & mini-ramps',
       slope: 0.15, valleyHalf: 72, valleyW: 48, valleyH: 13, macro: 7, roll: 0.9, micro: 0.65, ridge: 22,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
-    { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
+      kick: 2.4, kickPeriod: 185, rampW: 7.5, rampSpread: 15.0, rampSkip: 0.0, rails: false,
+      cliff: 0, cliffPeriod: 120, trees: 0.4, rocks: 0.2, chalets: 0.10, maxSpeed: 34, lift: true },
+    { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse & mini-ramps',
       slope: 0.26, valleyHalf: 46, valleyW: 40, valleyH: 17, macro: 21, roll: 2.2, micro: 1.45, ridge: 40,
-      kick: 0, kickPeriod: 150, cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
-    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, forêt et rochers',
+      kick: 2.8, kickPeriod: 195, rampW: 7.2, rampSpread: 13.0, rampSkip: 0.0, rails: false,
+      cliff: 0, cliffPeriod: 120, trees: 1.0, rocks: 1.0, chalets: 0.10, maxSpeed: 40, lift: true },
+    { id: 'hard', name: 'Hard', desc: 'Raide, forêt, rochers & kickers',
       slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 26, macro: 32, roll: 3.6, micro: 1.55, ridge: 58,
-      kick: 0, kickPeriod: 150, cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
+      kick: 3.1, kickPeriod: 210, rampW: 6.2, rampSpread: 8.5, rampSkip: 0.0, rails: false,
+      cliff: 2.2, cliffPeriod: 130, trees: 1.7, rocks: 1.9, chalets: 0.02, maxSpeed: 46, lift: true },
     { id: 'extreme', name: 'Extreme', desc: 'Couloir vertical, barres rocheuses',
       slope: 0.90, valleyHalf: 8, valleyW: 14, valleyH: 46, macro: 20, roll: 2.4, micro: 1.2, ridge: 92,
-      kick: 0, kickPeriod: 150, cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
+      kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5, rampSkip: 0.0, rails: false,
+      cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
   let map = MAPS[2]; // Normal par défaut
   let mapIdx = 2;
@@ -2766,10 +2809,26 @@ const AlpineTerrain = (() => {
     const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
 
     let kick = 0.0;
-    if (map.kick > 0) {
-      const u = z - Math.floor(z / map.kickPeriod) * map.kickPeriod;
-      const prof = AlpineMath.smoothstep(0.0, 3.0, u) * (1.0 - AlpineMath.smoothstep(3.0, 19.0, u));
-      kick = prof * map.kick * (1.0 - AlpineMath.smoothstep(10.0, 26.0, absDx));
+    if (map.kick > 0 && z < -45.0) {
+      const slot = Math.floor(z / map.kickPeriod);
+      const sAbs = Math.abs(slot);
+      const active = (map.rampSkip < 1.5 || (sAbs % map.rampSkip) > 0.5);
+      if (active) {
+        const u = z - slot * map.kickPeriod;
+        const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
+        const rampZ = slot * map.kickPeriod + 12.0;
+        const rampX = centerX(rampZ) + lane * map.rampSpread;
+        const lat = Math.abs(x - rampX);
+        const latMask = 1.0 - AlpineMath.smoothstep(map.rampW * 0.52, map.rampW, lat);
+        if (latMask > 0.001 && u > 2.5 && u < 24.0) {
+          const tUp = AlpineMath.clamp((24.0 - u) / 19.0, 0.0, 1.0);
+          const upCurve = Math.pow(tUp, 1.65);
+          const lipDrop = AlpineMath.smoothstep(2.5, 5.0, u);
+          const sv = Math.sin(sAbs * 2.31) * 7.13;
+          const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
+          kick = upCurve * lipDrop * map.kick * hVar * latMask;
+        }
+      }
     }
 
     let cliff = 0.0;
@@ -2786,6 +2845,7 @@ const AlpineTerrain = (() => {
     gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
     gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
+    gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, 0);
   }
 
   function getSample(x, z) {
@@ -2892,6 +2952,8 @@ const AlpineTerrain = (() => {
     const markers = [];
     const sideNets = [];
     const treeNets = [];
+    const rails = [];
+    const railSegs = [];
     const colliders = [];
 
     const x0 = cx * CELL_SIZE;
@@ -2996,6 +3058,34 @@ const AlpineTerrain = (() => {
     }
 
 
+
+    // Rails de slide dans le Snowpark (placés à gauche / centre / droite, sans gêner les ramps)
+    if (map.rails) {
+      const rStep = 65;
+      const rMin = Math.floor(z0 / rStep);
+      const rMax = Math.floor((z0 + CELL_SIZE - 0.001) / rStep);
+      for (let k = rMin; k <= rMax; k++) {
+        const rz0 = k * rStep - 22;
+        if (rz0 > -55) continue;
+        if (rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
+        const kAbs = Math.abs(k);
+        const rLane = ((kAbs + Math.floor(kAbs * 0.7) + 1) % 3) - 1; // -1, 0, +1
+        const rx0 = centerX(rz0) + rLane * 14.5;
+        if (rx0 < x0 || rx0 >= x0 + CELL_SIZE) continue;
+        const rz1 = rz0 - 14.0;
+        const rx1 = centerX(rz1) + rLane * 14.5;
+        const h0 = getHeight(rx0, rz0, 0);
+        const h1 = getHeight(rx1, rz1, 0);
+        const dx = rx1 - rx0, dy = h1 - h0, dz = -14.0;
+        const horiz = Math.hypot(dx, dz);
+        const dist3D = Math.hypot(horiz, dy);
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, horiz);
+        rails.push(rx0, h0, rz0, dist3D / 14.0, yaw, pitch, 0, 0);
+        railSegs.push({ x0: rx0, y0: h0 + 0.86, z0: rz0, x1: rx1, y1: h1 + 0.86, z1: rz1, dx, dy, dz, len: dist3D });
+      }
+    }
+
     // Filets de piste orange sur les deux côtés (tous les 14m, alignés sur la pente)
     const netStep = 14;
     const netEdge = Math.min(28, map.valleyHalf * 0.62);
@@ -3041,6 +3131,8 @@ const AlpineTerrain = (() => {
       markers: new Float32Array(markers),
       sideNets: new Float32Array(sideNets),
       treeNets: new Float32Array(treeNets),
+      rails: new Float32Array(rails),
+      railSegs,
       colliders
     };
     cellCache.set(key, cell);
@@ -3153,6 +3245,10 @@ const AlpinePhysics = (() => {
       airFlip: 0,
       fakie: false,
       fakieAngle: 0,
+      grinding: false,
+      grindTime: 0,
+      grindYaw: 0,
+      grindCooldown: 0,
 
       // Gentle recovery tumble instead of blocking crash modal
       tumbling: 0,
@@ -3195,6 +3291,10 @@ const AlpinePhysics = (() => {
       state.airFlip = 0;
       state.fakie = false;
       state.fakieAngle = 0;
+      state.grinding = false;
+      state.grindTime = 0;
+      state.grindYaw = 0;
+      state.grindCooldown = 0;
       state.tumbling = 0;
       if (atStart) { state.runTime = 0; state.score = 0; }
     }
@@ -3223,6 +3323,72 @@ const AlpinePhysics = (() => {
           state.airFlip = 0;
           state.fakie = false;
           state.fakieAngle = 0;
+        }
+        return;
+      }
+
+      if (state.grindCooldown > 0) state.grindCooldown = Math.max(0, state.grindCooldown - dt);
+
+      // Si le skieur est en train de slider sur un rail
+      if (state.grinding && state._rail) {
+        const rail = state._rail;
+        state.grindTime += dt;
+        const steerIn = (input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.axisX || 0);
+        state.steer = AlpineMath.clamp(steerIn, -1, 1);
+        state.tuck = false; state.brake = 0;
+
+        // Saut pour quitter le rail
+        if (input.jump) {
+          state.grinding = false;
+          state._rail = null;
+          state.grindCooldown = 0.35;
+          const jumpMult = (typeof AlpineShop !== "undefined") ? AlpineShop.getStats().jumpMult : 1;
+          state.vy = Math.max(state.vy, 0) + 8.6 * jumpMult;
+          state.y += 0.25;
+          state.grounded = false;
+          state.airTime = 0;
+          state.airSpin = 0;
+          state.airFlip = 0;
+          if (state.grindTime > 0.22) {
+            const pts = Math.round(160 + state.grindTime * 260);
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+          }
+          state.grindTime = 0;
+          if (callbacks.onJump) callbacks.onJump();
+          return;
+        }
+
+        // Glisse fluide le long du rail (peu de friction)
+        const spd = AlpineMath.clamp(Math.max(11.5, Math.hypot(state.vx, state.vz) + 2.2 * dt), 11.5, 42.0);
+        const ux = rail.dx / rail.len, uy = rail.dy / rail.len, uz = rail.dz / rail.len;
+        state.vx = ux * spd; state.vy = uy * spd; state.vz = uz * spd;
+        state.x += state.vx * dt; state.y += state.vy * dt; state.z += state.vz * dt;
+        const t = ((state.x - rail.x0) * rail.dx + (state.z - rail.z0) * rail.dz) / (rail.dx * rail.dx + rail.dz * rail.dz);
+        state.speed = spd; state.speedKmh = spd * 3.6;
+        state.snowSink = 0; state.carveTilt = state.steer * 0.28; state.carveAbs = Math.abs(state.carveTilt);
+        state.theta = Math.atan2(ux, -uz);
+
+        if (t >= 1.02 || t < -0.05) {
+          // Fin du rail : petite impulsion propre
+          state.grinding = false;
+          state._rail = null;
+          state.grindCooldown = 0.3;
+          state.grounded = false;
+          state.vy = Math.max(state.vy, 1.8);
+          state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+          if (state.grindTime > 0.22) {
+            const pts = Math.round(160 + state.grindTime * 260);
+            state.score += pts;
+            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+          }
+          state.grindTime = 0;
+        } else {
+          state.x = rail.x0 + rail.dx * t;
+          state.y = rail.y0 + rail.dy * t;
+          state.z = rail.z0 + rail.dz * t;
+          state.grounded = true;
+          state.groundNormal = [0, 1, 0];
         }
         return;
       }
@@ -3340,6 +3506,37 @@ const AlpinePhysics = (() => {
         const push = off > 0 ? -1 : 1;
         state.vx += push * 22 * dt;
         state.theta = AlpineMath.damp(state.theta, push * 0.32, 3.2, dt);
+      }
+
+      // Accrochage sur les rails du Snowpark (en saut ou à l'entrée du rail)
+      if (!state.grinding && state.grindCooldown <= 0 && state.vy < 4.5 && AlpineTerrain.getMap().rails) {
+        const rCells = AlpineTerrain.gatherCells(state.x, state.z, 26);
+        outerRail:
+        for (let c = 0; c < rCells.length; c++) {
+          const segs = rCells[c].railSegs;
+          if (!segs || !segs.length) continue;
+          for (let i = 0; i < segs.length; i++) {
+            const rl = segs[i];
+            const denom = rl.dx * rl.dx + rl.dz * rl.dz;
+            const t = ((state.x - rl.x0) * rl.dx + (state.z - rl.z0) * rl.dz) / denom;
+            if (t < -0.03 || t > 0.96) continue;
+            const px = rl.x0 + rl.dx * t;
+            const py = rl.y0 + rl.dy * t;
+            const pz = rl.z0 + rl.dz * t;
+            const latDist = Math.hypot(state.x - px, state.z - pz);
+            if (latDist < 1.15 && state.y >= py - 0.55 && state.y <= py + 0.95) {
+              state.grinding = true;
+              state._rail = rl;
+              state.grindTime = 0;
+              state.grindYaw = (state.steer >= 0 ? 1 : -1) * 1.38; // posture de slide à 80°
+              state.x = px; state.y = py; state.z = pz;
+              state.grounded = true;
+              state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+              if (callbacks.onRail) callbacks.onRail();
+              break outerRail;
+            }
+          }
+        }
       }
 
       const ns = AlpineTerrain.getSample(state.x, state.z);
@@ -3591,6 +3788,7 @@ const AlpineAudio = (() => {
   }
   function playCheckpoint() { tone(587.3, 0.14, 0.16, 0); tone(880.0, 0.22, 0.14, 0.08); }
   function playTrick() { tone(659.3, 0.12, 0.13, 0); tone(987.8, 0.18, 0.11, 0.06); }
+  function playRail() { tone(330, 0.09, 0.12, 0); tone(495, 0.12, 0.09, 0.03); }
 
   function setMuted(v) {
     muted = !!v;
@@ -3600,7 +3798,7 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, playCheckpoint, playTrick, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, setMuted, isMuted };
 })();
 
 
@@ -4204,10 +4402,10 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
-      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
+      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity'])
@@ -4305,9 +4503,10 @@ const AlpineGame = (() => {
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
       markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
       sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
-      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120)
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
+      rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -4479,7 +4678,7 @@ const AlpineGame = (() => {
 
     const localTrk = { L: null, R: null };
     function stampSkis(st, model = skierModel, trk = localTrk) {
-      if (!st.grounded) {
+      if (!st.grounded || st.grinding) {
         trk.L = null;
         trk.R = null;
         return;
@@ -4528,6 +4727,7 @@ const AlpineGame = (() => {
     // Physics + Callbacks
     const physics = AlpinePhysics.createEngine({
       onJump: () => AlpineAudio.playPowderThump(0.25),
+      onRail: () => AlpineAudio.playRail(),
       onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
@@ -4823,7 +5023,7 @@ const AlpineGame = (() => {
       const r = (v) => Math.round(v * 1000) / 1000;
       return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
         r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
-        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r(st.fakieAngle || 0)];
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh), Math.round(st.score || 0), r((st.fakieAngle || 0) + (st.grinding ? (st.grindYaw || 1.38) : 0))];
     }
     function newRemoteState() {
       return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
@@ -5108,7 +5308,7 @@ const AlpineGame = (() => {
       const cells = AlpineTerrain.gatherCells(cx, cz, radius);
       for (const k of PROP_KEYS) props[k].active = 0;
 
-      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets'];
+      const cellKeys = ['trees', 'rocks', 'chalets', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails'];
       for (let i = 0; i < cells.length; i++) {
         const cell = cells[i];
         for (const k of cellKeys) {
