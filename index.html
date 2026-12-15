@@ -1039,19 +1039,42 @@ const AlpineShaders = (() => {
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
 
+    float openPisteMask(vec2 xz) {
+      float r = length(xz);
+      if (r < 24.0) return 0.0;
+      float ang = atan(xz.x, -xz.y);
+      float m = 0.0;
+      // 4 pistes balisées partant de la station au sommet : Sud, Ouest, Est, Nord
+      float a0 = sin(r * 0.008) * 0.14;
+      float a1 = -1.32 + sin(r * 0.009 + 1.1) * 0.18;
+      float a2 =  1.35 + sin(r * 0.010 - 0.8) * 0.16;
+      float a3 =  3.14159 + sin(r * 0.007 + 2.0) * 0.16;
+      float d0 = abs(atan(sin(ang - a0), cos(ang - a0))) * r;
+      float d1 = abs(atan(sin(ang - a1), cos(ang - a1))) * r;
+      float d2 = abs(atan(sin(ang - a2), cos(ang - a2))) * r;
+      float d3 = abs(atan(sin(ang - a3), cos(ang - a3))) * r;
+      m = max(m, 1.0 - smoothstep(10.0, 17.0, d0));
+      m = max(m, 1.0 - smoothstep(9.0,  15.5, d1));
+      m = max(m, 1.0 - smoothstep(8.5,  14.5, d2));
+      m = max(m, 1.0 - smoothstep(9.5,  16.0, d3));
+      return m * smoothstep(24.0, 50.0, r);
+    }
+
     float mountainHeight(vec2 xz, float lodDist) {
       if (uMapD.w > 0.5) {
-        // Vraie montagne 360° ouverte avec plateau de station de ski au sommet (0, 0)
+        // Vraie montagne 360° ouverte avec station au sommet (0, 0) + 4 pistes damées
         float r = length(xz);
         float plateau = smoothstep(22.0, 74.0, r);
+        float pm = openPisteMask(xz);
+        float smoothK = 1.0 - pm * 0.72;
         float cone = -r * 0.34 * plateau;
-        float broad = fbm2D(xz * 0.0036) * 62.0 * plateau;
-        float ridges = (ridged2D(xz * 0.0072 + vec2(2.3, -1.7)) - 0.35) * 56.0 * smoothstep(55.0, 210.0, r);
-        float bowls = sin(xz.x * 0.011) * cos(xz.y * 0.011) * 14.0 * smoothstep(45.0, 140.0, r);
-        float detailAmp = 1.0 - smoothstep(120.0, 380.0, lodDist);
-        float micro = fbm2D(xz * 0.024) * 1.45 * detailAmp * plateau;
-        // Doux relief infini au loin (sommets secondaires)
-        float outerPeaks = ridged2D(xz * 0.0022 + vec2(-4.1, 3.2)) * 120.0 * smoothstep(420.0, 950.0, r);
+        float broad = fbm2D(xz * 0.0036) * 62.0 * plateau * (1.0 - pm * 0.25);
+        float ridgeFade = 1.0 - smoothstep(320.0, 720.0, lodDist) * 0.45;
+        float ridges = (ridged2D(xz * 0.0072 + vec2(2.3, -1.7)) - 0.35) * 56.0 * smoothstep(55.0, 210.0, r) * smoothK * ridgeFade;
+        float bowls = sin(xz.x * 0.011) * cos(xz.y * 0.011) * 14.0 * smoothstep(45.0, 140.0, r) * smoothK;
+        float detailAmp = 1.0 - smoothstep(95.0, 260.0, lodDist);
+        float micro = fbm2D(xz * 0.024) * 1.45 * detailAmp * plateau * (1.0 - pm * 0.7);
+        float outerPeaks = ridged2D(xz * 0.0022 + vec2(-4.1, 3.2)) * 110.0 * smoothstep(420.0, 950.0, r);
         return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
       }
       float baseY = 600.0 + xz.y * uMapA.x;
@@ -1285,6 +1308,7 @@ const AlpineShaders = (() => {
     out vec3 vWorldPos;
     out vec3 vBaseNormal;
     out float vPowderMask;
+    out float vPisteMask;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -1294,10 +1318,12 @@ const AlpineShaders = (() => {
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
 
-      float eps = 0.65;
+      // Scale normal step with distance so coarse outer vertices never flicker between snow & rock!
+      float eps = 0.65 + lodDist * 0.042;
       float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - h;
       float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
+      vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : 0.0;
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -1326,6 +1352,7 @@ const AlpineShaders = (() => {
     in vec3 vWorldPos;
     in vec3 vBaseNormal;
     in float vPowderMask;
+    in float vPisteMask;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -1374,25 +1401,31 @@ const AlpineShaders = (() => {
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 L = normalize(uSunDir);
 
-      // Organic wind-sculpted sastrugi micro-detail
+      // Distance-faded micro-detail (eliminates all distant mountain texture shimmering/flickering!)
       vec2 uv = vWorldPos.xz;
-      float n1 = snoise(uv * 0.25);
-      float n2 = snoise(vec2(uv.x * 1.1 + uv.y * 0.65, uv.y * 1.1 - uv.x * 0.65));
+      float distCam = length(uCamPos - vWorldPos);
+      float detailFade = 1.0 - smoothstep(28.0, 145.0, distCam);
+      float n1 = mix(0.5, snoise(uv * 0.22), detailFade);
+      float n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
 
-      // Compute exact 3D slope of ski trough & lateral berms from deformation texture!
-      float texStep = 0.12; // 12cm finite diff
-      float dCenter = texture(uSnowDeformTex, fract(uv / 96.0)).r * vPowderMask;
-      float dL = sampleDeformHeight(uv - vec2(texStep, 0.0));
-      float dR = sampleDeformHeight(uv + vec2(texStep, 0.0));
-      float dD = sampleDeformHeight(uv - vec2(0.0, texStep));
-      float dU = sampleDeformHeight(uv + vec2(0.0, texStep));
-      vec3 troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
+      // Compute exact 3D slope of ski trough & lateral berms only inside near powder window
+      float dCenter = 0.0;
+      vec3 troughTilt = vec3(0.0);
+      if (vPowderMask > 0.01) {
+        float texStep = 0.12;
+        dCenter = texture(uSnowDeformTex, fract(uv / 96.0)).r * vPowderMask;
+        float dL = sampleDeformHeight(uv - vec2(texStep, 0.0));
+        float dR = sampleDeformHeight(uv + vec2(texStep, 0.0));
+        float dD = sampleDeformHeight(uv - vec2(0.0, texStep));
+        float dU = sampleDeformHeight(uv + vec2(0.0, texStep));
+        troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
+      }
 
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.12, 0.0, (n2 - 0.5) * 0.12));
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10, 0.0, (n2 - 0.5) * 0.10) * detailFade);
 
-      // Minimalist rock vs fresh powder snow blend
+      // Smooth rock vs fresh powder snow blend (clean groomed snow on marked pistes)
       float steep = 1.0 - N.y;
-      float rockMask = smoothstep(0.14, 0.28, steep + (n1 - 0.5) * 0.07);
+      float rockMask = smoothstep(0.15, 0.30, steep + (n1 - 0.5) * 0.05) * (1.0 - vPisteMask * 0.92);
       vec3 rockCol = mix(vec3(0.22, 0.25, 0.31), vec3(0.37, 0.40, 0.45), n2 * 0.7 + 0.3);
 
       vec3 powderCol = mix(vec3(0.93, 0.96, 1.0), vec3(0.99, 0.995, 1.0), n2 * 0.5 + 0.5);
@@ -2871,18 +2904,42 @@ const AlpineTerrain = (() => {
 
 
 
+  function openPisteMask(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 24.0) return 0.0;
+    const ang = Math.atan2(x, -z);
+    const curves = [
+      [0.0,     0.008, 0.0, 0.14, 10.0, 17.0],
+      [-1.32,   0.009, 1.1, 0.18,  9.0, 15.5],
+      [ 1.35,   0.010,-0.8, 0.16,  8.5, 14.5],
+      [Math.PI, 0.007, 2.0, 0.16,  9.5, 16.0]
+    ];
+    let m = 0.0;
+    for (let i = 0; i < 4; i++) {
+      const c = curves[i];
+      const a = c[0] + Math.sin(r * c[1] + c[2]) * c[3];
+      const d = Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a))) * r;
+      const v = 1.0 - AlpineMath.smoothstep(c[4], c[5], d);
+      if (v > m) m = v;
+    }
+    return m * AlpineMath.smoothstep(24.0, 50.0, r);
+  }
+
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getBaseHeight(x, z, lodDist = 0) {
     if (map.openMountain) {
       const r = Math.hypot(x, z);
       const plateau = AlpineMath.smoothstep(22.0, 74.0, r);
+      const pm = openPisteMask(x, z);
+      const smoothK = 1.0 - pm * 0.72;
       const cone = -r * 0.34 * plateau;
-      const broad = AlpineMath.fbm2D(x * 0.0036, z * 0.0036) * 62.0 * plateau;
-      const ridges = (AlpineMath.ridged2D(x * 0.0072 + 2.3, z * 0.0072 - 1.7) - 0.35) * 56.0 * AlpineMath.smoothstep(55.0, 210.0, r);
-      const bowls = Math.sin(x * 0.011) * Math.cos(z * 0.011) * 14.0 * AlpineMath.smoothstep(45.0, 140.0, r);
-      const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
-      const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.45 * detailAmp * plateau;
-      const outerPeaks = AlpineMath.ridged2D(x * 0.0022 - 4.1, z * 0.0022 + 3.2) * 120.0 * AlpineMath.smoothstep(420.0, 950.0, r);
+      const broad = AlpineMath.fbm2D(x * 0.0036, z * 0.0036) * 62.0 * plateau * (1.0 - pm * 0.25);
+      const ridgeFade = 1.0 - AlpineMath.smoothstep(320.0, 720.0, lodDist) * 0.45;
+      const ridges = (AlpineMath.ridged2D(x * 0.0072 + 2.3, z * 0.0072 - 1.7) - 0.35) * 56.0 * AlpineMath.smoothstep(55.0, 210.0, r) * smoothK * ridgeFade;
+      const bowls = Math.sin(x * 0.011) * Math.cos(z * 0.011) * 14.0 * AlpineMath.smoothstep(45.0, 140.0, r) * smoothK;
+      const detailAmp = 1.0 - AlpineMath.smoothstep(95.0, 260.0, lodDist);
+      const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.45 * detailAmp * plateau * (1.0 - pm * 0.7);
+      const outerPeaks = AlpineMath.ridged2D(x * 0.0022 - 4.1, z * 0.0022 + 3.2) * 110.0 * AlpineMath.smoothstep(420.0, 950.0, r);
       return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
     }
     const baseY = 600.0 + z * map.slope;
@@ -3090,6 +3147,45 @@ const AlpineTerrain = (() => {
           colliders.push({ x: vx, y: sy, z: vz, r: 3.4, h: 5.2, type: 'chalet' });
         }
       }
+
+      // Balisage (jalons + filets en bordure) le long des 4 pistes du mode Libre
+      const pDefs = [
+        [0.0,     0.008, 0.0, 0.14, 15.5],
+        [-1.32,   0.009, 1.1, 0.18, 14.0],
+        [ 1.35,   0.010,-0.8, 0.16, 13.5],
+        [Math.PI, 0.007, 2.0, 0.16, 14.5]
+      ];
+      const cellRMin = Math.max(48, Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) - CELL_SIZE);
+      const cellRMax = Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) + CELL_SIZE;
+      const rStep = 28;
+      const rIdxMin = Math.max(2, Math.floor(cellRMin / rStep));
+      const rIdxMax = Math.ceil(cellRMax / rStep);
+      for (let ri = rIdxMin; ri <= rIdxMax; ri++) {
+        const rr = ri * rStep;
+        for (let pi = 0; pi < 4; pi++) {
+          const pd = pDefs[pi];
+          const a = pd[0] + Math.sin(rr * pd[1] + pd[2]) * pd[3];
+          const dirX = Math.sin(a), dirZ = -Math.cos(a);
+          const rightX = Math.cos(a), rightZ = Math.sin(a);
+          const cxP = dirX * rr, czP = dirZ * rr;
+          for (const side of [-1, 1]) {
+            const mx = cxP + rightX * (side * pd[4]);
+            const mz = czP + rightZ * (side * pd[4]);
+            if (mx >= x0 && mx < x0 + CELL_SIZE && mz >= z0 && mz < z0 + CELL_SIZE) {
+              const mh = getBaseHeight(mx, mz, 0);
+              markers.push(mx, mh, mz, 1.0, 0, 0, 0, 0);
+              // Filet de sécurité sur les virages (1 jalon sur 2)
+              if (ri % 2 === 0) {
+                const mx2 = mx + dirX * 10.0, mz2 = mz + dirZ * 10.0;
+                const mh2 = getBaseHeight(mx2, mz2, 0);
+                const dx = mx2 - mx, dy = mh2 - mh, dz = mz2 - mz;
+                const horiz = Math.hypot(dx, dz);
+                sideNets.push(mx, mh - 0.05, mz, Math.hypot(horiz, dy) / 10.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+              }
+            }
+          }
+        }
+      }
     }
 
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
@@ -3100,7 +3196,7 @@ const AlpineTerrain = (() => {
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
       if (map.openMountain) {
-        if (rSum < 52) continue;
+        if (rSum < 52 || openPisteMask(x, z) > 0.12) continue;
         if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
         // Clairières naturelles de poudreuse (forêts en bosquets)
         if (AlpineMath.noise2D(x * 0.014, z * 0.014) < -0.05) continue;
@@ -3131,7 +3227,7 @@ const AlpineTerrain = (() => {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
       if (map.openMountain) {
-        if (Math.hypot(x, z) < 50) continue;
+        if (Math.hypot(x, z) < 50 || openPisteMask(x, z) > 0.15) continue;
       } else {
         if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
         const distCenter = Math.abs(x - centerX(z));

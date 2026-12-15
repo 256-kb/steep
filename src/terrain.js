@@ -94,18 +94,42 @@ const AlpineTerrain = (() => {
 
 
 
+  function openPisteMask(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 24.0) return 0.0;
+    const ang = Math.atan2(x, -z);
+    const curves = [
+      [0.0,     0.008, 0.0, 0.14, 10.0, 17.0],
+      [-1.32,   0.009, 1.1, 0.18,  9.0, 15.5],
+      [ 1.35,   0.010,-0.8, 0.16,  8.5, 14.5],
+      [Math.PI, 0.007, 2.0, 0.16,  9.5, 16.0]
+    ];
+    let m = 0.0;
+    for (let i = 0; i < 4; i++) {
+      const c = curves[i];
+      const a = c[0] + Math.sin(r * c[1] + c[2]) * c[3];
+      const d = Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a))) * r;
+      const v = 1.0 - AlpineMath.smoothstep(c[4], c[5], d);
+      if (v > m) m = v;
+    }
+    return m * AlpineMath.smoothstep(24.0, 50.0, r);
+  }
+
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getBaseHeight(x, z, lodDist = 0) {
     if (map.openMountain) {
       const r = Math.hypot(x, z);
       const plateau = AlpineMath.smoothstep(22.0, 74.0, r);
+      const pm = openPisteMask(x, z);
+      const smoothK = 1.0 - pm * 0.72;
       const cone = -r * 0.34 * plateau;
-      const broad = AlpineMath.fbm2D(x * 0.0036, z * 0.0036) * 62.0 * plateau;
-      const ridges = (AlpineMath.ridged2D(x * 0.0072 + 2.3, z * 0.0072 - 1.7) - 0.35) * 56.0 * AlpineMath.smoothstep(55.0, 210.0, r);
-      const bowls = Math.sin(x * 0.011) * Math.cos(z * 0.011) * 14.0 * AlpineMath.smoothstep(45.0, 140.0, r);
-      const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
-      const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.45 * detailAmp * plateau;
-      const outerPeaks = AlpineMath.ridged2D(x * 0.0022 - 4.1, z * 0.0022 + 3.2) * 120.0 * AlpineMath.smoothstep(420.0, 950.0, r);
+      const broad = AlpineMath.fbm2D(x * 0.0036, z * 0.0036) * 62.0 * plateau * (1.0 - pm * 0.25);
+      const ridgeFade = 1.0 - AlpineMath.smoothstep(320.0, 720.0, lodDist) * 0.45;
+      const ridges = (AlpineMath.ridged2D(x * 0.0072 + 2.3, z * 0.0072 - 1.7) - 0.35) * 56.0 * AlpineMath.smoothstep(55.0, 210.0, r) * smoothK * ridgeFade;
+      const bowls = Math.sin(x * 0.011) * Math.cos(z * 0.011) * 14.0 * AlpineMath.smoothstep(45.0, 140.0, r) * smoothK;
+      const detailAmp = 1.0 - AlpineMath.smoothstep(95.0, 260.0, lodDist);
+      const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.45 * detailAmp * plateau * (1.0 - pm * 0.7);
+      const outerPeaks = AlpineMath.ridged2D(x * 0.0022 - 4.1, z * 0.0022 + 3.2) * 110.0 * AlpineMath.smoothstep(420.0, 950.0, r);
       return 980.0 + cone + broad + ridges + bowls + micro + outerPeaks;
     }
     const baseY = 600.0 + z * map.slope;
@@ -313,6 +337,45 @@ const AlpineTerrain = (() => {
           colliders.push({ x: vx, y: sy, z: vz, r: 3.4, h: 5.2, type: 'chalet' });
         }
       }
+
+      // Balisage (jalons + filets en bordure) le long des 4 pistes du mode Libre
+      const pDefs = [
+        [0.0,     0.008, 0.0, 0.14, 15.5],
+        [-1.32,   0.009, 1.1, 0.18, 14.0],
+        [ 1.35,   0.010,-0.8, 0.16, 13.5],
+        [Math.PI, 0.007, 2.0, 0.16, 14.5]
+      ];
+      const cellRMin = Math.max(48, Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) - CELL_SIZE);
+      const cellRMax = Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) + CELL_SIZE;
+      const rStep = 28;
+      const rIdxMin = Math.max(2, Math.floor(cellRMin / rStep));
+      const rIdxMax = Math.ceil(cellRMax / rStep);
+      for (let ri = rIdxMin; ri <= rIdxMax; ri++) {
+        const rr = ri * rStep;
+        for (let pi = 0; pi < 4; pi++) {
+          const pd = pDefs[pi];
+          const a = pd[0] + Math.sin(rr * pd[1] + pd[2]) * pd[3];
+          const dirX = Math.sin(a), dirZ = -Math.cos(a);
+          const rightX = Math.cos(a), rightZ = Math.sin(a);
+          const cxP = dirX * rr, czP = dirZ * rr;
+          for (const side of [-1, 1]) {
+            const mx = cxP + rightX * (side * pd[4]);
+            const mz = czP + rightZ * (side * pd[4]);
+            if (mx >= x0 && mx < x0 + CELL_SIZE && mz >= z0 && mz < z0 + CELL_SIZE) {
+              const mh = getBaseHeight(mx, mz, 0);
+              markers.push(mx, mh, mz, 1.0, 0, 0, 0, 0);
+              // Filet de sécurité sur les virages (1 jalon sur 2)
+              if (ri % 2 === 0) {
+                const mx2 = mx + dirX * 10.0, mz2 = mz + dirZ * 10.0;
+                const mh2 = getBaseHeight(mx2, mz2, 0);
+                const dx = mx2 - mx, dy = mh2 - mh, dz = mz2 - mz;
+                const horiz = Math.hypot(dx, dz);
+                sideNets.push(mx, mh - 0.05, mz, Math.hypot(horiz, dy) / 10.0, Math.atan2(-dx, -dz), Math.atan2(dy, horiz), 0, 0);
+              }
+            }
+          }
+        }
+      }
     }
 
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
@@ -323,7 +386,7 @@ const AlpineTerrain = (() => {
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
       if (map.openMountain) {
-        if (rSum < 52) continue;
+        if (rSum < 52 || openPisteMask(x, z) > 0.12) continue;
         if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
         // Clairières naturelles de poudreuse (forêts en bosquets)
         if (AlpineMath.noise2D(x * 0.014, z * 0.014) < -0.05) continue;
@@ -354,7 +417,7 @@ const AlpineTerrain = (() => {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
       if (map.openMountain) {
-        if (Math.hypot(x, z) < 50) continue;
+        if (Math.hypot(x, z) < 50 || openPisteMask(x, z) > 0.15) continue;
       } else {
         if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
         const distCenter = Math.abs(x - centerX(z));
