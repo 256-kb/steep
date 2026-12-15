@@ -341,3 +341,63 @@ html, body {
     display: none;
   }
 }
+
+/* ===== Multijoueur ===== */
+.mp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  max-width: min(92vw, 520px);
+}
+.mp-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.mp-panel input {
+  user-select: text;
+  -webkit-user-select: text;
+  width: 132px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: center;
+  outline: none;
+}
+.mp-panel input#mp-code { text-transform: uppercase; letter-spacing: 0.18em; font-family: var(--font-mono); }
+.mp-panel input:focus { border-color: var(--border-active); }
+.mp-panel input::placeholder { color: var(--ink-muted); }
+.mp-primary { background: rgba(255, 255, 255, 0.9); color: var(--accent-ink); font-weight: 600; }
+.mp-primary:hover { background: #fff; color: var(--accent-ink); }
+.mp-status { font-size: 12px; color: var(--ink-dim); text-align: center; min-height: 16px; }
+.hud-session {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+#nametags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.nametag {
+  position: absolute;
+  left: 0; top: 0;
+  transform: translate(-50%, -100%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 15, 24, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  will-change: transform;
+}

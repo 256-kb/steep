@@ -11,6 +11,7 @@ const modules = [
   'src/terrain.js',
   'src/physics.js',
   'src/audio.js',
+  'src/net.js',
   'src/game.js'
 ];
 

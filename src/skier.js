@@ -297,6 +297,15 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(null);
     }
 
+    // Teinte personnalisée (joueurs distants) : veste + skis
+    const tintNodes = [torso, lUpperArm, rUpperArm, lSki, rSki];
+    const tintBackup = tintNodes.map(n => n.color.slice());
+    function setTint(jacket, ski) {
+      for (let i = 0; i < tintNodes.length; i++) {
+        tintNodes[i].color = (i < 3 ? jacket : ski) || tintBackup[i];
+      }
+    }
+
     function getSkiContactWorld(isLeft) {
       const m = (isLeft ? lSki : rSki).worldMatrix;
       return [m[12], m[13], m[14]];
@@ -307,6 +316,7 @@ const AlpineSkier = (() => {
       updateWorldMatrices,
       render,
       renderShadow,
+      setTint,
       getSkiContactWorld
     };
   }

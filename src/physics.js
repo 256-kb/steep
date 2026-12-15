@@ -1,5 +1,40 @@
 /* src/physics.js — Fluid freeride ski physics with deformable powder snow sink, buoying, and gentle recovery */
 const AlpinePhysics = (() => {
+  function basisFromState(state, outMat) {
+    const sinT = Math.sin(state.theta);
+    const cosT = Math.cos(state.theta);
+    let fx = sinT, fy = 0, fz = -cosT;
+    let rx = cosT, ry = 0, rz = sinT;
+    let ux = 0, uy = 1, uz = 0;
+
+    if (state.grounded) {
+      ux = state.groundNormal[0];
+      uy = state.groundNormal[1];
+      uz = state.groundNormal[2];
+      const fDotU = fx * ux + fz * uz;
+      fx -= fDotU * ux;
+      fy -= fDotU * uy;
+      fz -= fDotU * uz;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl; fy /= fl; fz /= fl;
+      rx = fy * uz - fz * uy;
+      ry = fz * ux - fx * uz;
+      rz = fx * uy - fy * ux;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl; ry /= rl; rz /= rl;
+    }
+
+    // Sink physical root into deformed snow trough (-state.snowSink * 0.38)
+    const py = state.y - state.snowSink * 0.32;
+    AlpineMath.mat4FromBasis(outMat, rx, ry, rz, ux, uy, uz, fx, fy, fz, state.x, py, state.z);
+    if (!state.grounded) {
+      if (state.airSpin !== 0) AlpineMath.mat4RotateY(outMat, outMat, -state.airSpin);
+      if (state.airFlip !== 0) AlpineMath.mat4RotateX(outMat, outMat, state.airFlip);
+    }
+    return outMat;
+  }
+
+
   function createEngine(callbacks) {
     const state = {
       x: 0,
@@ -293,39 +328,7 @@ const AlpinePhysics = (() => {
       }
     }
 
-    function getSkierWorldBasis(outMat) {
-      const sinT = Math.sin(state.theta);
-      const cosT = Math.cos(state.theta);
-      let fx = sinT, fy = 0, fz = -cosT;
-      let rx = cosT, ry = 0, rz = sinT;
-      let ux = 0, uy = 1, uz = 0;
-
-      if (state.grounded) {
-        ux = state.groundNormal[0];
-        uy = state.groundNormal[1];
-        uz = state.groundNormal[2];
-        const fDotU = fx * ux + fz * uz;
-        fx -= fDotU * ux;
-        fy -= fDotU * uy;
-        fz -= fDotU * uz;
-        const fl = Math.hypot(fx, fy, fz) || 1;
-        fx /= fl; fy /= fl; fz /= fl;
-        rx = fy * uz - fz * uy;
-        ry = fz * ux - fx * uz;
-        rz = fx * uy - fy * ux;
-        const rl = Math.hypot(rx, ry, rz) || 1;
-        rx /= rl; ry /= rl; rz /= rl;
-      }
-
-      // Sink physical root into deformed snow trough (-state.snowSink * 0.38)
-      const py = state.y - state.snowSink * 0.32;
-      AlpineMath.mat4FromBasis(outMat, rx, ry, rz, ux, uy, uz, fx, fy, fz, state.x, py, state.z);
-      if (!state.grounded) {
-        if (state.airSpin !== 0) AlpineMath.mat4RotateY(outMat, outMat, -state.airSpin);
-        if (state.airFlip !== 0) AlpineMath.mat4RotateX(outMat, outMat, state.airFlip);
-      }
-      return outMat;
-    }
+    function getSkierWorldBasis(outMat) { return basisFromState(state, outMat); }
 
     return {
       state,
@@ -335,5 +338,5 @@ const AlpinePhysics = (() => {
     };
   }
 
-  return { createEngine };
+  return { createEngine, basisFromState };
 })();

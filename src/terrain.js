@@ -9,22 +9,62 @@ const AlpineTerrain = (() => {
     return Math.sin(z * 0.0022) * 55.0 + Math.sin(z * 0.0009 + 1.3) * 35.0;
   }
 
+  // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
+  const MAPS = [
+    { id: 'snowpark', name: 'Snowpark', desc: 'Piste douce avec tremplins',
+      slope: 0.17, valleyHalf: 70, valleyW: 46, valleyH: 14, macro: 5, roll: 0.9, micro: 0.55, ridge: 22,
+      kick: 3.3, kickPeriod: 120, trees: 0.35, rocks: 0.25, chalets: 0.05 },
+    { id: 'easy', name: 'Easy', desc: 'Large piste douce, peu d\'obstacles',
+      slope: 0.16, valleyHalf: 62, valleyW: 46, valleyH: 14, macro: 9, roll: 1.2, micro: 0.8, ridge: 24,
+      kick: 0, kickPeriod: 150, trees: 0.5, rocks: 0.3, chalets: 0.10 },
+    { id: 'normal', name: 'Normal', desc: 'Vallée de poudreuse',
+      slope: 0.245, valleyHalf: 48, valleyW: 42, valleyH: 16.5, macro: 20, roll: 2.1, micro: 1.45, ridge: 38,
+      kick: 0, kickPeriod: 150, trees: 1.0, rocks: 1.0, chalets: 0.10 },
+    { id: 'hard', name: 'Hard', desc: 'Raide, étroit, arbres et rochers',
+      slope: 0.34, valleyHalf: 34, valleyW: 34, valleyH: 20, macro: 28, roll: 2.8, micro: 1.5, ridge: 52,
+      kick: 0, kickPeriod: 150, trees: 1.5, rocks: 1.6, chalets: 0.03 },
+    { id: 'extreme', name: 'Extreme', desc: 'Couloir vertigineux',
+      slope: 0.48, valleyHalf: 12, valleyW: 22, valleyH: 30, macro: 16, roll: 1.8, micro: 1.1, ridge: 74,
+      kick: 0, kickPeriod: 150, trees: 0.4, rocks: 2.2, chalets: 0 }
+  ];
+  let map = MAPS[2]; // Normal par défaut
+  let mapIdx = 2;
+  function setMap(i) {
+    mapIdx = ((i % MAPS.length) + MAPS.length) % MAPS.length;
+    map = MAPS[mapIdx];
+    cellCache.clear();
+  }
+  function getMapIndex() { return mapIdx; }
+
   // Exact match to SHARED_NOISE_GLSL mountainHeight()
   function getHeight(x, z, lodDist = 0) {
-    const baseY = 600.0 + z * 0.245;
+    const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
 
-    const wallT = Math.max(0.0, absDx - 48.0);
-    const valleyU = Math.pow(wallT / 42.0, 1.75) * 16.5;
+    const wallT = Math.max(0.0, absDx - map.valleyHalf);
+    const valleyU = Math.pow(wallT / map.valleyW, 1.75) * map.valleyH;
 
-    const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * 20.0;
-    const rollers = Math.sin(z * 0.026 + x * 0.012) * 2.1 * (1.0 - AlpineMath.smoothstep(45.0, 110.0, absDx));
+    const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * map.macro;
+    const rollers = Math.sin(z * 0.026 + x * 0.012) * map.roll * (1.0 - AlpineMath.smoothstep(map.valleyHalf - 3.0, map.valleyHalf + 62.0, absDx));
     const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
-    const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * 1.45 * detailAmp;
-    const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * 38.0 * AlpineMath.smoothstep(55.0, 155.0, absDx);
+    const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * map.micro * detailAmp;
+    const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
 
-    return baseY + valleyU + macro + rollers + micro + ridge;
+    let kick = 0.0;
+    if (map.kick > 0) {
+      const u = z - Math.floor(z / map.kickPeriod) * map.kickPeriod;
+      const prof = AlpineMath.smoothstep(0.0, 3.0, u) * (1.0 - AlpineMath.smoothstep(3.0, 19.0, u));
+      kick = prof * map.kick * (1.0 - AlpineMath.smoothstep(10.0, 26.0, absDx));
+    }
+
+    return baseY + valleyU + macro + rollers + micro + ridge + kick;
+  }
+
+  function uploadMapUniforms(gl, loc) {
+    gl.uniform4f(loc.uMapA, map.slope, map.valleyHalf, map.valleyW, map.valleyH);
+    gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
+    gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, 0, 0);
   }
 
   function getSample(x, z) {
@@ -131,7 +171,7 @@ const AlpineTerrain = (() => {
     const z0 = cz * CELL_SIZE;
 
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
-    const treeTries = 7;
+    const treeTries = Math.round(7 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
@@ -152,7 +192,7 @@ const AlpineTerrain = (() => {
     }
 
     // Anchored Granite Boulders
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0, nRocks = Math.round(2 * map.rocks); i < nRocks; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
       if (Math.abs(z + 20) < 34 && Math.abs(x - centerX(z)) < 18) continue;
@@ -170,7 +210,7 @@ const AlpineTerrain = (() => {
     }
 
     // Occasional quiet Alpine Chalet on flat valley shelves
-    if (rng() < 0.10) {
+    if (rng() < map.chalets) {
       const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
       const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
       const distCenter = Math.abs(x - centerX(z));
@@ -214,6 +254,10 @@ const AlpineTerrain = (() => {
     CELL_SIZE,
     centerX,
     getHeight,
+    MAPS,
+    setMap,
+    getMapIndex,
+    uploadMapUniforms,
     getSample,
     getAltitudeMeters,
     createFollowerGrid,

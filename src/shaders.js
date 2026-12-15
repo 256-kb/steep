@@ -50,21 +50,32 @@ const AlpineShaders = (() => {
       return sin(z * 0.0022) * 55.0 + sin(z * 0.0009 + 1.3) * 35.0;
     }
 
+    uniform vec4 uMapA; // slope, valleyHalf, valleyWidth, valleyHeight
+    uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
+    uniform vec4 uMapC; // kickerAmp, kickerPeriod, 0, 0
+
     float mountainHeight(vec2 xz, float lodDist) {
-      float baseY = 600.0 + xz.y * 0.245;
+      float baseY = 600.0 + xz.y * uMapA.x;
       float dx = xz.x - centerX(xz.y);
       float absDx = abs(dx);
 
-      float wallT = max(0.0, absDx - 48.0);
-      float valleyU = pow(wallT / 42.0, 1.75) * 16.5;
+      float wallT = max(0.0, absDx - uMapA.y);
+      float valleyU = pow(wallT / uMapA.z, 1.75) * uMapA.w;
 
-      float macro = fbm2D(xz * 0.006) * 20.0;
-      float rollers = sin(xz.y * 0.026 + xz.x * 0.012) * 2.1 * (1.0 - smoothstep(45.0, 110.0, absDx));
+      float macro = fbm2D(xz * 0.006) * uMapB.x;
+      float rollers = sin(xz.y * 0.026 + xz.x * 0.012) * uMapB.y * (1.0 - smoothstep(uMapA.y - 3.0, uMapA.y + 62.0, absDx));
       float detailAmp = 1.0 - smoothstep(120.0, 380.0, lodDist);
-      float micro = fbm2D(xz * 0.028) * 1.45 * detailAmp;
-      float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * 38.0 * smoothstep(55.0, 155.0, absDx);
+      float micro = fbm2D(xz * 0.028) * uMapB.z * detailAmp;
+      float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
 
-      return baseY + valleyU + macro + rollers + micro + ridge;
+      float kick = 0.0;
+      if (uMapC.x > 0.0) {
+        float u = mod(xz.y, uMapC.y);
+        float prof = smoothstep(0.0, 3.0, u) * (1.0 - smoothstep(3.0, 19.0, u));
+        kick = prof * uMapC.x * (1.0 - smoothstep(10.0, 26.0, absDx));
+      }
+
+      return baseY + valleyU + macro + rollers + micro + ridge + kick;
     }
   `;
 

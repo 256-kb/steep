@@ -20,6 +20,14 @@
         <h1 class="menu-title">POUDREUSE</h1>
         <p class="menu-sub">Ski libre en haute montagne</p>
 
+        <div class="theme-pills" id="menu-maps" role="group" aria-label="Carte">
+          <button type="button" class="pill" data-map="0">Snowpark</button>
+          <button type="button" class="pill" data-map="1">Easy</button>
+          <button type="button" class="pill active" data-map="2">Normal</button>
+          <button type="button" class="pill" data-map="3">Hard</button>
+          <button type="button" class="pill" data-map="4">Extreme</button>
+        </div>
+
         <div class="theme-pills" id="menu-themes" role="group" aria-label="Thème visuel">
           <button type="button" class="pill active" data-theme="0">Zénith</button>
           <button type="button" class="pill" data-theme="1">Golden Hour</button>
@@ -29,10 +37,24 @@
         </div>
 
         <button type="button" class="btn-ski" id="btn-play">Skier</button>
+
+        <div id="mp-panel" class="mp-panel hidden">
+          <div class="mp-row">
+            <input id="mp-name" type="text" maxlength="14" placeholder="Pseudo" autocomplete="off" spellcheck="false" />
+            <input id="mp-code" type="text" maxlength="12" placeholder="CODE" autocomplete="off" spellcheck="false" />
+            <button type="button" class="mini-btn" id="mp-gen">Nouveau code</button>
+          </div>
+          <div class="mp-row">
+            <button type="button" class="mini-btn mp-primary" id="mp-join">Rejoindre / créer la session</button>
+            <button type="button" class="mini-btn hidden" id="mp-leave">Quitter</button>
+          </div>
+          <div class="mp-status" id="mp-status">Même code = même session. Partage ton code à tes amis.</div>
+        </div>
       </div>
 
       <footer class="menu-bottom">
         <div class="menu-settings">
+          <button type="button" class="mini-btn" id="btn-mp">Multijoueur</button>
           <button type="button" class="mini-btn" id="btn-quality">Qualité : Auto</button>
           <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
         </div>
@@ -44,6 +66,7 @@
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
         <span class="hud-fps num" id="hud-fps">60 fps</span>
+        <span class="hud-session hidden" id="hud-session"></span>
         <div class="hud-actions">
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
@@ -63,6 +86,8 @@
         <span class="hud-hint" id="hud-hint">T Thème • C Caméra • R Recentrer</span>
       </div>
     </section>
+
+    <div id="nametags"></div>
 
     <!-- TACTILE DISCRET -->
     <div id="touch-ui" class="hidden">

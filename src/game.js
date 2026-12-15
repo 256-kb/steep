@@ -108,10 +108,10 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
-      shadowTerrain: getUniforms(progs.shadowTerrain, ['uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
+      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity'])
@@ -272,8 +272,8 @@ const AlpineGame = (() => {
     }
 
     // Toroidal Clear & Continuous Ski Stamping Helpers
+    const remotes = new Map(); // joueurs distants (multijoueur P2P)
     let prevClearX = 0, prevClearZ = -20;
-    let prevSkiL = null, prevSkiR = null;
 
     function resetSnowDeform(cx, cz) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
@@ -284,8 +284,9 @@ const AlpineGame = (() => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       prevClearX = cx;
       prevClearZ = cz;
-      prevSkiL = null;
-      prevSkiR = null;
+      localTrk.L = null;
+      localTrk.R = null;
+      for (const r of remotes.values()) { r.trk.L = null; r.trk.R = null; }
     }
 
     function clearToroidSpan(axis, w0, w1, fixedX0, fixedX1) {
@@ -371,24 +372,26 @@ const AlpineGame = (() => {
       }
     }
 
-    function stampSkis(st) {
+    const localTrk = { L: null, R: null };
+    function stampSkis(st, model = skierModel, trk = localTrk) {
       if (!st.grounded) {
-        prevSkiL = null;
-        prevSkiR = null;
+        trk.L = null;
+        trk.R = null;
         return;
       }
-      const curL = skierModel.getSkiContactWorld(true);
-      const curR = skierModel.getSkiContactWorld(false);
-      if (!prevSkiL || !prevSkiR) {
-        prevSkiL = curL;
-        prevSkiR = curR;
+      const curL = model.getSkiContactWorld(true);
+      const curR = model.getSkiContactWorld(false);
+      if (!trk.L || !trk.R) {
+        trk.L = curL;
+        trk.R = curR;
         return;
       }
+      const prevSkiL = trk.L, prevSkiR = trk.R;
 
       const dL = Math.hypot(curL[0] - prevSkiL[0], curL[2] - prevSkiL[2]);
       const dR = Math.hypot(curR[0] - prevSkiR[0], curR[2] - prevSkiR[2]);
       if (dL < 0.04 && dR < 0.04) return;
-      if (dL > 8 || dR > 8) { prevSkiL = curL; prevSkiR = curR; return; }
+      if (dL > 8 || dR > 8) { trk.L = curL; trk.R = curR; return; }
 
       const depth = AlpineMath.clamp(0.45 + st.snowSink * 1.65 + st.compression * 0.45, 0.34, 0.98) * (st.powderDepth > 0.05 ? 1 : 0.3);
       const berm  = AlpineMath.clamp(0.38 + st.carveAbs * 0.52 + st.brake * 0.55 + st.compression * 0.35, 0.25, 1.0);
@@ -413,8 +416,8 @@ const AlpineGame = (() => {
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-      prevSkiL = curL;
-      prevSkiR = curR;
+      trk.L = curL;
+      trk.R = curR;
     }
 
     // Physics + Callbacks
@@ -509,6 +512,7 @@ const AlpineGame = (() => {
       AlpineAudio.init();
       mode = 'play';
       physics.reset(true);
+      offsetSpawn();
       resetSnowDeform(physics.state.x, physics.state.z);
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
@@ -554,11 +558,189 @@ const AlpineGame = (() => {
       el.btnSound.textContent = m ? 'Son : Coupé' : 'Son : Activé';
     });
 
+    // ===== Cartes =====
+    let mapIdx = 2;
+    function applyMap(i, silent) {
+      mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
+      AlpineTerrain.setMap(mapIdx);
+      document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
+      physics.reset(true);
+      offsetSpawn();
+      resetSnowDeform(physics.state.x, physics.state.z);
+      camPos[0] = physics.state.x; camPos[1] = physics.state.y + 4; camPos[2] = physics.state.z + 6;
+      if (!silent && AlpineNet.isActive()) AlpineNet.sendMeta();
+    }
+    function offsetSpawn() {
+      if (!AlpineNet.isActive()) return;
+      const st = physics.state;
+      st.x += (Math.random() - 0.5) * 7;
+      st.y = AlpineTerrain.getHeight(st.x, st.z, 0);
+    }
+    document.querySelectorAll('#menu-maps .pill').forEach(btn => {
+      btn.addEventListener('click', () => applyMap(Number(btn.dataset.map)));
+    });
+
+    // ===== Multijoueur P2P =====
+    const PLAYER_COLORS = [
+      [0.20, 0.50, 0.90], [0.18, 0.72, 0.45], [0.92, 0.75, 0.18], [0.65, 0.35, 0.85],
+      [0.90, 0.30, 0.50], [0.15, 0.75, 0.80], [0.95, 0.55, 0.15], [0.60, 0.65, 0.70]
+    ];
+    const mpEl = {
+      panel: document.getElementById('mp-panel'),
+      name: document.getElementById('mp-name'),
+      code: document.getElementById('mp-code'),
+      status: document.getElementById('mp-status'),
+      join: document.getElementById('mp-join'),
+      leave: document.getElementById('mp-leave'),
+      hud: document.getElementById('hud-session'),
+      tags: document.getElementById('nametags')
+    };
+    try {
+      mpEl.name.value = localStorage.getItem('poudreuse.name') || '';
+      mpEl.code.value = localStorage.getItem('poudreuse.code') || '';
+    } catch (_) {}
+
+    function hashStr(str) { let h = 7; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
+    function pack(st) {
+      const r = (v) => Math.round(v * 1000) / 1000;
+      return [r(st.x), r(st.y), r(st.z), r(st.theta), r(st.vx), r(st.vy), r(st.vz), st.grounded ? 1 : 0, st.tuck ? 1 : 0,
+        r(st.carveTilt), r(st.carveAbs), r(st.steer), r(st.brake), r(st.brakeYaw), r(st.compression), r(st.chargeJump),
+        r(st.snowSink), r(st.tumbling), r(st.airSpin), r(st.airFlip), r(st.groundNormal[0]), r(st.groundNormal[1]), r(st.groundNormal[2]), r(st.speedKmh)];
+    }
+    function newRemoteState() {
+      return { x: 0, y: 0, z: 0, theta: 0, vx: 0, vy: 0, vz: 0, grounded: true, tuck: false, carveTilt: 0, carveAbs: 0, steer: 0,
+        brake: 0, brakeYaw: 0, compression: 0, chargeJump: 0, snowSink: 0.08, snowSinkVel: 0, tumbling: 0, airSpin: 0, airFlip: 0,
+        groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false };
+    }
+    function getRemote(id, name) {
+      let r = remotes.get(id);
+      if (!r) {
+        if (remotes.size >= 8) return null;
+        const col = PLAYER_COLORS[hashStr(id) % PLAYER_COLORS.length];
+        const tag = document.createElement('div');
+        tag.className = 'nametag';
+        tag.style.display = 'none';
+        mpEl.tags.appendChild(tag);
+        r = {
+          id, name: name || 'Skieur', model: AlpineSkier.buildHierarchy(gl), st: newRemoteState(), tgt: null, last: 0,
+          basis: AlpineMath.mat4Create(), tag, col, ski: col.map(c => Math.min(1, c * 0.8 + 0.1)), trk: { L: null, R: null }, seen: false
+        };
+        tag.textContent = r.name;
+        tag.style.borderColor = `rgb(${col.map(c => Math.round(c * 255)).join(',')})`;
+        remotes.set(id, r);
+      }
+      if (name) { r.name = name; r.tag.textContent = name; }
+      return r;
+    }
+    function removeRemote(id) {
+      const r = remotes.get(id);
+      if (!r) return;
+      r.tag.remove();
+      remotes.delete(id);
+    }
+    function onRemoteState(id, d) {
+      const r = getRemote(id);
+      if (!r || d.length < 24) return;
+      r.tgt = d;
+      r.last = performance.now();
+      if (!r.seen) {
+        r.seen = true;
+        const st = r.st;
+        st.x = d[0]; st.y = d[1]; st.z = d[2]; st.theta = d[3];
+      }
+    }
+    function updateRemotes(dt, now) {
+      for (const r of remotes.values()) {
+        const d = r.tgt;
+        if (!d || now - r.last > 3000) { r.active = false; continue; }
+        r.active = true;
+        const st = r.st;
+        const age = Math.min(0.25, (now - r.last) * 0.001);
+        const k = 1 - Math.exp(-14 * dt);
+        const tx = d[0] + d[4] * age, tz = d[2] + d[6] * age;
+        st.x += (tx - st.x) * k;
+        st.z += (tz - st.z) * k;
+        const grounded = d[7] > 0.5;
+        const ty = grounded ? AlpineTerrain.getHeight(st.x, st.z, 0) : d[1] + d[5] * age;
+        st.y += (ty - st.y) * (grounded ? 1 : k);
+        st.theta += AlpineMath.wrapAngle(d[3] - st.theta) * k;
+        st.vx = d[4]; st.vy = d[5]; st.vz = d[6];
+        st.grounded = grounded; st.tuck = d[8] > 0.5;
+        const kk = 1 - Math.exp(-10 * dt);
+        st.carveTilt += (d[9] - st.carveTilt) * kk; st.carveAbs += (d[10] - st.carveAbs) * kk;
+        st.steer += (d[11] - st.steer) * kk; st.brake = d[12]; st.brakeYaw = d[13];
+        st.compression += (d[14] - st.compression) * kk; st.chargeJump = d[15];
+        st.snowSink += (d[16] - st.snowSink) * kk; st.tumbling = d[17];
+        st.airSpin = d[18]; st.airFlip = d[19];
+        st.groundNormal[0] += (d[20] - st.groundNormal[0]) * kk;
+        st.groundNormal[1] += (d[21] - st.groundNormal[1]) * kk;
+        st.groundNormal[2] += (d[22] - st.groundNormal[2]) * kk;
+        st.speedKmh = d[23];
+        st.runTime += dt * Math.min(8, st.speedKmh * 0.1);
+        r.model.updatePose(st, dt);
+        AlpinePhysics.basisFromState(st, r.basis);
+        r.model.updateWorldMatrices(r.basis);
+      }
+    }
+    function mpStatusText(s) {
+      if (!AlpineNet.isActive()) return;
+      const n = s.peers;
+      const txt = n > 0 ? `${n + 1} joueurs connectés` : (s.trackers > 0 ? 'En attente d’autres joueurs…' : 'Connexion au réseau…');
+      mpEl.status.textContent = `Session ${AlpineNet.code()} • ${txt}`;
+      mpEl.hud.textContent = `Session ${AlpineNet.code()} · ${n + 1} 👥`;
+    }
+    function mpJoin() {
+      if (!AlpineNet.supported) { mpEl.status.textContent = 'WebRTC indisponible sur ce navigateur.'; return; }
+      const code = AlpineNet.normCode(mpEl.code.value);
+      if (code.length < 3) { mpEl.status.textContent = 'Entre un code de 3 caractères minimum (ou « Nouveau code »).'; return; }
+      const name = AlpineNet.cleanName(mpEl.name.value);
+      mpEl.code.value = code;
+      mpEl.name.value = name === 'Skieur' && !mpEl.name.value ? '' : name;
+      try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
+      mpEl.status.textContent = 'Connexion…';
+      AlpineNet.join(code, {
+        name,
+        getMeta: () => ({ map: mapIdx }),
+        onStatus: mpStatusText,
+        onHello: (id, info) => {
+          getRemote(id, info.name);
+          const m = info.meta && info.meta.map;
+          if (typeof m === 'number' && m !== mapIdx) {
+            if (id < AlpineNet.myId()) applyMap(m, false);
+            else AlpineNet.sendMeta();
+          }
+        },
+        onState: onRemoteState,
+        onLeave: removeRemote
+      }).then(ok => {
+        if (!ok) return;
+        mpEl.join.classList.add('hidden');
+        mpEl.leave.classList.remove('hidden');
+        mpEl.hud.classList.remove('hidden');
+        mpEl.hud.textContent = `Session ${code}`;
+      });
+    }
+    function mpLeave() {
+      AlpineNet.leave();
+      for (const id of [...remotes.keys()]) removeRemote(id);
+      mpEl.join.classList.remove('hidden');
+      mpEl.leave.classList.add('hidden');
+      mpEl.hud.classList.add('hidden');
+      mpEl.status.textContent = 'Session quittée.';
+    }
+    document.getElementById('btn-mp').addEventListener('click', () => mpEl.panel.classList.toggle('hidden'));
+    document.getElementById('mp-gen').addEventListener('click', () => { mpEl.code.value = AlpineNet.generateCode(); });
+    mpEl.join.addEventListener('click', mpJoin);
+    mpEl.leave.addEventListener('click', mpLeave);
+    mpEl.code.addEventListener('keydown', (e) => { if (e.code === 'Enter') mpJoin(); });
+    let netTimer = 0;
+
     // Inputs
     const keys = new Set();
     const touchState = { left: false, right: false, up: false, down: false, jump: false };
 
     window.addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT') return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
@@ -575,7 +757,7 @@ const AlpineGame = (() => {
       if (e.code === 'Escape' && mode === 'play') backToMenu();
     });
 
-    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('keyup', (e) => { if (e.target && e.target.tagName === 'INPUT') return; keys.delete(e.code); });
 
     document.querySelectorAll('#touch-ui .touch-circle').forEach(btn => {
       const k = btn.dataset.k;
@@ -774,6 +956,13 @@ const AlpineGame = (() => {
         }
       }
 
+      // Multijoueur : envoi 15 Hz + mise à jour des joueurs distants
+      if (mode === 'play' && AlpineNet.isActive()) {
+        netTimer += dt;
+        if (netTimer >= 0.066) { netTimer = 0; AlpineNet.sendState(pack(st)); }
+      }
+      if (remotes.size) updateRemotes(dt, performance.now());
+
       // Skier matrices & 3D powder deformation stamping
       physics.getSkierWorldBasis(skierBasis);
       skierModel.updatePose(st, dt);
@@ -782,6 +971,12 @@ const AlpineGame = (() => {
       if (mode === 'play') {
         updateToroidWindow(st.x, st.z);
         stampSkis(st);
+        for (const r of remotes.values()) {
+          if (!r.active) continue;
+          const dxr = r.st.x - st.x, dzr = r.st.z - st.z;
+          if (dxr * dxr + dzr * dzr < 1225) stampSkis(r.st, r.model, r.trk);
+          else { r.trk.L = null; r.trk.R = null; }
+        }
       }
 
       // Camera
@@ -865,6 +1060,7 @@ const AlpineGame = (() => {
       gl.bindTexture(gl.TEXTURE_2D, noiseTex);
 
       gl.useProgram(progs.shadowTerrain);
+      AlpineTerrain.uploadMapUniforms(gl, U.shadowTerrain);
       gl.uniform2f(U.shadowTerrain.uAnchorXZ, anchorX, anchorZ);
       gl.uniform3f(U.shadowTerrain.uSkierPos, st.x, st.y, st.z);
       gl.uniformMatrix4fv(U.shadowTerrain.uLightViewProj, false, lVpMat);
@@ -874,6 +1070,7 @@ const AlpineGame = (() => {
 
       gl.useProgram(progs.shadowStd);
       skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
+      for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
 
       gl.useProgram(progs.shadowProp);
       gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
@@ -926,6 +1123,7 @@ const AlpineGame = (() => {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
       gl.useProgram(progs.terrain);
+      AlpineTerrain.uploadMapUniforms(gl, U.terrain);
       gl.uniform2f(U.terrain.uAnchorXZ, anchorX, anchorZ);
       gl.uniform3f(U.terrain.uSkierPos, st.x, st.y, st.z);
       gl.uniformMatrix4fv(U.terrain.uViewProj, false, vpMat);
@@ -995,6 +1193,11 @@ const AlpineGame = (() => {
       gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
       gl.uniform1i(U.skier.uShadowTaps, q.shadowTaps);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
+      for (const r of remotes.values()) {
+        if (!r.active) continue;
+        r.model.setTint(r.col, r.ski);
+        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
+      }
 
       // 2E. Soft Powder Spray Particles
       gl.disable(gl.CULL_FACE);
@@ -1020,6 +1223,28 @@ const AlpineGame = (() => {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
+
+      // Pseudos au-dessus des joueurs distants
+      if (remotes.size) {
+        const tw = el.hud.clientWidth || window.innerWidth, th = el.hud.clientHeight || window.innerHeight;
+        for (const r of remotes.values()) {
+          let show = false;
+          if (r.active && mode === 'play') {
+            const wx = r.st.x, wy = r.st.y + 2.3, wz = r.st.z;
+            const cx = vpMat[0] * wx + vpMat[4] * wy + vpMat[8] * wz + vpMat[12];
+            const cy = vpMat[1] * wx + vpMat[5] * wy + vpMat[9] * wz + vpMat[13];
+            const cw2 = vpMat[3] * wx + vpMat[7] * wy + vpMat[11] * wz + vpMat[15];
+            const dist = Math.hypot(wx - camPos[0], wy - camPos[1], wz - camPos[2]);
+            if (cw2 > 0.2 && dist < 260) {
+              const px = (cx / cw2 * 0.5 + 0.5) * tw, py = (1 - (cy / cw2 * 0.5 + 0.5)) * th;
+              r.tag.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
+              r.tag.style.opacity = String(Math.max(0.35, 1 - dist / 260));
+              show = true;
+            }
+          }
+          r.tag.style.display = show ? 'block' : 'none';
+        }
+      }
 
       // Minimal HUD update
       if (mode === 'play') {
