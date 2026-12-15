@@ -1337,17 +1337,24 @@ const AlpineShaders = (() => {
       float h = baseY + alpineRidge(horiz, freq, seed) * amp;
       if (elev >= h) return sky;
       vec2 tang = vec2(-horiz.y, horiz.x);
-      float eps = 0.012;
-      float hL = baseY + alpineRidge(normalize(horiz - tang * eps), freq, seed) * amp;
-      float hR = baseY + alpineRidge(normalize(horiz + tang * eps), freq, seed) * amp;
+      float depthFromPeak = clamp((h - elev) / max(amp * 0.9, 0.02), 0.0, 1.0);
+      // Diagonal ridge spurs & couloirs (eliminates vertical striping!)
+      float eps = 0.016;
+      vec2 spurH = normalize(horiz + tang * (depthFromPeak * 0.14 * sin(seed + horiz.x * 7.0)));
+      float hL = baseY + alpineRidge(normalize(spurH - tang * eps), freq, seed) * amp;
+      float hR = baseY + alpineRidge(normalize(spurH + tang * eps), freq, seed) * amp;
       float slopeX = (hR - hL) / (2.0 * eps);
-      // Approximate 3D mountain facet normal facing viewer + tilted left/right along ridge
-      vec3 mN = normalize(vec3(-horiz.x * 0.65 - tang.x * slopeX * 2.2, 0.52, -horiz.y * 0.65 - tang.y * slopeX * 2.2));
+      // 2D diagonal facet normal perturbation for realistic alpine couloirs & snow faces
+      vec2 fUv = vec2(atan(horiz.x, horiz.y) * (freq * 4.5) + elev * 14.0, elev * 24.0 + seed);
+      float fA = noise2Sky(fUv);
+      float fB = noise2Sky(fUv + vec2(0.18, 0.0));
+      float facetSlope = (fB - fA) * 5.5;
+      float combSlope = mix(slopeX, facetSlope, smoothstep(0.05, 0.65, depthFromPeak));
+      vec3 mN = normalize(vec3(-horiz.x * 0.65 - tang.x * combSlope * 1.9, 0.56, -horiz.y * 0.65 - tang.y * combSlope * 1.9));
       float sunLit = clamp(dot(mN, sunDir) * 0.85 + 0.25, 0.0, 1.0);
-      float depthFromPeak = clamp((h - elev) / max(amp * 0.85, 0.02), 0.0, 1.0);
 
       // Snow on ridges/upper faces, dark granite rock on steep facets, dark pine greenery on lower foothills
-      float detail = noise2Sky(horiz * (freq * 6.5) + vec2(elev * 38.0, seed));
+      float detail = fA * 0.65 + noise2Sky(fUv * 2.6 + vec2(3.1, -1.7)) * 0.35;
       float snowMask = smoothstep(0.32, 0.72, 1.0 - depthFromPeak * 0.55 + (detail - 0.5) * 0.45 + sunLit * 0.22);
       vec3 rockCol = mix(vec3(0.22, 0.25, 0.30), vec3(0.36, 0.38, 0.42), detail);
       vec3 forestCol = vec3(0.10, 0.18, 0.15);
