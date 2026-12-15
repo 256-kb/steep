@@ -98,7 +98,10 @@ const AlpineShaders = (() => {
         float macro = fbm2D(xz * 0.0026) * 20.0 * tSlope;
         float detailAmp = 1.0 - smoothstep(90.0, 240.0, lodDist);
         float micro = fbm2D(xz * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(xz) * 0.65);
-        return 1120.0 + mainDrop + arete + rockCrest + macro + micro;
+        // Massifs alpins 3D réels tout autour à l'horizon (Distant Horizons jusqu'à 8.5 km!)
+        float farRing = smoothstep(580.0, 1450.0, r);
+        float farPeaks = (ridged2D(xz * 0.00062 + vec2(3.1, -2.4)) * 780.0 + ridged2D(xz * 0.0014 - vec2(1.8, 4.2)) * 280.0 - 180.0) * farRing;
+        return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
       }
       float baseY = 600.0 + xz.y * uMapA.x;
       float dx = xz.x - centerX(xz.y);
@@ -124,7 +127,10 @@ const AlpineShaders = (() => {
         cliff = (cIdx + smoothstep(0.0, 16.0, cu)) * uMapC.z;
       }
 
-      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff;
+      // Hautes chaînes alpines 3D réelles au-delà de la vallée (Distant Horizons 8.5 km!)
+      float farMtn = smoothstep(260.0, 900.0, absDx);
+      float farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
+      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif;
     }
   `;
 
@@ -264,60 +270,6 @@ const AlpineShaders = (() => {
       );
     }
 
-    float alpineRidge(vec2 dirXZ, float freq, float seed) {
-      vec2 p = dirXZ * freq + vec2(seed, seed * 0.73);
-      float n1 = 1.0 - abs(noise2Sky(p) * 2.0 - 1.0);
-      float n2 = 1.0 - abs(noise2Sky(p * 2.3 + vec2(3.1, 1.7)) * 2.0 - 1.0);
-      float n3 = 1.0 - abs(noise2Sky(p * 5.2 + vec2(7.4, 2.9)) * 2.0 - 1.0);
-      float n4 = 1.0 - abs(noise2Sky(p * 11.0 + vec2(1.9, 6.3)) * 2.0 - 1.0);
-      return pow(n1, 1.35) * 0.56 + pow(n2, 1.4) * 0.26 + n3 * 0.12 + n4 * 0.06;
-    }
-
-    vec3 shadeMountainLayer(vec3 sky, vec2 horiz, float elev, float freq, float seed, float baseY, float amp, float haze, vec3 sunDir, vec3 sunCol, vec3 zenCol, vec3 horCol, float nightF, float whiteF, bool hasForest) {
-      float h = baseY + alpineRidge(horiz, freq, seed) * amp;
-      if (elev >= h) return sky;
-      vec2 tang = vec2(-horiz.y, horiz.x);
-      float depthFromPeak = clamp((h - elev) / max(amp * 0.9, 0.02), 0.0, 1.0);
-      // Diagonal ridge spurs & couloirs (eliminates vertical striping!)
-      float eps = 0.016;
-      vec2 spurH = normalize(horiz + tang * (depthFromPeak * 0.14 * sin(seed + horiz.x * 7.0)));
-      float hL = baseY + alpineRidge(normalize(spurH - tang * eps), freq, seed) * amp;
-      float hR = baseY + alpineRidge(normalize(spurH + tang * eps), freq, seed) * amp;
-      float slopeX = (hR - hL) / (2.0 * eps);
-      // 2D diagonal facet normal perturbation for realistic alpine couloirs & snow faces
-      vec2 fUv = vec2(atan(horiz.x, horiz.y) * (freq * 4.5) + elev * 14.0, elev * 24.0 + seed);
-      float fA = noise2Sky(fUv);
-      float fB = noise2Sky(fUv + vec2(0.18, 0.0));
-      float facetSlope = (fB - fA) * 5.5;
-      float combSlope = mix(slopeX, facetSlope, smoothstep(0.05, 0.65, depthFromPeak));
-      vec3 mN = normalize(vec3(-horiz.x * 0.65 - tang.x * combSlope * 1.9, 0.56, -horiz.y * 0.65 - tang.y * combSlope * 1.9));
-      float sunLit = clamp(dot(mN, sunDir) * 0.85 + 0.25, 0.0, 1.0);
-
-      // Snow on ridges/upper faces, dark granite rock on steep facets, dark pine greenery on lower foothills
-      float detail = fA * 0.65 + noise2Sky(fUv * 2.6 + vec2(3.1, -1.7)) * 0.35;
-      float snowMask = smoothstep(0.32, 0.72, 1.0 - depthFromPeak * 0.55 + (detail - 0.5) * 0.45 + sunLit * 0.22);
-      vec3 rockCol = mix(vec3(0.22, 0.25, 0.30), vec3(0.36, 0.38, 0.42), detail);
-      vec3 forestCol = vec3(0.10, 0.18, 0.15);
-      if (hasForest) {
-        float fBand = smoothstep(0.42, 0.85, depthFromPeak) * smoothstep(0.25, 0.65, detail);
-        rockCol = mix(rockCol, forestCol, fBand * 0.78);
-      }
-      vec3 snowCol = vec3(0.95, 0.97, 1.00);
-      vec3 albedo = mix(rockCol, snowCol, snowMask);
-
-      // Crisp sunlit snow vs deep atmospheric blue alpine shadow!
-      vec3 shadowTint = mix(zenCol * 0.46 + vec3(0.06, 0.10, 0.18), horCol * 0.62, 0.40);
-      vec3 litTint = mix(sunCol * 1.08, vec3(1.0, 0.98, 0.95), 0.28) * (1.0 - nightF * 0.55);
-      vec3 col = albedo * mix(shadowTint, litTint, smoothstep(0.18, 0.78, sunLit));
-
-      // Aerial perspective haze (stronger on farther ranges & lower valleys)
-      float valleyMist = smoothstep(0.55, 1.0, depthFromPeak) * 0.45;
-      float totalHaze = clamp(haze + valleyMist * (1.0 - haze) + whiteF * 0.65, 0.0, 0.95);
-      col = mix(col, horCol, totalHaze);
-      float edgeAA = smoothstep(h, h - 0.0028, elev);
-      return mix(sky, col, edgeAA);
-    }
-
     void main() {
       vec3 dir = normalize(vRayDir - uCamPos);
       float elev = clamp(dir.y, -0.25, 1.0);
@@ -360,12 +312,7 @@ const AlpineShaders = (() => {
         sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
       }
 
-      // 3-layer 360° sunlit & shadowed Alpine mountain panorama (Courchevel / Mont-Blanc horizon!)
-      vec3 nSun = normalize(uSunDir);
-      sky = shadeMountainLayer(sky, horiz, dir.y, 2.8, 11.4,  0.035, 0.165, 0.56, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, false);
-      sky = shadeMountainLayer(sky, horiz, dir.y, 4.4, 37.2,  0.002, 0.135, 0.34, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, true);
-      sky = shadeMountainLayer(sky, horiz, dir.y, 6.2, 71.9, -0.032, 0.105, 0.16, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, true);
-
+      // Pure atmospheric horizon (real 3D Distant Horizons mountains render over this out to 8.5 km!)
       fragColor = vec4(sky, 1.0);
     }
   `.trimStart();
@@ -518,13 +465,19 @@ const AlpineShaders = (() => {
       float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
       vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade);
 
-      // Smooth rock vs fresh powder snow blend (clean groomed snow on marked pistes)
+      // Realistic stratified Alpine granite cliffs & rock faces (exposed on steep slopes, zero rock on pistes)
       float steep = 1.0 - N.y;
-      float rockMask = smoothstep(0.15, 0.30, steep + (n1 - 0.5) * 0.05) * (1.0 - vPisteMask * 0.92);
-      vec3 rockCol = mix(vec3(0.20, 0.23, 0.29), vec3(0.38, 0.40, 0.44), n2 * 0.7 + 0.3);
-      // Touches de verdure alpine (mousse / pins nains) sur les flancs rocheux dégagés
-      float greenPatch = smoothstep(0.48, 0.78, snoise(uv * 0.045 + vec2(3.1, -2.4))) * smoothstep(0.40, 0.12, steep);
-      rockCol = mix(rockCol, vec3(0.14, 0.25, 0.16), greenPatch * 0.62);
+      float strata = sin(vWorldPos.y * 0.42 + snoise(uv * 0.03) * 4.5) * 0.5 + 0.5;
+      float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
+      float rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
+      vec3 graniteDark = vec3(0.17, 0.19, 0.24);
+      vec3 graniteMid  = vec3(0.34, 0.35, 0.38);
+      vec3 graniteWarm = vec3(0.46, 0.43, 0.39);
+      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.65 + n2 * 0.35);
+      rockCol = mix(rockCol, graniteWarm, smoothstep(0.55, 0.88, macroRock) * 0.55);
+      // Touches de verdure alpine sur les replats rocheux modérés
+      float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
+      rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
@@ -544,11 +497,13 @@ const AlpineShaders = (() => {
       // Subtle trough AO
       float troughAO = 1.0 - clamp(dCenter * 0.24, 0.0, 0.26);
 
-      // Clean powder sheen
+      // Crisp alpine snow sheen + subtle sunlit micro-crystal glints (close only = zero distant shimmer)
       vec3 H = normalize(L + V);
-      float spec = pow(max(dot(snowDetailN, H), 0.0), 32.0) * mix(0.22, 0.04, rockMask) * shadow;
-
-      vec3 color = uSunColor * (mix(wrap, ndotl, 0.65) * albedo + vec3(spec)) * shadow + hemi * albedo * troughAO;
+      float spec = pow(max(dot(snowDetailN, H), 0.0), 36.0) * mix(0.28, 0.06, rockMask) * shadow;
+      float glintFade = (1.0 - smoothstep(8.0, 32.0, distCam)) * (1.0 - rockMask) * shadow;
+      float glint = pow(snoise(uv * 5.2 + V.xz * 2.0), 10.0) * 0.65 * glintFade;
+      // Richer cool-blue ambient shadows contrasting against crisp sunlit snow
+      vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
 
       // Dynamic headlamp cone in Minuit theme illuminating snow tracks in crisp relief
       if (uHeadlampOn > 0.5) {
@@ -815,6 +770,71 @@ const AlpineShaders = (() => {
     }
   `.trimStart();
 
+
+  // 8. TRANSPARENT REFLECTIVE ALPINE LAKE WATER SHADER
+  const WATER_VS = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec2 aLocalXZ; // unit disc [-1..1]
+    layout(location = 1) in vec4 aInstPosScale; // x, y, z, radius
+    uniform mat4 uViewProj;
+    out vec3 vWorldPos;
+    out float vRadial;
+    void main() {
+      vRadial = length(aLocalXZ);
+      vec3 wp = vec3(aInstPosScale.x + aLocalXZ.x * aInstPosScale.w, aInstPosScale.y, aInstPosScale.z + aLocalXZ.y * aInstPosScale.w * 0.76);
+      vWorldPos = wp;
+      gl_Position = uViewProj * vec4(wp, 1.0);
+    }
+  `.trimStart();
+
+  const WATER_FS = `#version 300 es
+    precision highp float;
+    in vec3 vWorldPos;
+    in float vRadial;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uZenithColor;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uFogColor;
+    uniform float uFogDensity;
+    uniform float uTime;
+    out vec4 fragColor;
+
+    vec3 applyFog(vec3 color, vec3 wp, vec3 camPos, vec3 fogCol, float dens) {
+      float d = length(wp - camPos);
+      float f = 1.0 - exp(-pow(d * dens, 1.35));
+      return mix(color, fogCol, clamp(f, 0.0, 0.96));
+    }
+
+    void main() {
+      if (vRadial > 1.0) discard;
+      vec2 uv = vWorldPos.xz;
+      // Gentle wind ripples on the alpine lake
+      float r1 = sin(uv.x * 1.6 + uTime * 1.7 + uv.y * 0.9) * 0.032;
+      float r2 = cos(uv.y * 2.1 - uTime * 1.4 - uv.x * 1.1) * 0.026;
+      vec3 N = normalize(vec3(r1, 1.0, r2));
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 L = normalize(uSunDir);
+      vec3 R = reflect(-V, N);
+
+      // Fresnel sky reflection + crisp sun sparkle on ripples
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+      vec3 skyRefl = mix(uHorizonColor, uZenithColor, clamp(R.y * 1.6, 0.0, 1.0));
+      float sunGlint = pow(max(dot(R, L), 0.0), 96.0) * 1.8;
+
+      // Translucent emerald-turquoise water body (clearer at shallow shore, deeper in center)
+      float depth = smoothstep(1.0, 0.25, vRadial);
+      vec3 waterCol = mix(vec3(0.22, 0.56, 0.54), vec3(0.05, 0.26, 0.30), depth);
+      vec3 col = mix(waterCol, skyRefl, clamp(0.22 + fresnel * 0.72, 0.0, 0.94)) + uSunColor * sunGlint;
+      col = applyFog(col, vWorldPos, uCamPos, uFogColor, uFogDensity);
+
+      // Transparent shallow shoreline fading cleanly into the snow/bed
+      float alpha = smoothstep(1.0, 0.78, vRadial) * mix(0.50, 0.86, clamp(depth * 0.65 + fresnel * 0.5, 0.0, 1.0));
+      fragColor = vec4(col, alpha);
+    }
+  `.trimStart();
+
   function compileShader(gl, type, src, label) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, src);
@@ -854,7 +874,8 @@ const AlpineShaders = (() => {
       shadowTerrain: createProgram(gl, SHADOW_TERRAIN_VS, SHADOW_FS, 'shadowTerrain'),
       shadowProp: createProgram(gl, SHADOW_PROP_VS, SHADOW_FS, 'shadowProp'),
       skier: createProgram(gl, SKIER_VS, SKIER_FS, 'skier'),
-      particle: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'particle')
+      particle: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'particle'),
+      water: createProgram(gl, WATER_VS, WATER_FS, 'water')
     };
   }
 

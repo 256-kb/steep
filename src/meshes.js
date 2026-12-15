@@ -505,44 +505,87 @@ const AlpineMeshes = (() => {
 
 
   function createLakeMesh() {
+    // Berge enneigée + lit rocheux immergé + ponton en bois (la surface d'eau transparente est rendue par WATER_FS)
     const mb = new MeshBuilder();
-    const waterDeep = [0.09, 0.36, 0.38]; // vert-turquoise alpin profond
-    const waterMid  = [0.16, 0.48, 0.49]; // reflet ciel/eau claire
-    const iceRim    = [0.76, 0.88, 0.95]; // bordure glacée semi-gelée
-    const snowBank  = [0.92, 0.96, 1.00]; // berge enneigée
-    const wood      = [0.28, 0.20, 0.14];
+    const bedCol   = [0.14, 0.24, 0.25];
+    const snowBank = [0.92, 0.96, 1.00];
+    const wood     = [0.28, 0.20, 0.14];
     const segs = 18;
-    const rx = 18.0, rz = 13.0;
+    const rx = 18.0, rz = 13.7;
 
-    // Centre eau profonde réfléchissante + anneau turquoise + berge glacée/enneigée
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI * 2;
       const a1 = ((i + 1) / segs) * Math.PI * 2;
       const c0 = Math.cos(a0), s0 = Math.sin(a0);
       const c1 = Math.cos(a1), s1 = Math.sin(a1);
-      const w0 = 0.85 + 0.18 * Math.sin(a0 * 3.0 + 0.5);
-      const w1 = 0.85 + 0.18 * Math.sin(a1 * 3.0 + 0.5);
+      // Submerged dark rocky lakebed under the transparent water (-1.6m)
+      mb.addTriangle([0, -1.6, 0], [c1 * rx * 0.92, -0.35, s1 * rz * 0.92], [c0 * rx * 0.92, -0.35, s0 * rz * 0.92], bedCol, 0.1, 0);
+      // Gentle snowy shoreline rim around the water edge
+      const pIn0  = [c0 * rx * 0.92, -0.35, s0 * rz * 0.92];
+      const pIn1  = [c1 * rx * 0.92, -0.35, s1 * rz * 0.92];
+      const pRim0 = [c0 * rx * 1.12,  0.30, s0 * rz * 1.12];
+      const pRim1 = [c1 * rx * 1.12,  0.30, s1 * rz * 1.12];
+      const pSk0  = [c0 * rx * 1.32, -2.6,  s0 * rz * 1.32];
+      const pSk1  = [c1 * rx * 1.32, -2.6,  s1 * rz * 1.32];
+      mb.addQuad(pIn0, pIn1, pRim1, pRim0, snowBank, 0.16, 0);
+      mb.addQuad(pRim0, pRim1, pSk1, pSk0, snowBank, 0.12, 0);
+    }
+    // Wooden viewing pier jutting out over the transparent water
+    mb.addBox(rx * 0.78, 0.48, 0, 6.2, 0.16, 2.2, wood, 0.15, 0);
+    for (const px of [rx * 0.58, rx * 0.78, rx * 0.96]) {
+      mb.addCylinder(px, -1.5, 0.45, -0.9, 0.09, 0.08, 6, wood, 0.1, 0);
+      mb.addCylinder(px, -1.5, 0.45,  0.9, 0.09, 0.08, 6, wood, 0.1, 0);
+    }
+    return mb.toData();
+  }
 
-      const pIn0  = [c0 * rx * 0.58 * w0, 0.06, s0 * rz * 0.58 * w0];
-      const pIn1  = [c1 * rx * 0.58 * w1, 0.06, s1 * rz * 0.58 * w1];
-      const pMid0 = [c0 * rx * 0.88 * w0, 0.07, s0 * rz * 0.88 * w0];
-      const pMid1 = [c1 * rx * 0.88 * w1, 0.07, s1 * rz * 0.88 * w1];
-      const pOut0 = [c0 * rx * 1.12 * w0, 0.32, s0 * rz * 1.12 * w0];
-      const pOut1 = [c1 * rx * 1.12 * w1, 0.32, s1 * rz * 1.12 * w1];
-      const pSk0  = [c0 * rx * 1.28 * w0, -3.5, s0 * rz * 1.28 * w0];
-      const pSk1  = [c1 * rx * 1.28 * w1, -3.5, s1 * rz * 1.28 * w1];
+  function createTunnelMesh() {
+    // Vrai tunnel alpin de 36 m dans la roche et la neige (largeur 11 m, hauteur 6.4 m, lumières chaudes au plafond)
+    const mb = new MeshBuilder();
+    const rockOut  = [0.28, 0.30, 0.35];
+    const rockDark = [0.15, 0.17, 0.21];
+    const snowCap  = [0.93, 0.96, 1.00];
+    const lampCol  = [1.00, 0.84, 0.48];
+    const portal   = [0.92, 0.36, 0.12];
 
-      mb.addTriangle([0, 0.06, 0], pIn1, pIn0, waterDeep, 1.0, 0.14);
-      mb.addQuad(pIn0, pIn1, pMid1, pMid0, waterMid, 0.95, 0.16);
-      mb.addQuad(pMid0, pMid1, pOut1, pOut0, iceRim, 0.55, 0.04);
-      mb.addQuad(pOut0, pOut1, pSk1, pSk0, snowBank, 0.15, 0);
+    const L = 36.0;
+    const rInX = 5.6, rInY = 6.2;
+    const rOutX = 9.4, rOutY = 9.8;
+    const segs = 10;
+    const baseB = -4.5;
+
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI;
+      const a1 = ((i + 1) / segs) * Math.PI;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+
+      const ix0 = -c0 * rInX, iy0 = s0 * rInY;
+      const ix1 = -c1 * rInX, iy1 = s1 * rInY;
+      const ox0 = -c0 * rOutX, oy0 = s0 * rOutY;
+      const ox1 = -c1 * rOutX, oy1 = s1 * rOutY;
+
+      // Inner dark stone vault (facing inward toward the skier!)
+      mb.addQuad([ix0, iy0, 0], [ix1, iy1, 0], [ix1, iy1, -L], [ix0, iy0, -L], rockDark, 0.12, 0);
+      // Outer sculpted mountain arch (snow on top, granite rock on flanks)
+      const isTop = (s0 + s1) * 0.5 > 0.62;
+      mb.addQuad([ox1, oy1, 0], [ox0, oy0, 0], [ox0, oy0, -L], [ox1, oy1, -L], isTop ? snowCap : rockOut, isTop ? 0.2 : 0.1, 0);
+      // Front portal ring (+Z) & Exit portal ring (-Z)
+      mb.addQuad([ox0, oy0, 0], [ox1, oy1, 0], [ix1, iy1, 0], [ix0, iy0, 0], rockOut, 0.12, 0);
+      mb.addQuad([ix0, iy0, -L], [ix1, iy1, -L], [ox1, oy1, -L], [ox0, oy0, -L], rockOut, 0.12, 0);
     }
 
-    // Petit ponton en bois sur la berge (comme sur la photo du lac alpin)
-    mb.addBox(rx * 0.72, 0.55, 0, 6.2, 0.16, 2.2, wood, 0.15, 0);
-    for (const px of [rx * 0.52, rx * 0.72, rx * 0.90]) {
-      mb.addCylinder(px, -1.2, 0.52, -0.9, 0.09, 0.08, 6, wood, 0.1, 0);
-      mb.addCylinder(px, -1.2, 0.52,  0.9, 0.09, 0.08, 6, wood, 0.1, 0);
+    // Buried side rock walls down to -4.5m so tunnel sits solid in any slope
+    for (const side of [-1, 1]) {
+      const ix = side * rInX, ox = side * rOutX;
+      mb.addBox((ix + ox) * 0.5, baseB * 0.5, -L * 0.5, Math.abs(ox - ix), -baseB + 0.4, L, rockOut, 0.1, 0);
+    }
+
+    // Orange alpine safety portal markers on entry + glowing ceiling lights inside!
+    mb.addBox(-rInX - 0.3, 2.2, 0.08, 0.45, 4.4, 0.16, portal, 0.25, 0.35);
+    mb.addBox( rInX + 0.3, 2.2, 0.08, 0.45, 4.4, 0.16, portal, 0.25, 0.35);
+    for (const lz of [-5.0, -13.0, -21.0, -29.0]) {
+      mb.addBox(0, rInY - 0.18, lz, 1.4, 0.16, 0.45, lampCol, 0.4, 1.0);
     }
     return mb.toData();
   }
@@ -562,6 +605,7 @@ const AlpineMeshes = (() => {
     createRailMesh,
     createRampMesh,
     createStationMesh,
-    createLakeMesh
+    createLakeMesh,
+    createTunnelMesh
   };
 })();

@@ -114,7 +114,8 @@ const AlpineGame = (() => {
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
-      particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity'])
+      particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
+      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime'])
     };
 
     // 1. Shared CPU/GPU 256x256 R8 Noise Texture
@@ -168,6 +169,7 @@ const AlpineGame = (() => {
 
     // 4. Follower Terrain Grid + Props + Skier + Particles
     const terrainGrid = AlpineTerrain.createFollowerGrid(gl);
+    const distantGrid = AlpineTerrain.createDistantGrid(gl);
     const skierModel = AlpineSkier.buildHierarchy(gl);
     skierModel.setAppearance(AlpineShop.getAppearance());
 
@@ -205,6 +207,7 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
+      tunnels:     createInstancedProp(AlpineMeshes.createTunnelMesh(), 10),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
@@ -215,8 +218,36 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
+
+
+    // Transparent reflective Alpine lake water disc VAO
+    const MAX_LAKES = 24;
+    const waterDiscVerts = [0, 0];
+    const waterDiscIdx = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      waterDiscVerts.push(Math.cos(a), Math.sin(a));
+      if (i > 0) waterDiscIdx.push(0, i, i + 1);
+    }
+    const waterVao = gl.createVertexArray();
+    gl.bindVertexArray(waterVao);
+    const wVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, wVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(waterDiscVerts), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const wIbo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wIbo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(waterDiscIdx), gl.STATIC_DRAW);
+    const waterInstData = new Float32Array(MAX_LAKES * 4);
+    const waterInstVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, waterInstVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, waterInstData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    let activeWaterLakes = 0;
 
     const MAX_PARTICLES = 620;
     const pMesh = AlpineMeshes.createParticleMesh();
@@ -590,10 +621,10 @@ const AlpineGame = (() => {
     });
     // ===== Réglages persistants =====
     const RENDER_DISTS = [
-      { radius: 340,  far: 1500, fogScale: 0.92 },
-      { radius: 540,  far: 2200, fogScale: 0.58 },
-      { radius: 760,  far: 2800, fogScale: 0.38 },
-      { radius: 1040, far: 3600, fogScale: 0.24 }
+      { radius: 360,  far: 6500,  fogScale: 0.42 },
+      { radius: 560,  far: 9500,  fogScale: 0.26 },
+      { radius: 780,  far: 11500, fogScale: 0.17 },
+      { radius: 1040, far: 13000, fogScale: 0.11 }
     ];
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
@@ -1072,7 +1103,7 @@ const AlpineGame = (() => {
     }
 
     let lastPropCellKey = '';
-    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'tunnels', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
     function uploadVisibleProps(cx, cz, radius) {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
@@ -1083,8 +1114,13 @@ const AlpineGame = (() => {
         lastPropCellKey = key;
         const cells = AlpineTerrain.gatherCells(cx, cz, radius);
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
+        activeWaterLakes = 0;
         for (let i = 0; i < cells.length; i++) {
           const cell = cells[i];
+          if (cell.lakeWaters && cell.lakeWaters.length) {
+            const wn = Math.min(cell.lakeWaters.length / 4, MAX_LAKES - activeWaterLakes);
+            if (wn > 0) { waterInstData.set(cell.lakeWaters.subarray(0, wn * 4), activeWaterLakes * 4); activeWaterLakes += wn; }
+          }
           for (const k of STATIC_CELL_KEYS) {
             const src = cell[k];
             if (!src || !src.length) continue;
@@ -1095,6 +1131,10 @@ const AlpineGame = (() => {
               pr.active += n;
             }
           }
+        }
+        if (activeWaterLakes > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, waterInstVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, waterInstData.subarray(0, activeWaterLakes * 4));
         }
         for (const k of STATIC_CELL_KEYS) {
           const pr = props[k];
@@ -1466,6 +1506,10 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      // Distant Horizons 3D outer mountain range (1.1 km -> 8.6 km!)
+      gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+      gl.bindVertexArray(distantGrid.vao);
+      gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
       gl.bindVertexArray(null);
 
       // 2C. Instanced Trees, Rocks & Chalets
@@ -1518,6 +1562,30 @@ const AlpineGame = (() => {
         if (!r.active) continue;
         if (!r.hasSkin) r.model.setTint(r.col, r.ski);
         r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
+      }
+
+      // 2D-bis. Transparent Reflective Alpine Lake Water
+      if (activeWaterLakes > 0) {
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.useProgram(progs.water);
+        gl.uniformMatrix4fv(U.water.uViewProj, false, vpMat);
+        gl.uniform3fv(U.water.uCamPos, camPos);
+        gl.uniform3f(U.water.uSunDir, sx, sy, sz);
+        gl.uniform3fv(U.water.uSunColor, liveTheme.sunCol);
+        gl.uniform3fv(U.water.uZenithColor, liveTheme.zenith);
+        gl.uniform3fv(U.water.uHorizonColor, liveTheme.horizon);
+        gl.uniform3fv(U.water.uFogColor, liveTheme.fogCol);
+        gl.uniform1f(U.water.uFogDensity, activeFog);
+        gl.uniform1f(U.water.uTime, globalTime);
+        gl.bindVertexArray(waterVao);
+        gl.drawElementsInstanced(gl.TRIANGLES, waterDiscIdx.length, gl.UNSIGNED_SHORT, 0, activeWaterLakes);
+        gl.bindVertexArray(null);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.CULL_FACE);
       }
 
       // 2E. Soft Powder Spray Particles

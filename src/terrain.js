@@ -139,7 +139,9 @@ const AlpineTerrain = (() => {
       const macro = AlpineMath.fbm2D(x * 0.0026, z * 0.0026) * 20.0 * tSlope;
       const detailAmp = 1.0 - AlpineMath.smoothstep(90.0, 240.0, lodDist);
       const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(x, z) * 0.65);
-      return 1120.0 + mainDrop + arete + rockCrest + macro + micro;
+      const farRing = AlpineMath.smoothstep(580.0, 1450.0, r);
+      const farPeaks = (AlpineMath.ridged2D(x * 0.00062 + 3.1, z * 0.00062 - 2.4) * 780.0 + AlpineMath.ridged2D(x * 0.0014 - 1.8, z * 0.0014 + 4.2) * 280.0 - 180.0) * farRing;
+      return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
     }
     const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
@@ -163,7 +165,9 @@ const AlpineTerrain = (() => {
       cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
     }
 
-    return baseY + valleyU + macro + rollers + micro + ridge + cliff;
+    const farMtn = AlpineMath.smoothstep(260.0, 900.0, absDx);
+    const farMassif = (AlpineMath.ridged2D(x * 0.00068 + 1.4, z * 0.00068 - 3.1) * 740.0 + AlpineMath.ridged2D(x * 0.0016 - 2.2, z * 0.0016 + 2.7) * 240.0) * farMtn;
+    return baseY + valleyU + macro + rollers + micro + ridge + cliff + farMassif;
   }
 
   function getRampAt(slot) {
@@ -340,6 +344,56 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: indices.length };
   }
 
+
+  // Distant Horizons 3D outer terrain ring (85x85 = 7,225 verts, covers 1.1 km -> 8.6 km in all 360°!)
+  function createDistantGrid(gl) {
+    const N = 85;
+    const half = (N - 1) / 2; // 42
+    const coords = new Float32Array(N);
+    coords[half] = 0;
+    let pos = 0;
+    for (let k = 1; k <= half; k++) {
+      // Smooth exponential expansion out to ~8,600 m (17.2 km diameter!)
+      const step = 46.0 + k * k * 0.245;
+      pos += step;
+      coords[half + k] = pos;
+      coords[half - k] = -pos;
+    }
+    const verts = new Float32Array(N * N * 2);
+    let vi = 0;
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        verts[vi++] = coords[c];
+        verts[vi++] = z;
+      }
+    }
+    const indices = [];
+    const innerHole = 1050.0; // leave hole inside near terrain so near & distant grids never z-fight!
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const cx = (coords[c] + coords[c + 1]) * 0.5;
+        const cz = (coords[r] + coords[r + 1]) * 0.5;
+        if (Math.abs(cx) < innerHole && Math.abs(cz) < innerHole) continue;
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices.push(a, d, b, b, d, e);
+      }
+    }
+    const idxArr = new Uint16Array(indices);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+    return { vao, indexCount: idxArr.length };
+  }
+
   // Deterministic cell cache for trees, rocks, and chalets along the infinite descent
   const cellCache = new Map();
 
@@ -360,6 +414,8 @@ const AlpineTerrain = (() => {
     const chalets = [];
     const stations = [];
     const lakes = [];
+    const lakeWaters = [];
+    const tunnels = [];
     const pylons = [];
     const cables = [];
     const checkpoints = [];
@@ -460,20 +516,50 @@ const AlpineTerrain = (() => {
       clearZones.push([0, 14, 15.0], [-20, 12, 7.5], [20, 12, 7.5], [-25, -4, 7.5], [25, -4, 7.5], [-16, 26, 7.5], [16, 26, 7.5]);
     }
     const hwP = pisteHalfW();
-    // Lacs alpins turquoise-émeraude sur les replats en bord de vallée (loin des pistes)
-    if (rng() < (map.openMountain ? 0.14 : 0.16)) {
+    // Lacs alpins UNIQUEMENT sur des replats vraiment plats (zéro lac sur les pistes ou sur les pentes!)
+    if (rng() < 0.22) {
       const lx = x0 + 0.5 * CELL_SIZE;
       const lz = z0 + 0.5 * CELL_SIZE;
       const okLake = map.openMountain
-        ? (Math.hypot(lx, lz) > 150 && openPisteMask(lx, lz) < 0.01)
-        : (distToCorridorPiste(lx, lz) > hwP + 24 && Math.abs(lx - centerX(lz)) < 110 && Math.abs(lz + 20) > 90 && Math.abs(lx - (centerX(lz) + liftOffsetX())) > 24);
+        ? (Math.hypot(lx, lz) > 220 && openPisteMask(lx, lz) < 0.001)
+        : (distToCorridorPiste(lx, lz) > hwP + 32 && Math.abs(lx - centerX(lz)) < 130 && Math.abs(lz + 20) > 120 && Math.abs(lx - (centerX(lz) + liftOffsetX())) > 28);
       if (okLake) {
-        const ls = getSample(lx, lz);
-        if (ls.ny > 0.84) {
-          const lsc = 0.85 + rng() * 0.55;
-          lakes.push(lx, ls.height - 0.15, lz, lsc, rng() * Math.PI * 2, 0, 0, 0);
-          clearZones.push([lx, lz, 20.0 * lsc]);
+        const hC = getBaseHeight(lx, lz, 0);
+        const h1 = getBaseHeight(lx + 14, lz, 0), h2 = getBaseHeight(lx - 14, lz, 0);
+        const h3 = getBaseHeight(lx, lz + 14, 0), h4 = getBaseHeight(lx, lz - 14, 0);
+        const maxDiff = Math.max(Math.abs(h1 - hC), Math.abs(h2 - hC), Math.abs(h3 - hC), Math.abs(h4 - hC));
+        if (maxDiff < 2.2) {
+          const lsc = 0.90 + rng() * 0.45;
+          const wy = Math.min(hC, h1, h2, h3, h4) + 0.45;
+          lakes.push(lx, wy, lz, lsc, 0, 0, 0, 0);
+          lakeWaters.push(lx, wy + 0.05, lz, 18.0 * lsc);
+          clearZones.push([lx, lz, 22.0 * lsc]);
         }
+      }
+    }
+
+    // Tunnels de ski 3D ("Black Wall") qui traversent la roche et la neige directement sur la piste !
+    if (!map.openMountain && map.id !== 'snowpark' && map.id !== 'extreme') {
+      const tStep = 460;
+      const tMin = Math.floor((z0 - 40) / tStep);
+      const tMax = Math.floor((z0 + CELL_SIZE) / tStep);
+      for (let tk = tMin; tk <= tMax; tk++) {
+        if (tk >= 0) continue;
+        const tz0 = tk * tStep + 120;
+        if (tz0 > -180 || tz0 < z0 || tz0 >= z0 + CELL_SIZE) continue;
+        const tsp = pisteSplit(tz0);
+        const tx0 = centerX(tz0) + (tsp > 4 ? tsp : 0);
+        if (tx0 < x0 || tx0 >= x0 + CELL_SIZE) continue;
+        const tz1 = tz0 - 36.0;
+        const tsp1 = pisteSplit(tz1);
+        const tx1 = centerX(tz1) + (tsp1 > 4 ? tsp1 : 0);
+        const ty0 = getBaseHeight(tx0, tz0, 0);
+        const ty1 = getBaseHeight(tx1, tz1, 0);
+        const dx = tx1 - tx0, dy = ty1 - ty0, dz = -36.0;
+        const horiz = Math.hypot(dx, dz);
+        const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, horiz);
+        tunnels.push(tx0, ty0, tz0, horiz / 36.0, yaw, pitch, 0, 0);
+        clearZones.push([tx0, tz0 - 18, 22.0]);
       }
     }
     // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
@@ -693,6 +779,8 @@ const AlpineTerrain = (() => {
       chalets: new Float32Array(chalets),
       stations: new Float32Array(stations),
       lakes: new Float32Array(lakes),
+      lakeWaters: new Float32Array(lakeWaters),
+      tunnels: new Float32Array(tunnels),
       pylons: new Float32Array(pylons),
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),
@@ -746,6 +834,7 @@ const AlpineTerrain = (() => {
     getSample,
     getAltitudeMeters,
     createFollowerGrid,
+    createDistantGrid,
     gatherCells
   };
 })();
