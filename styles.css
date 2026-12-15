@@ -573,3 +573,26 @@ html, body {
 .upg-btn:disabled { opacity: 0.45; cursor: default; }
 
 .shop-tag { font-size: 11px; color: var(--ink-muted); text-align: center; line-height: 1.2; }
+
+/* ===== Réglages ===== */
+.settings-title { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
+.settings-list { display: flex; flex-direction: column; gap: 9px; }
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+}
+.set-label { font-size: 13px; font-weight: 500; color: var(--ink); }
+.set-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-opts .mini-btn.active {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #fff;
+  color: var(--accent-ink);
+  font-weight: 600;
+}

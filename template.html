@@ -69,7 +69,7 @@
 
       <footer class="menu-bottom">
         <div class="menu-settings">
-          <button type="button" class="mini-btn" id="btn-quality">Qualité : Auto</button>
+          <button type="button" class="mini-btn" id="btn-settings">Réglages</button>
           <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
         </div>
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
@@ -92,6 +92,59 @@
           </div>
         </div>
         <div class="shop-body" id="shop-body"></div>
+      </div>
+    </div>
+
+
+    <!-- RÉGLAGES SOBRES -->
+    <div id="settings-modal" class="shop-modal hidden" role="dialog" aria-label="Réglages">
+      <div class="shop-card">
+        <div class="shop-head">
+          <span class="settings-title">Réglages</span>
+          <button type="button" class="mini-btn" id="settings-close">Fermer</button>
+        </div>
+        <div class="settings-list">
+          <div class="set-row">
+            <span class="set-label">Qualité</span>
+            <div class="set-opts" data-set="quality">
+              <button type="button" class="mini-btn" data-val="1">Éco</button>
+              <button type="button" class="mini-btn active" data-val="0">Auto</button>
+              <button type="button" class="mini-btn" data-val="2">Haute</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Distance d'affichage</span>
+            <div class="set-opts" data-set="renderDist">
+              <button type="button" class="mini-btn" data-val="0">Proche</button>
+              <button type="button" class="mini-btn active" data-val="1">Normale</button>
+              <button type="button" class="mini-btn" data-val="2">Lointaine</button>
+              <button type="button" class="mini-btn" data-val="3">Ultra</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Ombres</span>
+            <div class="set-opts" data-set="shadows">
+              <button type="button" class="mini-btn active" data-val="1">Activées</button>
+              <button type="button" class="mini-btn" data-val="0">Coupées</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Neige / Particules</span>
+            <div class="set-opts" data-set="particles">
+              <button type="button" class="mini-btn" data-val="0">Faible</button>
+              <button type="button" class="mini-btn active" data-val="1">Normal</button>
+              <button type="button" class="mini-btn" data-val="2">Max</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Amortisseur caméra</span>
+            <div class="set-opts" data-set="camDyn">
+              <button type="button" class="mini-btn" data-val="0">Doux</button>
+              <button type="button" class="mini-btn active" data-val="1">Normal</button>
+              <button type="button" class="mini-btn" data-val="2">Dynamique</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

@@ -227,7 +227,7 @@ const AlpineTerrain = (() => {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
         const m = k - FINE_HALF; // 1..48
-        step = FINE_STEP + 0.029 * m * m;
+        step = FINE_STEP + 0.056 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -281,7 +281,7 @@ const AlpineTerrain = (() => {
     if (cellCache.has(key)) return cellCache.get(key);
 
     // Keep cache bounded
-    if (cellCache.size > 1200) {
+    if (cellCache.size > 2200) {
       const firstKey = cellCache.keys().next().value;
       cellCache.delete(firstKey);
     }
@@ -329,35 +329,30 @@ const AlpineTerrain = (() => {
         }
       }
 
-      // Balisage (jalons + filets en bordure) le long des 4 pistes du mode Libre
-      const pDefs = [
-        [0.0,      0.0045, 0.0, 0.14, 15.0],
-        [-1.5708,  0.0045, 0.0, 0.14, 15.0],
-        [ 1.5708,  0.0045, 0.0, 0.14, 15.0],
-        [Math.PI,  0.0045, 0.0, 0.14, 15.0]
-      ];
-      const cellRMin = Math.max(48, Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) - CELL_SIZE);
+      // Balisage (jalons + filets exactement tangents aux 4 pistes du mode Libre)
+      const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
+      const pisteEdgePt = (baseA, rr, side) => {
+        const a = baseA + Math.sin(rr * 0.0045) * 0.14;
+        const dx = Math.sin(a), dz = -Math.cos(a);
+        const rx = Math.cos(a), rz = Math.sin(a);
+        return [dx * rr + rx * (side * 15.2), dz * rr + rz * (side * 15.2)];
+      };
+      const cellRMin = Math.max(46, Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) - CELL_SIZE);
       const cellRMax = Math.hypot(x0 + CELL_SIZE * 0.5, z0 + CELL_SIZE * 0.5) + CELL_SIZE;
-      const rStep = 28;
+      const rStep = 22;
       const rIdxMin = Math.max(2, Math.floor(cellRMin / rStep));
       const rIdxMax = Math.ceil(cellRMax / rStep);
       for (let ri = rIdxMin; ri <= rIdxMax; ri++) {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
-          const pd = pDefs[pi];
-          const a = pd[0] + Math.sin(rr * pd[1] + pd[2]) * pd[3];
-          const dirX = Math.sin(a), dirZ = -Math.cos(a);
-          const rightX = Math.cos(a), rightZ = Math.sin(a);
-          const cxP = dirX * rr, czP = dirZ * rr;
+          const baseA = pAngles[pi];
           for (const side of [-1, 1]) {
-            const mx = cxP + rightX * (side * pd[4]);
-            const mz = czP + rightZ * (side * pd[4]);
+            const [mx, mz] = pisteEdgePt(baseA, rr, side);
             if (mx >= x0 && mx < x0 + CELL_SIZE && mz >= z0 && mz < z0 + CELL_SIZE) {
               const mh = getBaseHeight(mx, mz, 0);
               markers.push(mx, mh, mz, 1.0, 0, 0, 0, 0);
-              // Filet de sécurité sur les virages (1 jalon sur 2)
               if (ri % 2 === 0) {
-                const mx2 = mx + dirX * 10.0, mz2 = mz + dirZ * 10.0;
+                const [mx2, mz2] = pisteEdgePt(baseA, rr + 10.0, side);
                 const mh2 = getBaseHeight(mx2, mz2, 0);
                 const dx = mx2 - mx, dy = mh2 - mh, dz = mz2 - mz;
                 const horiz = Math.hypot(dx, dz);

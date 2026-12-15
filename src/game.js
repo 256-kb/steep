@@ -200,16 +200,16 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 700),
-      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 260),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1100),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 420),
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
       checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 220),
-      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 260),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 360),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 420),
       treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
@@ -524,7 +524,6 @@ const AlpineGame = (() => {
       btnThemeHud: document.getElementById('btn-theme-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
       btnResetHud: document.getElementById('btn-reset-hud'),
-      btnQuality: document.getElementById('btn-quality'),
       btnSound: document.getElementById('btn-sound')
     };
 
@@ -546,6 +545,7 @@ const AlpineGame = (() => {
       camBase[0] = physics.state.x; camBase[1] = physics.state.y + 3.2; camBase[2] = physics.state.z + 6.5;
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
+      setEl.modal.classList.add('hidden');
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
@@ -587,12 +587,55 @@ const AlpineGame = (() => {
       physics.reset(false);
       resetSnowDeform(physics.state.x, physics.state.z);
     });
-    el.btnQuality.addEventListener('click', () => {
-      qualityIdx = (qualityIdx + 1) % QUALITIES.length;
-      renderScale = 1.0;
-      el.btnQuality.textContent = `Qualité : ${QUALITIES[qualityIdx].label}`;
-      resizeCanvas();
+    // ===== Réglages persistants =====
+    const RENDER_DISTS = [
+      { radius: 260, far: 900,  fogScale: 1.15 },
+      { radius: 420, far: 1350, fogScale: 0.85 },
+      { radius: 580, far: 1750, fogScale: 0.65 },
+      { radius: 760, far: 2200, fogScale: 0.48 }
+    ];
+    const PARTICLE_MULT = [0.45, 1.0, 1.65];
+    const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
+
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1 };
+    try {
+      const raw = localStorage.getItem('poudreuse.settings.v1');
+      if (raw) Object.assign(settings, JSON.parse(raw));
+    } catch (_) {}
+    qualityIdx = AlpineMath.clamp(settings.quality | 0, 0, 2);
+
+    const setEl = {
+      btn: document.getElementById('btn-settings'),
+      modal: document.getElementById('settings-modal'),
+      close: document.getElementById('settings-close')
+    };
+    function saveSettings() {
+      try { localStorage.setItem('poudreuse.settings.v1', JSON.stringify(settings)); } catch (_) {}
+    }
+    function syncSettingsUI() {
+      document.querySelectorAll('.set-opts').forEach(grp => {
+        const k = grp.dataset.set;
+        grp.querySelectorAll('button').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
+        });
+      });
+    }
+    document.querySelectorAll('.set-opts').forEach(grp => {
+      const k = grp.dataset.set;
+      grp.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          settings[k] = Number(b.dataset.val);
+          if (k === 'quality') { qualityIdx = settings.quality; renderScale = 1.0; resizeCanvas(); }
+          if (k === 'renderDist') { lastPropCellKey = ''; }
+          saveSettings();
+          syncSettingsUI();
+        });
+      });
     });
+    setEl.btn.addEventListener('click', () => { syncSettingsUI(); setEl.modal.classList.remove('hidden'); });
+    setEl.close.addEventListener('click', () => setEl.modal.classList.add('hidden'));
+    setEl.modal.addEventListener('click', (e) => { if (e.target === setEl.modal) setEl.modal.classList.add('hidden'); });
+    syncSettingsUI();
     el.btnSound.addEventListener('click', () => {
       AlpineAudio.init();
       const m = AlpineAudio.setMuted(!AlpineAudio.isMuted());
@@ -923,8 +966,9 @@ const AlpineGame = (() => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
+      if (e.code === 'Escape' && !setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
       if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
-      if (!shopEl.modal.classList.contains('hidden')) return;
+      if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden')) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;
@@ -1279,7 +1323,8 @@ const AlpineGame = (() => {
           AlpineTerrain.getHeight(camPos[0], camPos[2] + 0.7, 0)
         );
         const minCamY = gActual + 1.25;
-        const rawCamY = camBase[1] + camSpringY + joltY;
+        const cDyn = CAM_DYN_MULT[settings.camDyn] ?? 1.0;
+        const rawCamY = camBase[1] + camSpringY * cDyn + joltY * cDyn;
         if (rawCamY < minCamY) {
           camPos[1] = minCamY;
           if (camBase[1] < minCamY) camBase[1] = minCamY;
@@ -1293,19 +1338,23 @@ const AlpineGame = (() => {
         camLook[2] = AlpineMath.damp(camLook[2], st.z + dirZ * 9.0 + rightZ * (carveDyn * 1.4), 12, dt);
 
         // Inclinaison de la caméra proportionnelle à la force du virage (jusqu'à ~6°)
-        camRoll = AlpineMath.damp(camRoll, -carveDyn * 0.095, 7.5, dt);
+        camRoll = AlpineMath.damp(camRoll, -carveDyn * 0.095 * cDyn, 7.5, dt);
         camUp[0] = Math.sin(camRoll); camUp[1] = Math.cos(camRoll); camUp[2] = 0;
         const baseFov = (54 + AlpineMath.clamp((st.speedKmh - 20) / 115, 0, 1) * 17) * AlpineMath.DEG2RAD;
         camFov = AlpineMath.damp(camFov, baseFov + camFovKick, 7, dt);
       }
 
-      updateSnowParticles(dt, q.snowRate, liveTheme.whiteout, liveTheme.night);
+      const rd = RENDER_DISTS[settings.renderDist] || RENDER_DISTS[1];
+      const pMult = PARTICLE_MULT[settings.particles] ?? 1.0;
+      const activeMaxParticles = Math.min(MAX_PARTICLES, Math.round(q.maxParticles * pMult));
+      const activeFog = liveTheme.fogDensity * rd.fogScale;
+      updateSnowParticles(dt, q.snowRate * pMult, liveTheme.whiteout, liveTheme.night);
 
       // Snap follower grid anchor to 0.22m increments so fine inner snow vertices stay world-locked!
       const anchorX = Math.round(st.x / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
       const anchorZ = Math.round(st.z / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
 
-      AlpineMath.mat4Perspective(projMat, camFov, cw / ch, 0.25, 920);
+      AlpineMath.mat4Perspective(projMat, camFov, cw / ch, 0.25, rd.far);
       AlpineMath.mat4LookAt(viewMat, camPos[0], camPos[1], camPos[2], camLook[0], camLook[1], camLook[2], camUp[0], camUp[1], camUp[2]);
       AlpineMath.mat4Multiply(vpMat, projMat, viewMat);
       invertMat4(invVpMat, vpMat);
@@ -1319,10 +1368,11 @@ const AlpineGame = (() => {
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
 
-      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), q.drawRadius);
+      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), rd.radius);
 
       // ===== PASS 1: SHADOW MAP =====
       ensureShadowMap(q.shadowSize);
+      if (settings.shadows) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
       gl.viewport(0, 0, q.shadowSize, q.shadowSize);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1356,6 +1406,7 @@ const AlpineGame = (() => {
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.enable(gl.CULL_FACE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0, 0, q.shadowSize, q.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
 
       // ===== PASS 2: MAIN SCENE =====
       gl.viewport(0, 0, cw, ch);
@@ -1406,7 +1457,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uSkyAmbient, liveTheme.skyAmb);
       gl.uniform3fv(U.terrain.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.terrain.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.terrain.uFogDensity, liveTheme.fogDensity);
+      gl.uniform1f(U.terrain.uFogDensity, activeFog);
       gl.uniform1f(U.terrain.uShadowTexel, 1.0 / q.shadowSize);
       gl.uniform1i(U.terrain.uShadowTaps, q.shadowTaps);
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
@@ -1427,7 +1478,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uSkyAmbient, liveTheme.skyAmb);
       gl.uniform3fv(U.prop.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.prop.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.prop.uFogDensity, liveTheme.fogDensity);
+      gl.uniform1f(U.prop.uFogDensity, activeFog);
       gl.uniform1f(U.prop.uShadowTexel, 1.0 / q.shadowSize);
       gl.uniform1i(U.prop.uShadowTaps, q.shadowTaps);
       gl.uniform1f(U.prop.uNightFactor, liveTheme.night);
@@ -1458,7 +1509,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.skier.uSkyAmbient, liveTheme.skyAmb);
       gl.uniform3fv(U.skier.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.skier.uFogDensity, liveTheme.fogDensity);
+      gl.uniform1f(U.skier.uFogDensity, activeFog);
       gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
       gl.uniform1i(U.skier.uShadowTaps, q.shadowTaps);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
@@ -1479,14 +1530,14 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.particle.uSunColor, liveTheme.sunCol);
       gl.uniform3fv(U.particle.uSkyAmbient, liveTheme.skyAmb);
       gl.uniform3fv(U.particle.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.particle.uFogDensity, liveTheme.fogDensity);
+      gl.uniform1f(U.particle.uFogDensity, activeFog);
 
       gl.bindVertexArray(pVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, pPosVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pPosSize.subarray(0, q.maxParticles * 4));
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pPosSize.subarray(0, activeMaxParticles * 4));
       gl.bindBuffer(gl.ARRAY_BUFFER, pAlphaVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pAlpha.subarray(0, q.maxParticles));
-      gl.drawElementsInstanced(gl.TRIANGLES, pMesh.indexCount, gl.UNSIGNED_SHORT, 0, q.maxParticles);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pAlpha.subarray(0, activeMaxParticles));
+      gl.drawElementsInstanced(gl.TRIANGLES, pMesh.indexCount, gl.UNSIGNED_SHORT, 0, activeMaxParticles);
       gl.bindVertexArray(null);
 
       gl.depthMask(true);
