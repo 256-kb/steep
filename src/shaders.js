@@ -264,9 +264,51 @@ const AlpineShaders = (() => {
       );
     }
 
-    float ridge(vec2 dirXZ, float freq, float seed) {
-      vec2 p = dirXZ * freq + vec2(seed, seed * 0.7);
-      return noise2Sky(p) * 0.62 + noise2Sky(p * 2.2 + vec2(3.1, 1.7)) * 0.26 + noise2Sky(p * 5.0 + vec2(7.4, 2.9)) * 0.12;
+    float alpineRidge(vec2 dirXZ, float freq, float seed) {
+      vec2 p = dirXZ * freq + vec2(seed, seed * 0.73);
+      float n1 = 1.0 - abs(noise2Sky(p) * 2.0 - 1.0);
+      float n2 = 1.0 - abs(noise2Sky(p * 2.3 + vec2(3.1, 1.7)) * 2.0 - 1.0);
+      float n3 = 1.0 - abs(noise2Sky(p * 5.2 + vec2(7.4, 2.9)) * 2.0 - 1.0);
+      float n4 = 1.0 - abs(noise2Sky(p * 11.0 + vec2(1.9, 6.3)) * 2.0 - 1.0);
+      return pow(n1, 1.35) * 0.56 + pow(n2, 1.4) * 0.26 + n3 * 0.12 + n4 * 0.06;
+    }
+
+    vec3 shadeMountainLayer(vec3 sky, vec2 horiz, float elev, float freq, float seed, float baseY, float amp, float haze, vec3 sunDir, vec3 sunCol, vec3 zenCol, vec3 horCol, float nightF, float whiteF, bool hasForest) {
+      float h = baseY + alpineRidge(horiz, freq, seed) * amp;
+      if (elev >= h) return sky;
+      vec2 tang = vec2(-horiz.y, horiz.x);
+      float eps = 0.012;
+      float hL = baseY + alpineRidge(normalize(horiz - tang * eps), freq, seed) * amp;
+      float hR = baseY + alpineRidge(normalize(horiz + tang * eps), freq, seed) * amp;
+      float slopeX = (hR - hL) / (2.0 * eps);
+      // Approximate 3D mountain facet normal facing viewer + tilted left/right along ridge
+      vec3 mN = normalize(vec3(-horiz.x * 0.65 - tang.x * slopeX * 2.2, 0.52, -horiz.y * 0.65 - tang.y * slopeX * 2.2));
+      float sunLit = clamp(dot(mN, sunDir) * 0.85 + 0.25, 0.0, 1.0);
+      float depthFromPeak = clamp((h - elev) / max(amp * 0.85, 0.02), 0.0, 1.0);
+
+      // Snow on ridges/upper faces, dark granite rock on steep facets, dark pine greenery on lower foothills
+      float detail = noise2Sky(horiz * (freq * 6.5) + vec2(elev * 38.0, seed));
+      float snowMask = smoothstep(0.32, 0.72, 1.0 - depthFromPeak * 0.55 + (detail - 0.5) * 0.45 + sunLit * 0.22);
+      vec3 rockCol = mix(vec3(0.22, 0.25, 0.30), vec3(0.36, 0.38, 0.42), detail);
+      vec3 forestCol = vec3(0.10, 0.18, 0.15);
+      if (hasForest) {
+        float fBand = smoothstep(0.42, 0.85, depthFromPeak) * smoothstep(0.25, 0.65, detail);
+        rockCol = mix(rockCol, forestCol, fBand * 0.78);
+      }
+      vec3 snowCol = vec3(0.95, 0.97, 1.00);
+      vec3 albedo = mix(rockCol, snowCol, snowMask);
+
+      // Crisp sunlit snow vs deep atmospheric blue alpine shadow!
+      vec3 shadowTint = mix(zenCol * 0.46 + vec3(0.06, 0.10, 0.18), horCol * 0.62, 0.40);
+      vec3 litTint = mix(sunCol * 1.08, vec3(1.0, 0.98, 0.95), 0.28) * (1.0 - nightF * 0.55);
+      vec3 col = albedo * mix(shadowTint, litTint, smoothstep(0.18, 0.78, sunLit));
+
+      // Aerial perspective haze (stronger on farther ranges & lower valleys)
+      float valleyMist = smoothstep(0.55, 1.0, depthFromPeak) * 0.45;
+      float totalHaze = clamp(haze + valleyMist * (1.0 - haze) + whiteF * 0.65, 0.0, 0.95);
+      col = mix(col, horCol, totalHaze);
+      float edgeAA = smoothstep(h, h - 0.0028, elev);
+      return mix(sky, col, edgeAA);
     }
 
     void main() {
@@ -301,19 +343,21 @@ const AlpineShaders = (() => {
         sky += aur * band * cur * 0.52 * uNightFactor * (1.0 - uWhiteoutFactor * 0.8);
       }
 
-      // Soft minimalist distant mountain layers
-      float rFar = 0.025 + ridge(horiz, 3.4, 12.1) * 0.125;
-      float rNear = -0.02 + ridge(horiz, 5.8, 43.7) * 0.095;
-      if (dir.y < rFar) {
-        float h = clamp((rFar - dir.y) * 14.0, 0.0, 1.0);
-        vec3 fm = mix(uHorizonColor * 0.92, mix(uHorizonColor, uZenithColor, 0.45), h * 0.6);
-        sky = mix(sky, fm, 0.68 * (1.0 - uWhiteoutFactor * 0.72));
+      // Soft sunlit alpine clouds high above the peaks
+      if (elev > 0.03 && uWhiteoutFactor < 0.85) {
+        vec2 cUv = dir.xz / (elev + 0.18) * 1.15 + vec2(uTime * 0.004, -uTime * 0.002);
+        float c1 = noise2Sky(cUv * 1.4);
+        float c2 = noise2Sky(cUv * 3.1 + vec2(4.2, 1.9));
+        float cloud = smoothstep(0.50, 0.82, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.16, elev) * (1.0 - smoothstep(0.45, 0.85, elev));
+        vec3 cloudCol = mix(uHorizonColor * 0.96, uSunColor * 0.98 + vec3(0.18), 0.45 + sunDot * 0.35) * (1.0 - uNightFactor * 0.72);
+        sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
       }
-      if (dir.y < rNear) {
-        float h = clamp((rNear - dir.y) * 16.0, 0.0, 1.0);
-        vec3 nm = mix(uHorizonColor * 0.82, mix(uHorizonColor * 0.65, uZenithColor * 0.7, 0.5), h * 0.65);
-        sky = mix(sky, nm, 0.82 * (1.0 - uWhiteoutFactor * 0.65));
-      }
+
+      // 3-layer 360° sunlit & shadowed Alpine mountain panorama (Courchevel / Mont-Blanc horizon!)
+      vec3 nSun = normalize(uSunDir);
+      sky = shadeMountainLayer(sky, horiz, dir.y, 2.8, 11.4,  0.035, 0.165, 0.56, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, false);
+      sky = shadeMountainLayer(sky, horiz, dir.y, 4.4, 37.2,  0.002, 0.135, 0.34, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, true);
+      sky = shadeMountainLayer(sky, horiz, dir.y, 6.2, 71.9, -0.032, 0.105, 0.16, nSun, uSunColor, uZenithColor, uHorizonColor, uNightFactor, uWhiteoutFactor, true);
 
       fragColor = vec4(sky, 1.0);
     }
@@ -328,6 +372,7 @@ const AlpineShaders = (() => {
     uniform vec3 uSkierPos;
     uniform mat4 uViewProj;
     uniform mat4 uLightViewProj;
+    uniform vec3 uSunDir;
     uniform sampler2D uNoiseTex;
     uniform sampler2D uSnowDeformTex;
 
@@ -335,6 +380,7 @@ const AlpineShaders = (() => {
     out vec3 vBaseNormal;
     out float vPowderMask;
     out float vPisteMask;
+    out float vMtnShadow;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -350,6 +396,18 @@ const AlpineShaders = (() => {
       float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
+      // Real large-scale mountain shadow casting (3 fast height checks toward the sun!)
+      vec3 sDir = normalize(uSunDir);
+      vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
+      float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
+      float occ = 0.0;
+      float h1 = mountainHeight(xz + sXZ * 38.0,  lodDist + 40.0)  - (h + 38.0  * sSlope);
+      float h2 = mountainHeight(xz + sXZ * 95.0,  lodDist + 100.0) - (h + 95.0  * sSlope);
+      float h3 = mountainHeight(xz + sXZ * 185.0, lodDist + 190.0) - (h + 185.0 * sSlope);
+      occ = max(occ, smoothstep(0.0, 9.0,  h1));
+      occ = max(occ, smoothstep(0.0, 16.0, h2));
+      occ = max(occ, smoothstep(0.0, 26.0, h3));
+      vMtnShadow = 1.0 - occ * 0.68;
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -379,6 +437,7 @@ const AlpineShaders = (() => {
     in vec3 vBaseNormal;
     in float vPowderMask;
     in float vPisteMask;
+    in float vMtnShadow;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -447,12 +506,18 @@ const AlpineShaders = (() => {
         troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
       }
 
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10, 0.0, (n2 - 0.5) * 0.10) * detailFade);
+      // Stries de dameuse (corduroy) réalistes sur les pistes damées (fondues à distance = zéro scintillement)
+      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
+      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade);
 
       // Smooth rock vs fresh powder snow blend (clean groomed snow on marked pistes)
       float steep = 1.0 - N.y;
       float rockMask = smoothstep(0.15, 0.30, steep + (n1 - 0.5) * 0.05) * (1.0 - vPisteMask * 0.92);
-      vec3 rockCol = mix(vec3(0.22, 0.25, 0.31), vec3(0.37, 0.40, 0.45), n2 * 0.7 + 0.3);
+      vec3 rockCol = mix(vec3(0.20, 0.23, 0.29), vec3(0.38, 0.40, 0.44), n2 * 0.7 + 0.3);
+      // Touches de verdure alpine (mousse / pins nains) sur les flancs rocheux dégagés
+      float greenPatch = smoothstep(0.48, 0.78, snoise(uv * 0.045 + vec2(3.1, -2.4))) * smoothstep(0.40, 0.12, steep);
+      rockCol = mix(rockCol, vec3(0.14, 0.25, 0.16), greenPatch * 0.62);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
@@ -464,7 +529,7 @@ const AlpineShaders = (() => {
       vec3 albedo = mix(powderCol, rockCol, rockMask);
 
       // Lighting + PCF Shadow + Subsurface Wrap
-      float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps);
+      float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) * vMtnShadow;
       float ndotl = max(dot(snowDetailN, L), 0.0);
       float wrap = max((dot(snowDetailN, L) + 0.34) / 1.34, 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(snowDetailN.y * 0.5 + 0.5, 0.0, 1.0));

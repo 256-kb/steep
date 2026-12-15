@@ -359,6 +359,7 @@ const AlpineTerrain = (() => {
     const rocks = [];
     const chalets = [];
     const stations = [];
+    const lakes = [];
     const pylons = [];
     const cables = [];
     const checkpoints = [];
@@ -458,8 +459,24 @@ const AlpineTerrain = (() => {
     if (map.openMountain) {
       clearZones.push([0, 14, 15.0], [-20, 12, 7.5], [20, 12, 7.5], [-25, -4, 7.5], [25, -4, 7.5], [-16, 26, 7.5], [16, 26, 7.5]);
     }
-    // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
     const hwP = pisteHalfW();
+    // Lacs alpins turquoise-émeraude sur les replats en bord de vallée (loin des pistes)
+    if (rng() < (map.openMountain ? 0.14 : 0.16)) {
+      const lx = x0 + 0.5 * CELL_SIZE;
+      const lz = z0 + 0.5 * CELL_SIZE;
+      const okLake = map.openMountain
+        ? (Math.hypot(lx, lz) > 150 && openPisteMask(lx, lz) < 0.01)
+        : (distToCorridorPiste(lx, lz) > hwP + 24 && Math.abs(lx - centerX(lz)) < 110 && Math.abs(lz + 20) > 90 && Math.abs(lx - (centerX(lz) + liftOffsetX())) > 24);
+      if (okLake) {
+        const ls = getSample(lx, lz);
+        if (ls.ny > 0.84) {
+          const lsc = 0.85 + rng() * 0.55;
+          lakes.push(lx, ls.height - 0.15, lz, lsc, rng() * Math.PI * 2, 0, 0, 0);
+          clearZones.push([lx, lz, 20.0 * lsc]);
+        }
+      }
+    }
+    // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
     if (rng() < map.chalets) {
       const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
       const z = z0 + (0.25 + rng() * 0.5) * CELL_SIZE;
@@ -675,6 +692,7 @@ const AlpineTerrain = (() => {
       rocks: new Float32Array(rocks),
       chalets: new Float32Array(chalets),
       stations: new Float32Array(stations),
+      lakes: new Float32Array(lakes),
       pylons: new Float32Array(pylons),
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),

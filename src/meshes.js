@@ -503,6 +503,50 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+
+  function createLakeMesh() {
+    const mb = new MeshBuilder();
+    const waterDeep = [0.09, 0.36, 0.38]; // vert-turquoise alpin profond
+    const waterMid  = [0.16, 0.48, 0.49]; // reflet ciel/eau claire
+    const iceRim    = [0.76, 0.88, 0.95]; // bordure glacée semi-gelée
+    const snowBank  = [0.92, 0.96, 1.00]; // berge enneigée
+    const wood      = [0.28, 0.20, 0.14];
+    const segs = 18;
+    const rx = 18.0, rz = 13.0;
+
+    // Centre eau profonde réfléchissante + anneau turquoise + berge glacée/enneigée
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const w0 = 0.85 + 0.18 * Math.sin(a0 * 3.0 + 0.5);
+      const w1 = 0.85 + 0.18 * Math.sin(a1 * 3.0 + 0.5);
+
+      const pIn0  = [c0 * rx * 0.58 * w0, 0.06, s0 * rz * 0.58 * w0];
+      const pIn1  = [c1 * rx * 0.58 * w1, 0.06, s1 * rz * 0.58 * w1];
+      const pMid0 = [c0 * rx * 0.88 * w0, 0.07, s0 * rz * 0.88 * w0];
+      const pMid1 = [c1 * rx * 0.88 * w1, 0.07, s1 * rz * 0.88 * w1];
+      const pOut0 = [c0 * rx * 1.12 * w0, 0.32, s0 * rz * 1.12 * w0];
+      const pOut1 = [c1 * rx * 1.12 * w1, 0.32, s1 * rz * 1.12 * w1];
+      const pSk0  = [c0 * rx * 1.28 * w0, -3.5, s0 * rz * 1.28 * w0];
+      const pSk1  = [c1 * rx * 1.28 * w1, -3.5, s1 * rz * 1.28 * w1];
+
+      mb.addTriangle([0, 0.06, 0], pIn1, pIn0, waterDeep, 1.0, 0.14);
+      mb.addQuad(pIn0, pIn1, pMid1, pMid0, waterMid, 0.95, 0.16);
+      mb.addQuad(pMid0, pMid1, pOut1, pOut0, iceRim, 0.55, 0.04);
+      mb.addQuad(pOut0, pOut1, pSk1, pSk0, snowBank, 0.15, 0);
+    }
+
+    // Petit ponton en bois sur la berge (comme sur la photo du lac alpin)
+    mb.addBox(rx * 0.72, 0.55, 0, 6.2, 0.16, 2.2, wood, 0.15, 0);
+    for (const px of [rx * 0.52, rx * 0.72, rx * 0.90]) {
+      mb.addCylinder(px, -1.2, 0.52, -0.9, 0.09, 0.08, 6, wood, 0.1, 0);
+      mb.addCylinder(px, -1.2, 0.52,  0.9, 0.09, 0.08, 6, wood, 0.1, 0);
+    }
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createRockMesh,
@@ -517,6 +561,7 @@ const AlpineMeshes = (() => {
     createTreeNetMesh,
     createRailMesh,
     createRampMesh,
-    createStationMesh
+    createStationMesh,
+    createLakeMesh
   };
 })();
