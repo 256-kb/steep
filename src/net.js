@@ -3,7 +3,7 @@
    à l'instance de Durable Object correspondant au code saisi, sans aucun P2P/WebRTC. */
 const AlpineNet = (() => {
   // URL du relais Cloudflare Worker (remplacer après `npx wrangler deploy` dans worker/)
-  const DEFAULT_RELAY_URL = 'wss://poudreuse-relay.YOUR-SUBDOMAIN.workers.dev';
+  const DEFAULT_RELAY_URL = 'wss://steep.nino-chevalier.workers.dev';
   const RELAY_STORAGE_KEY = 'poudreuse.ws';
 
   const supported = typeof WebSocket !== 'undefined';
