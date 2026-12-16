@@ -2677,8 +2677,9 @@ const AlpineGame = (() => {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, deformTex);
 
-      const hlPos = [st.x, st.y + 1.5, st.z];
-      const hlDir = [Math.sin(st.theta), -0.34, -Math.cos(st.theta)];
+      const hlPos = [0, 0, 0];
+      const hlDir = [0, 0, -1];
+      skierModel.getHeadlampWorld(hlPos, hlDir);
 
       // 2B. Continuous Deformable Powder Terrain
       gl.enable(gl.DEPTH_TEST);

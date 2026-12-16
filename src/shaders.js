@@ -529,14 +529,14 @@ const AlpineShaders = (() => {
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
 
-      if (uHeadlampOn > 0.5) {
+      if (uHeadlampOn > 0.01) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
         vec3 dirH = toFrag / max(distH, 0.001);
         float spot = smoothstep(0.75, 0.96, dot(dirH, normalize(uHeadlampDir)));
         float atten = 1.0 / (1.0 + 0.011 * distH + 0.0013 * distH * distH);
         float ndotH = max(dot(snowDetailN, -dirH), 0.0);
-        color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
+        color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9 * uHeadlampOn;
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
@@ -663,13 +663,13 @@ const AlpineShaders = (() => {
       if (vMat.y > 0.1) {
         color += vColor * vMat.y * mix(0.35, 1.85, uNightFactor);
       }
-      if (uHeadlampOn > 0.5) {
+      if (uHeadlampOn > 0.01) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
         vec3 dirH = toFrag / max(distH, 0.001);
         float spot = smoothstep(0.75, 0.96, dot(dirH, normalize(uHeadlampDir)));
         float atten = 1.0 / (1.0 + 0.013 * distH + 0.0015 * distH * distH);
-        color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1;
+        color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1 * uHeadlampOn;
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);

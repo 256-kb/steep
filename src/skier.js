@@ -539,6 +539,22 @@ const AlpineSkier = (() => {
       return [m[12], m[13], m[14]];
     }
 
+    function getHeadlampWorld(outPos, outDir) {
+      const m = head.worldMatrix;
+      // Front du casque en repère local tête : (0, +0.20, -0.14)
+      outPos[0] = m[12] + m[4] * 0.20 - m[8] * 0.14;
+      outPos[1] = m[13] + m[5] * 0.20 - m[9] * 0.14;
+      outPos[2] = m[14] + m[6] * 0.20 - m[10] * 0.14;
+      // Direction frontale attachée à la tête (-Z local, légère inclinaison -0.24 Y local)
+      const dx = -m[8] * 0.97 - m[4] * 0.24;
+      const dy = -m[9] * 0.97 - m[5] * 0.24;
+      const dz = -m[10] * 0.97 - m[6] * 0.24;
+      const inv = 1 / (Math.hypot(dx, dy, dz) || 1);
+      outDir[0] = dx * inv;
+      outDir[1] = dy * inv;
+      outDir[2] = dz * inv;
+    }
+
     return {
       updatePose,
       updateWorldMatrices,
@@ -546,7 +562,8 @@ const AlpineSkier = (() => {
       renderShadow,
       setTint,
       setAppearance,
-      getSkiContactWorld
+      getSkiContactWorld,
+      getHeadlampWorld
     };
   }
 

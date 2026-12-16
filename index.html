@@ -2507,14 +2507,14 @@ const AlpineShaders = (() => {
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
 
-      if (uHeadlampOn > 0.5) {
+      if (uHeadlampOn > 0.01) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
         vec3 dirH = toFrag / max(distH, 0.001);
         float spot = smoothstep(0.75, 0.96, dot(dirH, normalize(uHeadlampDir)));
         float atten = 1.0 / (1.0 + 0.011 * distH + 0.0013 * distH * distH);
         float ndotH = max(dot(snowDetailN, -dirH), 0.0);
-        color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
+        color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9 * uHeadlampOn;
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
@@ -2641,13 +2641,13 @@ const AlpineShaders = (() => {
       if (vMat.y > 0.1) {
         color += vColor * vMat.y * mix(0.35, 1.85, uNightFactor);
       }
-      if (uHeadlampOn > 0.5) {
+      if (uHeadlampOn > 0.01) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
         vec3 dirH = toFrag / max(distH, 0.001);
         float spot = smoothstep(0.75, 0.96, dot(dirH, normalize(uHeadlampDir)));
         float atten = 1.0 / (1.0 + 0.013 * distH + 0.0015 * distH * distH);
-        color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1;
+        color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1 * uHeadlampOn;
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
@@ -4021,6 +4021,22 @@ const AlpineSkier = (() => {
       return [m[12], m[13], m[14]];
     }
 
+    function getHeadlampWorld(outPos, outDir) {
+      const m = head.worldMatrix;
+      // Front du casque en repère local tête : (0, +0.20, -0.14)
+      outPos[0] = m[12] + m[4] * 0.20 - m[8] * 0.14;
+      outPos[1] = m[13] + m[5] * 0.20 - m[9] * 0.14;
+      outPos[2] = m[14] + m[6] * 0.20 - m[10] * 0.14;
+      // Direction frontale attachée à la tête (-Z local, légère inclinaison -0.24 Y local)
+      const dx = -m[8] * 0.97 - m[4] * 0.24;
+      const dy = -m[9] * 0.97 - m[5] * 0.24;
+      const dz = -m[10] * 0.97 - m[6] * 0.24;
+      const inv = 1 / (Math.hypot(dx, dy, dz) || 1);
+      outDir[0] = dx * inv;
+      outDir[1] = dy * inv;
+      outDir[2] = dz * inv;
+    }
+
     return {
       updatePose,
       updateWorldMatrices,
@@ -4028,7 +4044,8 @@ const AlpineSkier = (() => {
       renderShadow,
       setTint,
       setAppearance,
-      getSkiContactWorld
+      getSkiContactWorld,
+      getHeadlampWorld
     };
   }
 
@@ -10031,8 +10048,9 @@ const AlpineGame = (() => {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, deformTex);
 
-      const hlPos = [st.x, st.y + 1.5, st.z];
-      const hlDir = [Math.sin(st.theta), -0.34, -Math.cos(st.theta)];
+      const hlPos = [0, 0, 0];
+      const hlDir = [0, 0, -1];
+      skierModel.getHeadlampWorld(hlPos, hlDir);
 
       // 2B. Continuous Deformable Powder Terrain
       gl.enable(gl.DEPTH_TEST);
