@@ -471,10 +471,47 @@ const AlpineGame = (() => {
     const camBase = [0, 606, -10];
 
     // Physics + Callbacks
+    function spawnBurst(x, y, z, count, spread, upMin, upMax) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1.2 + Math.random() * spread;
+        spawnPowder(
+          x + (Math.random() - 0.5) * 0.6,
+          y + 0.25 + Math.random() * 0.4,
+          z + (Math.random() - 0.5) * 0.6,
+          Math.cos(a) * sp,
+          upMin + Math.random() * (upMax - upMin),
+          Math.sin(a) * sp,
+          0.14 + Math.random() * 0.16,
+          0.45 + Math.random() * 0.40
+        );
+      }
+    }
+
     const physics = AlpinePhysics.createEngine({
-      onJump: () => { AlpineAudio.playPowderThump(0.25); camSpringVel += 1.8; },
-      onRail: () => { AlpineAudio.playRail(); camSpringVel -= 2.2; },
-      onTrick: (label, pts) => { awardProgress(pts, pts); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
+      onJump: () => {
+        AlpineAudio.playPowderThump(0.25);
+        camSpringVel += 2.1;
+        camFovKick = Math.min(0.08, camFovKick + 0.025);
+        const st = physics.state;
+        spawnBurst(st.x, st.y, st.z, 8, 2.8, 1.0, 2.4);
+      },
+      onRail: () => {
+        AlpineAudio.playRail();
+        camSpringVel -= 2.2;
+        camShake = Math.min(1.0, camShake + 0.18);
+        const st = physics.state;
+        spawnBurst(st.x, st.y, st.z, 10, 3.6, 1.4, 3.2);
+      },
+      onTrick: (label, pts) => {
+        awardProgress(pts, pts);
+        AlpineAudio.playTrick();
+        camFovKick = Math.min(0.10, camFovKick + 0.036);
+        showToast(`${label}  +${pts}`);
+        pulseEl(el.score, 'pop');
+        const st = physics.state;
+        spawnBurst(st.x, st.y + 0.5, st.z, 14, 4.4, 2.2, 4.8);
+      },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         // Intensité réelle de l'atterrissage : doux (0.15) -> moyen (0.6) -> dur (1.5)
@@ -584,6 +621,13 @@ const AlpineGame = (() => {
       });
     }
 
+    function pulseEl(node, cls) {
+      if (!node) return;
+      node.classList.remove(cls);
+      void node.offsetWidth;
+      node.classList.add(cls);
+    }
+
     function startSki() {
       AlpineAudio.init();
       AlpineVoice.unlockPlayback();
@@ -591,8 +635,14 @@ const AlpineGame = (() => {
       nextCpIdx = 1;
       physics.reset(true);
       offsetSpawn();
-      camSpringY = 0; camSpringVel = 0; camShake = 0; camFovKick = 0; camRoll = 0; camLatOff = 0;
-      camBase[0] = physics.state.x; camBase[1] = physics.state.y + 3.2; camBase[2] = physics.state.z + 6.5;
+      camSpringY = 0; camSpringVel = 0; camShake = 0; camFovKick = 0.04; camRoll = 0; camLatOff = 0;
+      // Smooth swoop from current menu camera into gameplay (clamped if far away)
+      const dxC = camPos[0] - physics.state.x, dzC = camPos[2] - physics.state.z;
+      if (dxC * dxC + dzC * dzC < 900) {
+        camBase[0] = camPos[0]; camBase[1] = camPos[1]; camBase[2] = camPos[2];
+      } else {
+        camBase[0] = physics.state.x; camBase[1] = physics.state.y + 5.2; camBase[2] = physics.state.z + 11.0;
+      }
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
@@ -603,6 +653,7 @@ const AlpineGame = (() => {
       raceStart();
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
+      pulseEl(el.hud, 'hud-enter');
       el.touch.classList.toggle('hidden', !touchOn);
       el.hint.style.opacity = '1';
       syncCommUI();
@@ -625,11 +676,14 @@ const AlpineGame = (() => {
 
     let toastTimer = 0;
     let nextCpIdx = 1;
-    function showToast(msg) {
+    function showToast(msg, variant = '') {
       el.toast.textContent = msg;
+      el.toast.classList.remove('show', 'toast-lvl', 'toast-cp');
+      if (variant) el.toast.classList.add(variant);
+      void el.toast.offsetWidth;
       el.toast.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2100);
+      toastTimer = setTimeout(() => el.toast.classList.remove('show'), variant === 'toast-lvl' ? 3000 : 2100);
     }
 
     function toggleCam() {
@@ -807,7 +861,12 @@ const AlpineGame = (() => {
       refreshLevelUI();
       if (res.leveledUp) {
         AlpineAudio.playLevelUp();
-        showToast(`Niveau ${res.level} ! · ${res.rank} (+${res.bonusPts} pts)`);
+        showToast(`Niveau ${res.level} ! · ${res.rank} (+${res.bonusPts} pts)`, 'toast-lvl');
+        if (mode === 'play') {
+          const st = physics.state;
+          spawnBurst(st.x, st.y + 0.8, st.z, 22, 5.5, 2.8, 5.8);
+          camFovKick = Math.min(0.11, camFovKick + 0.045);
+        }
         if (AlpineNet.isActive()) AlpineNet.sendMeta();
         AlpineSocial.updateStatus({ plv: res.level });
       }
@@ -2316,8 +2375,8 @@ const AlpineGame = (() => {
             ch.instData[idx] = p.x; ch.instData[idx + 1] = p.y; ch.instData[idx + 2] = p.z;
             ch.instData[idx + 3] = 1.0;
             ch.instData[idx + 4] = p.yaw + flip;
-            ch.instData[idx + 5] = Math.sin(globalTime * 1.4 + zBase) * 0.03;
-            ch.instData[idx + 6] = 0; ch.instData[idx + 7] = 0;
+            ch.instData[idx + 5] = Math.sin(globalTime * 1.65 + zBase * 0.14) * 0.048;
+            ch.instData[idx + 6] = Math.cos(globalTime * 1.15 + zBase * 0.19) * 0.024; ch.instData[idx + 7] = 0;
             ch.active++;
           }
         }
@@ -2396,6 +2455,7 @@ const AlpineGame = (() => {
           if (tick !== raceState.lastTick && tick >= 1 && tick <= 3) {
             raceState.lastTick = tick;
             raceEl.countdown.textContent = String(tick);
+            pulseEl(raceEl.countdown, 'cd-pop');
             AlpineAudio.playPowderThump(0.25);
           }
           botMgr.update(dt, false, 0, raceCfg.dist, raceState.startZ);
@@ -2403,6 +2463,8 @@ const AlpineGame = (() => {
             raceState.phase = 'racing';
             raceState.goFlash = 0.75;
             raceEl.countdown.textContent = 'GO !';
+            pulseEl(raceEl.countdown, 'cd-pop');
+            camFovKick = Math.min(0.10, camFovKick + 0.055);
             AlpineAudio.playCheckpoint();
           }
         } else {
@@ -2441,12 +2503,28 @@ const AlpineGame = (() => {
           st.score += 150;
           awardProgress(150, 150);
           AlpineAudio.playCheckpoint();
-          showToast('Checkpoint  +150');
+          camFovKick = Math.min(0.10, camFovKick + 0.045);
+          showToast('Checkpoint  +150', 'toast-cp');
+          pulseEl(el.score, 'pop');
+          spawnBurst(cp.x - 3.2, st.y + 1.2, cp.z, 8, 2.5, 1.8, 4.0);
+          spawnBurst(cp.x + 3.2, st.y + 1.2, cp.z, 8, 2.5, 1.8, 4.0);
           nextCpIdx++;
         }
         }
 
-        // Emit soft powder spray from deep snow carves & braking
+        // Emit soft powder spray from deep snow carves, braking & rail grinding
+        if (q.maxParticles > 0 && st.grinding && st.speedKmh > 10) {
+          spawnPowder(
+            st.x + (Math.random() - 0.5) * 0.25,
+            st.y + 0.12,
+            st.z + (Math.random() - 0.5) * 0.25,
+            (Math.random() - 0.5) * 4.2,
+            1.2 + Math.random() * 2.2,
+            -st.vz * 0.12 + (Math.random() - 0.5) * 3.0,
+            0.09 + Math.random() * 0.09,
+            0.28 + Math.random() * 0.22
+          );
+        }
         if (q.maxParticles > 0 && st.grounded && st.speedKmh > 16 && (st.carveAbs > 0.22 || st.brake > 0.2 || st.snowSink > 0.14)) {
           const cnt = st.brake > 0.2 ? 4 : (st.carveAbs > 0.45 ? 3 : 1);
           const lPos = skierModel.getSkiContactWorld(true);
@@ -2854,6 +2932,7 @@ const AlpineGame = (() => {
       // Minimal HUD update
       if (mode === 'play') {
         el.speed.textContent = Math.round(st.speedKmh);
+        el.speed.classList.toggle('speed-fast', st.speedKmh >= 85);
         el.alt.textContent = `${AlpineTerrain.getAltitudeMeters(st.y).toLocaleString('fr-FR')} m`;
         el.score.textContent = `${Math.round(st.score).toLocaleString('fr-FR')} pts`;
 

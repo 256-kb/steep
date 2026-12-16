@@ -1,4 +1,4 @@
-/* src/meshes.js — Refined procedural 3D meshes (snow-capped spruces, anchored granite rocks, wooden chalets) */
+/* src/meshes.js — Detailed procedural 3D alpine meshes (spruces, granite rocks, chalets, chairlifts, snowpark rails & kickers) */
 const AlpineMeshes = (() => {
   class MeshBuilder {
     constructor() {
@@ -74,52 +74,53 @@ const AlpineMeshes = (() => {
 
   function createPineTreeMesh() {
     const mb = new MeshBuilder();
-    const trunkCol = [0.24, 0.17, 0.12];
-    const pineDeep = [0.08, 0.21, 0.14];
-    const pineTop  = [0.12, 0.29, 0.18];
+    const trunkCol = [0.23, 0.16, 0.11];
+    const pineDeep = [0.06, 0.18, 0.12];
+    const pineMid  = [0.10, 0.25, 0.16];
+    const pineTip  = [0.13, 0.31, 0.20];
     const snowCol  = [0.92, 0.96, 1.00];
 
-    // Grand sapin alpin (~11.5 m de base -> 12 à 24 m avec l'échelle) sans AUCUNE face superposée (zéro z-fighting!)
-    mb.addCylinder(0, -2.6, 3.0, 0, 0.38, 0.16, 7, trunkCol, 0.05, 0);
+    // Tronc alpin avec base évasée ancrée profondément dans la pente
+    mb.addCylinder(0, -2.8, 0.8, 0, 0.50, 0.34, 7, trunkCol, 0.05, 0);
+    mb.addCylinder(0,  0.8, 3.6, 0, 0.34, 0.15, 7, trunkCol, 0.05, 0);
 
+    // 7 couronnes asymétriques en étoile, sans aucune superposition de faces (zéro z-fighting)
     const tiers = [
-      { yBase: 1.8, yTip: 5.2,  r: 2.55, segs: 10, droop: 0.48 },
-      { yBase: 3.6, yTip: 6.8,  r: 2.15, segs: 10, droop: 0.42 },
-      { yBase: 5.3, yTip: 8.2,  r: 1.72, segs: 9,  droop: 0.34 },
-      { yBase: 6.8, yTip: 9.5,  r: 1.28, segs: 8,  droop: 0.26 },
-      { yBase: 8.2, yTip: 10.6, r: 0.86, segs: 7,  droop: 0.18 },
-      { yBase: 9.4, yTip: 11.7, r: 0.46, segs: 6,  droop: 0.10 }
+      { yBase: 1.6,  yTip: 4.9,  r: 2.75, segs: 12, droop: 0.55 },
+      { yBase: 3.1,  yTip: 6.3,  r: 2.38, segs: 10, droop: 0.46 },
+      { yBase: 4.6,  yTip: 7.6,  r: 1.98, segs: 10, droop: 0.38 },
+      { yBase: 6.0,  yTip: 8.8,  r: 1.56, segs: 9,  droop: 0.30 },
+      { yBase: 7.3,  yTip: 9.9,  r: 1.16, segs: 8,  droop: 0.23 },
+      { yBase: 8.5,  yTip: 10.9, r: 0.78, segs: 7,  droop: 0.16 },
+      { yBase: 9.6,  yTip: 12.0, r: 0.42, segs: 6,  droop: 0.09 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
       const tip = [0, tr.yTip, 0];
-      const under = [0, tr.yBase + 0.15, 0];
+      const under = [0, tr.yBase + 0.16, 0];
       const lowRing = [];
       const midRing = [];
+      const tierCol = t >= 4 ? pineTip : pineMid;
 
       for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.4;
-        const sc = (i % 2 === 0) ? 1.08 : 0.80;
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.47;
+        const sc = (i % 2 === 0) ? (1.10 + ((i + t) % 3) * 0.04) : 0.76;
         const r = tr.r * sc;
         const d = tr.droop * sc;
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
         const y0 = tr.yBase - d;
         lowRing.push([x, y0, z]);
-        // Jointure propre à 46% de hauteur : bas vert, chapeau haut enneigé — zéro chevauchement !
-        const f = 0.46;
+        const f = 0.44 + (t / tiers.length) * 0.10;
         midRing.push([x * (1 - f), y0 + (tr.yTip - y0) * f, z * (1 - f)]);
       }
 
       for (let i = 0; i < tr.segs; i++) {
         const j = (i + 1) % tr.segs;
-        // Dessous vert foncé
         mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
-        // Bande inférieure verte (quad)
-        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], pineTop, 0.08, 0);
-        // Calotte supérieure blanche enneigée (triangle jusqu'à la pointe)
-        mb.addTriangle(midRing[j], midRing[i], tip, snowCol, 0.22, 0);
+        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], tierCol, 0.08, 0);
+        mb.addTriangle(midRing[j], midRing[i], tip, snowCol, 0.24, 0);
       }
     }
     return mb.toData();
@@ -199,26 +200,49 @@ const AlpineMeshes = (() => {
   function createChaletMesh() {
     const mb = new MeshBuilder();
     const stone = [0.36, 0.39, 0.44];
-    const wood = [0.44, 0.28, 0.16];
-    const woodDark = [0.28, 0.17, 0.10];
+    const wood = [0.45, 0.29, 0.17];
+    const woodDark = [0.27, 0.16, 0.10];
+    const shutter = [0.58, 0.18, 0.14];
     const snow = [0.93, 0.96, 1.0];
-    const win = [1.0, 0.76, 0.38];
+    const win = [1.0, 0.78, 0.40];
 
+    // Stone base + timber upper floor
     mb.addBox(0, -0.8, 0, 5.1, 4.4, 6.1, stone, 0.08, 0);
-    mb.addBox(0, 2.3, 0, 4.7, 1.9, 5.7, wood, 0.1, 0);
-    mb.addBox(-1.1, 2.35, 2.88, 0.85, 0.8, 0.08, win, 0.4, 1.0);
-    mb.addBox( 1.1, 2.35, 2.88, 0.85, 0.8, 0.08, win, 0.4, 1.0);
-    mb.addBox(-1.1, 2.35, -2.88, 0.85, 0.8, 0.08, win, 0.4, 0.9);
-    mb.addBox( 1.1, 2.35, -2.88, 0.85, 0.8, 0.08, win, 0.4, 0.9);
+    mb.addBox(0, 2.3, 0, 4.7, 1.95, 5.7, wood, 0.10, 0);
+    // Corner log trim beams
+    for (const sx of [-2.36, 2.36]) {
+      for (const sz of [-2.86, 2.86]) {
+        mb.addBox(sx, 2.3, sz, 0.18, 2.0, 0.18, woodDark, 0.08, 0);
+      }
+    }
+    // Front wooden balcony + railing
+    mb.addBox(0, 1.48, 3.35, 4.5, 0.16, 1.0, woodDark, 0.10, 0);
+    mb.addBox(0, 2.12, 3.82, 4.5, 0.08, 0.08, wood, 0.10, 0);
+    for (const bx of [-2.1, -1.05, 0, 1.05, 2.1]) {
+      mb.addBox(bx, 1.82, 3.82, 0.08, 0.62, 0.08, woodDark, 0.08, 0);
+    }
+    // Warm glowing windows + alpine shutters
+    for (const wx of [-1.1, 1.1]) {
+      mb.addBox(wx, 2.40,  2.88, 0.85, 0.82, 0.08, win, 0.4, 1.0);
+      mb.addBox(wx - 0.52, 2.40, 2.89, 0.16, 0.84, 0.06, shutter, 0.12, 0);
+      mb.addBox(wx + 0.52, 2.40, 2.89, 0.16, 0.84, 0.06, shutter, 0.12, 0);
+      mb.addBox(wx, 2.40, -2.88, 0.85, 0.82, 0.08, win, 0.4, 0.9);
+    }
+    // Entrance door on lower stone facade
+    mb.addBox(0, 0.55, 3.07, 0.92, 1.55, 0.08, woodDark, 0.12, 0);
 
-    mb.addTriangle([-2.35, 3.25, 2.85], [2.35, 3.25, 2.85], [0, 4.95, 2.85], wood, 0.08, 0);
-    mb.addTriangle([2.35, 3.25, -2.85], [-2.35, 3.25, -2.85], [0, 4.95, -2.85], wood, 0.08, 0);
+    // Gable triangles + chimney
+    mb.addTriangle([-2.35, 3.25, 2.85], [2.35, 3.25, 2.85], [0, 4.98, 2.85], wood, 0.08, 0);
+    mb.addTriangle([2.35, 3.25, -2.85], [-2.35, 3.25, -2.85], [0, 4.98, -2.85], wood, 0.08, 0);
+    mb.addBox(1.25, 4.75, -0.8, 0.72, 1.7, 0.72, stone, 0.10, 0);
+    mb.addBox(1.25, 5.65, -0.8, 0.84, 0.14, 0.84, snow, 0.22, 0);
 
-    const ex = 3.1, ey = 2.95, ry = 5.2, rz = 3.55;
+    // Pitched roof + thick alpine snow cap
+    const ex = 3.15, ey = 2.95, ry = 5.22, rz = 3.65;
     mb.addQuad([-ex, ey, rz], [0, ry, rz], [0, ry, -rz], [-ex, ey, -rz], woodDark, 0.1, 0);
     mb.addQuad([0, ry, rz], [ex, ey, rz], [ex, ey, -rz], [0, ry, -rz], woodDark, 0.1, 0);
-    mb.addQuad([-ex - 0.05, ey + 0.26, rz + 0.05], [0, ry + 0.26, rz + 0.05], [0, ry + 0.26, -rz - 0.05], [-ex - 0.05, ey + 0.26, -rz - 0.05], snow, 0.2, 0);
-    mb.addQuad([0, ry + 0.26, rz + 0.05], [ex + 0.05, ey + 0.26, rz + 0.05], [ex + 0.05, ey + 0.26, -rz - 0.05], [0, ry + 0.26, -rz - 0.05], snow, 0.2, 0);
+    mb.addQuad([-ex - 0.06, ey + 0.28, rz + 0.06], [0, ry + 0.28, rz + 0.06], [0, ry + 0.28, -rz - 0.06], [-ex - 0.06, ey + 0.28, -rz - 0.06], snow, 0.22, 0);
+    mb.addQuad([0, ry + 0.28, rz + 0.06], [ex + 0.06, ey + 0.28, rz + 0.06], [ex + 0.06, ey + 0.28, -rz - 0.06], [0, ry + 0.28, -rz - 0.06], snow, 0.22, 0);
     return mb.toData();
   }
 
@@ -233,71 +257,94 @@ const AlpineMeshes = (() => {
     return { vertices: verts, indices, indexCount: indices.length };
   }
 
-
   function createPylonMesh() {
     const mb = new MeshBuilder();
     const concrete = [0.46, 0.49, 0.53];
-    const steel    = [0.24, 0.27, 0.31];
-    const steelLt  = [0.56, 0.60, 0.65];
-    const accent   = [0.88, 0.34, 0.16];
+    const steel    = [0.22, 0.25, 0.29];
+    const steelLt  = [0.58, 0.62, 0.67];
+    const wheelCol = [0.14, 0.16, 0.19];
+    const accent   = [0.90, 0.34, 0.15];
     const beacon   = [1.0, 0.45, 0.15];
 
-    // Deep concrete foundation so it never floats on steep slopes
-    mb.addBox(0, -0.7, 0, 1.7, 2.6, 1.7, concrete, 0.08, 0);
+    // Deep concrete foundation + steel base collar
+    mb.addBox(0, -0.7, 0, 1.8, 2.6, 1.8, concrete, 0.08, 0);
+    mb.addBox(0,  0.65, 0, 1.15, 0.22, 1.15, steel, 0.35, 0);
     // Tapered galvanized steel mast
-    mb.addCylinder(0, 0.5, 10.75, 0, 0.36, 0.22, 8, steelLt, 0.32, 0);
-    // Main horizontal cross-arm
-    mb.addBox(0, 10.62, 0, 6.9, 0.30, 0.34, steel, 0.35, 0);
-    // Center gusset collar
-    mb.addBox(0, 10.35, 0, 0.9, 0.55, 0.46, steel, 0.32, 0);
-    // Angled diagonal struts from mast (y=9.1) to cross-arm (x=+-2.2, y=10.55)
+    mb.addCylinder(0, 0.5, 10.75, 0, 0.38, 0.22, 8, steelLt, 0.34, 0);
+    // Maintenance ladder rails & rungs on mast side
+    mb.addBox(-0.14, 5.5, 0.34, 0.035, 9.2, 0.035, steel, 0.3, 0);
+    mb.addBox( 0.14, 5.5, 0.34, 0.035, 9.2, 0.035, steel, 0.3, 0);
+    for (let ly = 1.4; ly <= 9.8; ly += 0.85) {
+      mb.addBox(0, ly, 0.34, 0.28, 0.03, 0.03, steelLt, 0.3, 0);
+    }
+    // Main horizontal cross-arm + top service catwalk
+    mb.addBox(0, 10.62, 0, 7.0, 0.30, 0.36, steel, 0.35, 0);
+    mb.addBox(0, 10.35, 0, 0.95, 0.55, 0.48, steel, 0.32, 0);
+    mb.addBox(0, 10.82, 0.46, 5.4, 0.06, 0.42, steelLt, 0.28, 0);
+    mb.addBox(0, 11.42, 0.65, 5.4, 0.05, 0.05, accent, 0.28, 0);
+    for (const rx of [-2.6, -1.3, 0, 1.3, 2.6]) {
+      mb.addBox(rx, 11.12, 0.65, 0.05, 0.60, 0.05, steel, 0.3, 0);
+    }
+    // Angled diagonal struts
     for (const side of [-1, 1]) {
       const x0 = side * 0.22, y0 = 9.05;
       const x1 = side * 2.25, y1 = 10.52;
-      const t = 0.08;
+      const t = 0.085;
       mb.addQuad([x0, y0 - t, t], [x1, y1 - t, t], [x1, y1 + t, t], [x0, y0 + t, t], steel, 0.3, 0);
       mb.addQuad([x1, y1 - t, -t], [x0, y0 - t, -t], [x0, y0 + t, -t], [x1, y1 + t, -t], steel, 0.3, 0);
       mb.addQuad([x0, y0 + t, t], [x1, y1 + t, t], [x1, y1 + t, -t], [x0, y0 + t, -t], steelLt, 0.3, 0);
       mb.addQuad([x0, y0 - t, -t], [x1, y1 - t, -t], [x1, y1 - t, t], [x0, y0 - t, t], steel, 0.3, 0);
     }
-    // Roller-battery sheaves at x = +-3.1, y = 11.0 (exact cable height)
+    // Roller-battery rocker beams + 4 visible cable sheaves per side (exact cable height y = 11.0)
     for (const sx of [-3.1, 3.1]) {
-      mb.addBox(sx, 10.86, 0, 0.26, 0.32, 1.95, steel, 0.4, 0);
-      mb.addBox(sx, 11.04, 0, 0.32, 0.10, 1.75, accent, 0.28, 0);
+      mb.addBox(sx, 10.82, 0, 0.24, 0.26, 2.15, steel, 0.42, 0);
+      mb.addBox(sx, 11.04, 0, 0.30, 0.08, 1.90, accent, 0.30, 0);
+      for (const wz of [-0.75, -0.25, 0.25, 0.75]) {
+        mb.addBox(sx, 10.94, wz, 0.32, 0.24, 0.24, wheelCol, 0.55, 0);
+      }
     }
-    // Night safety beacon at mast top
-    mb.addBox(0, 11.05, 0, 0.20, 0.24, 0.20, beacon, 0.5, 0.95);
+    // Twin glowing night safety beacons
+    mb.addBox(0, 11.12, 0, 0.22, 0.26, 0.22, beacon, 0.5, 0.95);
     return mb.toData();
   }
 
   function createChairMesh() {
     const mb = new MeshBuilder();
     const metal = [0.22, 0.25, 0.29];
-    const seat  = [0.14, 0.19, 0.28];
-    const pad   = [0.85, 0.33, 0.18];
+    const steel = [0.58, 0.62, 0.68];
+    const seat  = [0.13, 0.18, 0.27];
+    const pad   = [0.88, 0.34, 0.18];
 
-    // Cable grip clamp centered at y = 0 (locks onto cable)
-    mb.addBox(0, 0.0, 0, 0.20, 0.22, 0.38, metal, 0.45, 0);
-    // Vertical hanger bar
-    mb.addCylinder(0, -2.05, -0.05, 0, 0.055, 0.055, 6, metal, 0.45, 0);
-    // Top frame bar behind backrest
-    mb.addBox(0, -2.05, 0.18, 0.10, 0.10, 0.42, metal, 0.42, 0);
-    mb.addBox(0, -2.08, 0.36, 2.05, 0.10, 0.10, metal, 0.42, 0);
-    // 4-seat padded bench + backrest
-    mb.addBox(0, -2.74, 0.08, 2.20, 0.14, 0.62, seat, 0.18, 0);
-    mb.addBox(0, -2.34, 0.36, 2.20, 0.72, 0.12, seat, 0.18, 0);
-    mb.addBox(0, -2.06, 0.35, 2.10, 0.16, 0.14, pad, 0.20, 0);
-    // Side armrests & footrest bar
-    mb.addBox(-1.08, -2.52, 0.06, 0.07, 0.38, 0.56, metal, 0.35, 0);
-    mb.addBox( 1.08, -2.52, 0.06, 0.07, 0.38, 0.56, metal, 0.35, 0);
-    mb.addBox(0, -3.14, -0.22, 1.95, 0.06, 0.10, metal, 0.4, 0);
+    // Detachable cable grip + spring housing centered at y = 0
+    mb.addBox(0, 0.02, 0, 0.24, 0.26, 0.46, metal, 0.48, 0);
+    mb.addBox(0, 0.02, 0, 0.28, 0.10, 0.22, steel, 0.65, 0);
+    // Vertical hanger bar + curved frame
+    mb.addCylinder(0, -2.05, -0.06, 0, 0.058, 0.058, 6, steel, 0.48, 0);
+    mb.addBox(0, -2.05, 0.18, 0.11, 0.11, 0.42, metal, 0.44, 0);
+    mb.addBox(0, -2.08, 0.36, 2.12, 0.11, 0.11, metal, 0.44, 0);
+    // 4-seat contoured bench + individual seat dividers + ribbed backrest
+    mb.addBox(0, -2.74, 0.08, 2.24, 0.14, 0.64, seat, 0.20, 0);
+    mb.addBox(0, -2.34, 0.36, 2.24, 0.72, 0.12, seat, 0.20, 0);
+    mb.addBox(0, -2.06, 0.35, 2.14, 0.16, 0.14, pad, 0.22, 0);
+    for (const cx of [-0.55, 0.0, 0.55]) {
+      mb.addBox(cx, -2.65, 0.08, 0.04, 0.06, 0.62, metal, 0.3, 0);
+      mb.addBox(cx, -2.34, 0.30, 0.04, 0.62, 0.04, metal, 0.3, 0);
+    }
+    // Side armrests + lowered safety restraint bar (garde-corps) + footrest posts
+    mb.addBox(-1.10, -2.52, 0.06, 0.07, 0.38, 0.58, metal, 0.38, 0);
+    mb.addBox( 1.10, -2.52, 0.06, 0.07, 0.38, 0.58, metal, 0.38, 0);
+    mb.addBox(0, -2.36, -0.24, 2.18, 0.055, 0.055, steel, 0.55, 0); // safety bar
+    mb.addBox(-1.08, -2.26, -0.02, 0.05, 0.05, 0.50, steel, 0.5, 0);
+    mb.addBox( 1.08, -2.26, -0.02, 0.05, 0.05, 0.50, steel, 0.5, 0);
+    mb.addBox(-0.55, -2.74, -0.24, 0.045, 0.76, 0.045, metal, 0.4, 0);
+    mb.addBox( 0.55, -2.74, -0.24, 0.045, 0.76, 0.045, metal, 0.4, 0);
+    mb.addBox(0, -3.14, -0.24, 2.02, 0.06, 0.12, metal, 0.42, 0);
     return mb.toData();
   }
 
   function createCableMesh() {
     const mb = new MeshBuilder();
     const cable = [0.15, 0.17, 0.20];
-    // Single 75m cable segment from (0,0,0) to (0,0,-75), scaled uniformly to exact 3D pylon-to-pylon distance
     mb.addBox(0, 0, -37.5, 0.07, 0.07, 75.0, cable, 0.35, 0);
     return mb.toData();
   }
@@ -305,17 +352,25 @@ const AlpineMeshes = (() => {
   function createCheckpointMesh() {
     const mb = new MeshBuilder();
     const poleCol = [0.92, 0.30, 0.16];
+    const white   = [0.95, 0.97, 1.00];
     const baseCol = [0.18, 0.20, 0.24];
-    const banner  = [0.95, 0.97, 1.00];
-    const trim    = [0.92, 0.30, 0.16];
+    const glowCol = [0.28, 0.88, 1.00];
 
     for (const sx of [-4.2, 4.2]) {
-      mb.addCylinder(sx, -2.2, 0.2, 0, 0.14, 0.12, 6, baseCol, 0.2, 0);
-      mb.addCylinder(sx, 0.2, 3.5, 0, 0.07, 0.06, 6, poleCol, 0.35, 0.25);
+      // Weighted base pad + bicolored alpine competition pole
+      mb.addBox(sx, -1.0, 0, 0.52, 2.4, 0.52, baseCol, 0.2, 0);
+      mb.addCylinder(sx, 0.2, 1.85, 0, 0.085, 0.075, 8, poleCol, 0.35, 0.20);
+      mb.addCylinder(sx, 1.85, 3.55, 0, 0.075, 0.065, 8, white, 0.35, 0.18);
+      // Glowing beacon cap on each gate pole
+      mb.addBox(sx, 3.66, 0, 0.18, 0.18, 0.18, glowCol, 0.6, 0.95);
+      // Outward alpine wing flag
+      const dir = sx < 0 ? -1 : 1;
+      mb.addBox(sx + dir * 0.42, 2.75, 0, 0.72, 0.42, 0.05, poleCol, 0.25, 0.25);
     }
-    // High-mounted alpine gate banner
-    mb.addBox(0, 3.05, 0, 8.3, 0.55, 0.08, banner, 0.2, 0.22);
-    mb.addBox(0, 3.35, 0, 8.35, 0.10, 0.10, trim, 0.25, 0.35);
+    // Tensioned overhead gate banner + racing stripes
+    mb.addBox(0, 3.05, 0, 8.3, 0.58, 0.09, white, 0.22, 0.22);
+    mb.addBox(0, 3.36, 0, 8.38, 0.11, 0.11, poleCol, 0.28, 0.35);
+    mb.addBox(0, 2.74, 0, 8.38, 0.09, 0.11, glowCol, 0.35, 0.55);
     return mb.toData();
   }
 
@@ -323,27 +378,29 @@ const AlpineMeshes = (() => {
     const mb = new MeshBuilder();
     const dark = [0.16, 0.18, 0.22];
     const tip  = [0.92, 0.36, 0.15];
-    mb.addCylinder(0, -1.5, 1.7, 0, 0.045, 0.04, 6, dark, 0.2, 0);
-    mb.addCylinder(0, 1.7, 2.35, 0, 0.042, 0.036, 6, tip, 0.25, 0.22);
+    const disc = [0.96, 0.98, 1.00];
+    mb.addCylinder(0, -1.5, 1.7, 0, 0.048, 0.042, 6, dark, 0.2, 0);
+    mb.addCylinder(0, 1.7, 2.38, 0, 0.044, 0.038, 6, tip, 0.28, 0.24);
+    // Circular alpine piste-number disc at top
+    mb.addBox(0, 2.32, 0, 0.26, 0.26, 0.05, tip, 0.30, 0.20);
+    mb.addBox(0, 2.32, 0, 0.17, 0.17, 0.065, disc, 0.25, 0.15);
     return mb.toData();
   }
-
 
   function createSideNetMesh() {
     const mb = new MeshBuilder();
     const pole   = [0.16, 0.18, 0.22];
+    const cap    = [0.96, 0.86, 0.22];
     const netCol = [0.95, 0.36, 0.10];
     const band   = [0.98, 0.55, 0.16];
-    // 10m long alpine B-net along -Z (from z=0 to z=-10)
     for (let i = 0; i <= 3; i++) {
       const z = -i * (10.0 / 3.0);
-      mb.addCylinder(0, -1.6, 1.55, z, 0.04, 0.035, 5, pole, 0.25, 0);
+      mb.addCylinder(0, -1.6, 1.55, z, 0.042, 0.036, 6, pole, 0.25, 0);
+      mb.addBox(0, 1.59, z, 0.08, 0.08, 0.08, cap, 0.3, 0.18);
     }
-    // Horizontal tension bands
     for (const y of [0.22, 0.62, 1.02, 1.42]) {
       mb.addBox(0, y, -5.0, 0.04, 0.065, 10.0, y > 1.2 ? band : netCol, 0.2, 0.10);
     }
-    // Vertical mesh bars to give crisp alpine safety-net look
     for (let i = 1; i < 15; i++) {
       const z = -i * (10.0 / 15.0);
       mb.addBox(0, 0.82, z, 0.032, 1.20, 0.045, netCol, 0.18, 0.08);
@@ -356,10 +413,9 @@ const AlpineMeshes = (() => {
     const pole   = [0.16, 0.18, 0.22];
     const netCol = [0.96, 0.34, 0.09];
     const band   = [0.98, 0.88, 0.22];
-    // Protective 3.6m curved/V-shaped safety net placed uphill of mid-piste trees
     const pts = [[-1.8, -0.35], [-0.9, 0.18], [0, 0.35], [0.9, 0.18], [1.8, -0.35]];
     for (let i = 0; i < pts.length; i++) {
-      if (i % 2 === 0) mb.addCylinder(pts[i][0], -0.45, 1.50, pts[i][1], 0.045, 0.038, 5, pole, 0.25, 0);
+      if (i % 2 === 0) mb.addCylinder(pts[i][0], -0.45, 1.50, pts[i][1], 0.045, 0.038, 6, pole, 0.25, 0);
       if (i < pts.length - 1) {
         const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
         const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
@@ -369,43 +425,50 @@ const AlpineMeshes = (() => {
           mb.addQuad([ax, y - h, az], [bx, y - h, bz], [bx, y + h, bz], [ax, y + h, az], col, 0.2, 0.12);
           mb.addQuad([bx, y - h, bz], [ax, y - h, az], [ax, y + h, az], [bx, y + h, bz], col, 0.2, 0.12);
         }
-        // Mid vertical mesh strut per segment
         mb.addBox(mx, 0.80, mz, 0.05, 1.16, 0.05, netCol, 0.18, 0.08);
       }
     }
     return mb.toData();
   }
 
-
   function createRailMesh() {
     const mb = new MeshBuilder();
-    const legCol  = [0.18, 0.21, 0.26];
-    const railCol = [0.96, 0.72, 0.14]; // alpine yellow-gold steel box rail
-    const edgeCol = [0.85, 0.90, 0.96]; // polished metal grind edge
-    // 14m long snowpark grind rail along -Z (from z=0 to z=-14), height 0.78m
-    for (const z of [-1.2, -5.0, -9.0, -12.8]) {
-      mb.addBox(0, -0.35, z, 0.14, 2.30, 0.14, legCol, 0.35, 0);
-      mb.addBox(0, -0.22, z, 0.58, 0.08, 0.26, legCol, 0.2, 0);
+    const legCol   = [0.16, 0.19, 0.24];
+    const railCol  = [0.96, 0.72, 0.14];
+    const stripeCol = [0.14, 0.17, 0.22];
+    const edgeCol  = [0.88, 0.93, 0.98];
+
+    // 14m pro snowpark box rail along -Z (z=0 to z=-14), height 0.78m
+    for (const z of [-1.0, -4.8, -9.2, -13.0]) {
+      mb.addBox(0, -0.35, z, 0.15, 2.32, 0.15, legCol, 0.35, 0);
+      mb.addBox(0, -0.22, z, 0.64, 0.09, 0.30, legCol, 0.25, 0);
+      // Side gusset brackets under rail
+      mb.addBox(0, 0.56, z, 0.38, 0.10, 0.20, legCol, 0.35, 0);
     }
-    // Main flat box bar + shiny top coping
-    mb.addBox(0, 0.76, -7.0, 0.34, 0.14, 14.0, railCol, 0.55, 0.08);
-    mb.addBox(0, 0.84, -7.0, 0.38, 0.04, 14.05, edgeCol, 0.95, 0.12);
-    // Entry & exit end caps
-    mb.addBox(0, 0.72,  0.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
-    mb.addBox(0, 0.72, -14.02, 0.34, 0.20, 0.08, legCol, 0.4, 0);
+    // Lower tie-beam connecting legs
+    mb.addBox(0, 0.24, -7.0, 0.09, 0.09, 12.2, legCol, 0.32, 0);
+    // Main yellow box body + dark side racing accent + double polished chrome grind copings
+    mb.addBox(0, 0.74, -7.0, 0.36, 0.15, 14.0, railCol, 0.55, 0.08);
+    mb.addBox(-0.185, 0.74, -7.0, 0.015, 0.05, 13.4, stripeCol, 0.3, 0);
+    mb.addBox( 0.185, 0.74, -7.0, 0.015, 0.05, 13.4, stripeCol, 0.3, 0);
+    mb.addBox(0, 0.835, -7.0, 0.40, 0.045, 14.08, edgeCol, 0.96, 0.14);
+    // Beveled entry & exit steel caps
+    mb.addBox(0, 0.68,   0.04, 0.36, 0.24, 0.10, legCol, 0.45, 0);
+    mb.addBox(0, 0.68, -14.04, 0.36, 0.24, 0.10, legCol, 0.45, 0);
     return mb.toData();
   }
-
 
   function createRampMesh() {
     const mb = new MeshBuilder();
     const snowTop  = [0.94, 0.97, 1.00];
-    const snowSide = [0.80, 0.87, 0.96];
-    const lipMark  = [0.94, 0.36, 0.14];
-    const L = 14.0, W = 3.8, WB = 5.6, H = 4.2, B = -5.5;
-    const steps = 10;
+    const snowSide = [0.79, 0.86, 0.95];
+    const lipMark  = [0.95, 0.34, 0.14];
+    const blueMark = [0.16, 0.52, 0.88];
+    const poleCol  = [0.95, 0.34, 0.14];
+    const L = 14.0, W = 3.8, WB = 5.7, H = 4.2, B = -5.5;
+    const steps = 14;
 
-    // Buried entry apron (z = +3.5 down at y = -0.85 rising smoothly to z = 0, y = 0) so front never pokes out!
+    // Buried entry apron so front edge blends seamlessly into snow
     mb.addQuad([-W, -0.85, 3.5], [W, -0.85, 3.5], [W, 0, 0], [-W, 0, 0], snowTop, 0.16, 0);
     mb.addQuad([-WB, B, 0], [-WB, B, 3.5], [-W, -0.85, 3.5], [-W, 0, 0], snowSide, 0.12, 0);
     mb.addQuad([ WB, B, 3.5], [ WB, B, 0], [ W, 0, 0], [ W, -0.85, 3.5], snowSide, 0.12, 0);
@@ -416,20 +479,29 @@ const AlpineMeshes = (() => {
       const z0 = -t0 * L, z1 = -t1 * L;
       const y0 = Math.pow(t0, 1.7) * H;
       const y1 = Math.pow(t1, 1.7) * H;
-      // Top riding deck (+Y outward)
       mb.addQuad([-W, y0, z0], [W, y0, z0], [W, y1, z1], [-W, y1, z1], snowTop, 0.18, 0);
-      // Flared snow embankments buried deep (-5.5m) into the mountainside
       mb.addQuad([-WB, B, z1], [-WB, B, z0], [-W, y0, z0], [-W, y1, z1], snowSide, 0.12, 0);
       mb.addQuad([ WB, B, z0], [ WB, B, z1], [ W, y1, z1], [ W, y0, z0], snowSide, 0.12, 0);
-      if (i >= steps - 3) {
+
+      // Snowpark side guide dye stripes (blue approach -> bright orange takeoff lip)
+      const stripeCol = i >= steps - 4 ? lipMark : blueMark;
+      if (i >= 2) {
         for (const side of [-1, 1]) {
-          const xIn = side * (W - 0.24), xOut = side * (W + 0.03);
+          const xIn = side * (W - 0.26), xOut = side * (W + 0.02);
           const xa = Math.min(xIn, xOut), xb = Math.max(xIn, xOut);
-          mb.addQuad([xa, y0 + 0.03, z0], [xb, y0 + 0.03, z0], [xb, y1 + 0.03, z1], [xa, y1 + 0.03, z1], lipMark, 0.25, 0.12);
+          mb.addQuad([xa, y0 + 0.03, z0], [xb, y0 + 0.03, z0], [xb, y1 + 0.03, z1], [xa, y1 + 0.03, z1], stripeCol, 0.25, 0.12);
         }
       }
+      // Crisp transverse orange takeoff-lip stripe right at the top edge
+      if (i === steps - 1) {
+        mb.addQuad([-W + 0.26, y1 - 0.08, z1 + 0.35], [W - 0.26, y1 - 0.08, z1 + 0.35], [W - 0.26, y1 + 0.03, z1], [-W + 0.26, y1 + 0.03, z1], lipMark, 0.25, 0.14);
+      }
     }
-    // Back-face at lip (-Z outward) + bottom cap (-Y outward)
+    // Twin flexible snowpark lip-marker poles at the corners of the takeoff
+    for (const side of [-1, 1]) {
+      mb.addCylinder(side * (W + 0.18), H - 0.4, H + 1.15, -L + 0.15, 0.045, 0.035, 6, poleCol, 0.3, 0.22);
+    }
+
     mb.addQuad([WB, B, -L], [-WB, B, -L], [-W, H, -L], [W, H, -L], snowSide, 0.12, 0);
     mb.addQuad([-WB, B, -L], [WB, B, -L], [WB, B, 3.5], [-WB, B, 3.5], snowSide, 0.10, 0);
     return mb.toData();
@@ -446,25 +518,20 @@ const AlpineMeshes = (() => {
     const accent = [0.88, 0.24, 0.15];
     const glass  = [0.18, 0.28, 0.38];
 
-    // Deep stone base + wide wooden panoramic terrace extending in front (-Z)
     mb.addBox(0, -1.0, 0, 17.5, 4.4, 11.5, stone, 0.10, 0);
     mb.addBox(0, 1.25, -7.8, 17.5, 0.35, 4.4, woodDk, 0.12, 0);
-    // Terrace wooden railing posts & handrail
     for (const rx of [-8.2, -5.5, -2.8, 2.8, 5.5, 8.2]) {
       mb.addBox(rx, 1.9, -9.8, 0.14, 1.1, 0.14, woodDk, 0.1, 0);
     }
     mb.addBox(-5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
     mb.addBox( 5.5, 2.38, -9.8, 5.6, 0.12, 0.16, wood, 0.1, 0);
-    // Two terrace picnic tables + alpine umbrellas
     for (const tx of [-5.8, 5.8]) {
       mb.addBox(tx, 1.95, -7.8, 1.8, 0.10, 1.0, wood, 0.12, 0);
       mb.addCylinder(tx, 1.4, 3.6, -7.8, 0.05, 0.05, 6, steel, 0.3, 0);
       mb.addBox(tx, 3.65, -7.8, 2.4, 0.14, 2.4, accent, 0.2, 0.05);
     }
 
-    // Main two-level timber & glass summit station lodge
     mb.addBox(0, 3.4, 0, 15.6, 4.2, 9.6, wood, 0.12, 0);
-    // Panoramic warm glowing windows on all 4 sides
     for (const sx of [-5.2, -2.0, 2.0, 5.2]) {
       mb.addBox(sx, 3.4,  4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
       mb.addBox(sx, 3.4, -4.85, 2.3, 2.0, 0.12, win, 0.45, 1.0);
@@ -473,20 +540,16 @@ const AlpineMeshes = (() => {
       mb.addBox(-7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
       mb.addBox( 7.85, 3.4, sz, 0.12, 1.9, 2.6, win, 0.45, 1.0);
     }
-    // Red & white alpine station fascia band
     mb.addBox(0, 5.65, 0, 16.2, 0.65, 10.2, accent, 0.25, 0.16);
     mb.addBox(0, 5.65, -5.14, 6.4, 0.42, 0.08, snow, 0.2, 0.25);
 
-    // Gondola arrival bay canopy + steel overhead beam + parked red gondola cabin!
     mb.addBox(0, 5.3, -6.9, 8.2, 0.36, 4.6, steel, 0.35, 0);
     mb.addCylinder(-3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
     mb.addCylinder( 3.8, 1.2, 5.2, -8.9, 0.20, 0.20, 6, steel, 0.35, 0);
-    // Red gondola cabin suspended under the canopy
     mb.addCylinder(0, 4.2, 5.2, -7.0, 0.07, 0.07, 6, steel, 0.4, 0);
     mb.addBox(0, 2.9, -7.0, 2.2, 2.1, 1.8, accent, 0.35, 0.08);
     mb.addBox(0, 3.15, -7.0, 2.26, 0.95, 1.55, glass, 0.85, 0.15);
 
-    // Pitched snow-covered alpine roof + chimney
     const ex = 9.0, ey = 5.8, ry = 9.1, rz = 6.0;
     mb.addQuad([-ex, ey, rz], [0, ry, rz], [0, ry, -rz], [-ex, ey, -rz], steel, 0.15, 0);
     mb.addQuad([0, ry, rz], [ex, ey, rz], [ex, ey, -rz], [0, ry, -rz], steel, 0.15, 0);
@@ -496,16 +559,13 @@ const AlpineMeshes = (() => {
     mb.addTriangle([7.8, 5.8, -4.8], [-7.8, 5.8, -4.8], [0, 8.9, -4.8], wood, 0.1, 0);
     mb.addBox(-4.6, 8.2, 1.8, 1.1, 2.8, 1.1, stone, 0.1, 0);
 
-    // Summit weather/radio antenna mast with glowing beacon
     mb.addCylinder(5.8, 6.8, 13.8, 0, 0.11, 0.05, 6, steel, 0.4, 0);
     mb.addBox(5.8, 11.4, 0, 1.6, 0.08, 0.08, steel, 0.4, 0);
     mb.addBox(5.8, 14.0, 0, 0.34, 0.34, 0.34, [1.0, 0.35, 0.15], 0.5, 1.0);
     return mb.toData();
   }
 
-
   function createLakeMesh() {
-    // Berge enneigée + lit rocheux immergé + ponton en bois (la surface d'eau transparente est rendue par WATER_FS)
     const mb = new MeshBuilder();
     const bedCol   = [0.14, 0.24, 0.25];
     const snowBank = [0.92, 0.96, 1.00];
@@ -518,9 +578,7 @@ const AlpineMeshes = (() => {
       const a1 = ((i + 1) / segs) * Math.PI * 2;
       const c0 = Math.cos(a0), s0 = Math.sin(a0);
       const c1 = Math.cos(a1), s1 = Math.sin(a1);
-      // Submerged dark rocky lakebed under the transparent water (-1.6m)
       mb.addTriangle([0, -1.6, 0], [c1 * rx * 0.92, -0.35, s1 * rz * 0.92], [c0 * rx * 0.92, -0.35, s0 * rz * 0.92], bedCol, 0.1, 0);
-      // Gentle snowy shoreline rim around the water edge
       const pIn0  = [c0 * rx * 0.92, -0.35, s0 * rz * 0.92];
       const pIn1  = [c1 * rx * 0.92, -0.35, s1 * rz * 0.92];
       const pRim0 = [c0 * rx * 1.12,  0.30, s0 * rz * 1.12];
@@ -530,7 +588,6 @@ const AlpineMeshes = (() => {
       mb.addQuad(pIn0, pIn1, pRim1, pRim0, snowBank, 0.16, 0);
       mb.addQuad(pRim0, pRim1, pSk1, pSk0, snowBank, 0.12, 0);
     }
-    // Wooden viewing pier jutting out over the transparent water
     mb.addBox(rx * 0.78, 0.48, 0, 6.2, 0.16, 2.2, wood, 0.15, 0);
     for (const px of [rx * 0.58, rx * 0.78, rx * 0.96]) {
       mb.addCylinder(px, -1.5, 0.45, -0.9, 0.09, 0.08, 6, wood, 0.1, 0);
