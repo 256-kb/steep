@@ -315,7 +315,7 @@ html, body {
 
 .mini-btn {
   appearance: none;
-  background: var(--glass);
+  background: rgba(10, 15, 24, 0.58);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 6px 13px;
@@ -323,8 +323,6 @@ html, body {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -494,7 +492,7 @@ html, body {
   height: 56px;
   border-radius: 50%;
   border: 1px solid var(--border);
-  background: rgba(10, 15, 24, 0.46);
+  background: rgba(10, 15, 24, 0.58);
   color: var(--ink);
   font-size: 16px;
   font-weight: 500;
@@ -504,8 +502,6 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1599,6 +1595,12 @@ body.touch-active .voice-btn {
 
 .race-countdown.cd-pop {
   animation: countdownPop 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+/* Zéro backdrop-filter pendant la descente pour préserver les 60 FPS sur ChromeOS / iGPU */
+#hud *, #touch-ui * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -333,7 +333,7 @@ html, body {
 
 .mini-btn {
   appearance: none;
-  background: var(--glass);
+  background: rgba(10, 15, 24, 0.58);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 6px 13px;
@@ -341,8 +341,6 @@ html, body {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -512,7 +510,7 @@ html, body {
   height: 56px;
   border-radius: 50%;
   border: 1px solid var(--border);
-  background: rgba(10, 15, 24, 0.46);
+  background: rgba(10, 15, 24, 0.58);
   color: var(--ink);
   font-size: 16px;
   font-weight: 500;
@@ -522,8 +520,6 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1619,6 +1615,12 @@ body.touch-active .voice-btn {
   animation: countdownPop 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
+/* Zéro backdrop-filter pendant la descente pour préserver les 60 FPS sur ChromeOS / iGPU */
+#hud *, #touch-ui * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -2645,6 +2647,8 @@ const AlpineShaders = (() => {
 
     out vec3 vWorldPos;
     out vec3 vBaseNormal;
+    uniform vec3 uCamPos;
+    uniform vec2 uCamFwdXZ;
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
@@ -2657,18 +2661,38 @@ const AlpineShaders = (() => {
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
 
-      // Scale normal step with distance so coarse outer vertices never flicker between snow & rock!
+      // Sommets largement derrière la caméra : inutile de calculer normales, ombres ou déformation !
+      float fwdDot = dot(xz - uCamPos.xz, uCamFwdXZ);
+      if (fwdDot < -65.0) {
+        vec3 wp = vec3(xz.x, h, xz.y);
+        vWorldPos = wp;
+        vBaseNormal = vec3(0.0, 1.0, 0.0);
+        vPowderMask = 0.0;
+        vPisteMask = 0.0;
+        vMtnShadow = 1.0;
+        vLightPos = vec4(0.0);
+        gl_Position = uViewProj * vec4(wp, 1.0);
+        return;
+      }
+
+      // Normales : au-delà de 90m, on saute les 4 octaves de micro-bruit (invisible de loin, -30% ALU vertex!)
       float eps = 0.65 + lodDist * 0.042;
-      float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - h;
-      float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
+      float nLod = lodDist > 90.0 ? 999.0 : lodDist;
+      float hx = mountainHeight(xz + vec2(eps, 0.0), nLod) - h;
+      float hz = mountainHeight(xz + vec2(0.0, eps), nLod) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
-      // Fast large-scale mountain shadow casting (1 coarse check toward the sun = 3x faster VS!)
-      vec3 sDir = normalize(uSunDir);
-      vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
-      float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
-      float h1 = mountainHeight(xz + sXZ * 85.0, 999.0) - (h + 85.0 * sSlope);
-      vMtnShadow = 1.0 - smoothstep(0.0, 18.0, h1) * 0.65;
+
+      // Ombre portée des montagnes uniquement dans les 680m visibles (au-delà, fondue dans le brouillard)
+      if (lodDist < 680.0) {
+        vec3 sDir = normalize(uSunDir);
+        vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
+        float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
+        float h1 = mountainHeight(xz + sXZ * 85.0, 999.0) - (h + 85.0 * sSlope);
+        vMtnShadow = 1.0 - smoothstep(0.0, 18.0, h1) * 0.65;
+      } else {
+        vMtnShadow = 1.0;
+      }
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -2676,12 +2700,12 @@ const AlpineShaders = (() => {
       float edgeFade = 1.0 - smoothstep(34.0, 46.0, max(abs(xz.x - uSkierPos.x), abs(xz.y - uSkierPos.z)));
       float powderMask = snowSlope * edgeFade;
 
-      // Sample 3D snow deformation (toroidal 96m x 96m window)
-      vec2 defUv = fract(xz / 96.0);
-      vec2 def = texture(uSnowDeformTex, defUv).rg;
-
-      // Real 3D geometric subsidence under skis (-0.36m) + displaced lateral powder berms (+0.14m)
-      float yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+      float yOffset = 0.0;
+      if (powderMask > 0.005) {
+        vec2 defUv = fract(xz / 96.0);
+        vec2 def = texture(uSnowDeformTex, defUv).rg;
+        yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+      }
       vec3 wp = vec3(xz.x, h + yOffset, xz.y);
 
       vWorldPos = wp;
@@ -8034,9 +8058,9 @@ const AlpineGame = (() => {
 
   // Quality presets: Auto starts Balanced and adapts on Chromebook; Turbo = Max FPS
   const QUALITIES = [
-    { label: 'Auto',  maxDpr: 1.05, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
+    { label: 'Auto',  maxDpr: 1.00, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
     { label: 'Éco',   maxDpr: 0.85, shadowSize: 512,  shadowTaps: 1, shadowSkip: 3, maxParticles: 90,  snowRate: 30 },
-    { label: 'Haute', maxDpr: 1.20, shadowSize: 1024, shadowTaps: 4, shadowSkip: 2, maxParticles: 340, snowRate: 110 },
+    { label: 'Haute', maxDpr: 1.00, shadowSize: 1024, shadowTaps: 4, shadowSkip: 2, maxParticles: 340, snowRate: 110 },
     { label: 'Turbo', maxDpr: 0.72, shadowSize: 256,  shadowTaps: 0, shadowSkip: 99, maxParticles: 0,  snowRate: 0 }
   ];
 
@@ -8069,7 +8093,7 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
@@ -10731,6 +10755,7 @@ const AlpineGame = (() => {
       gl.uniform1i(U.terrain.uShadowMap, 1);
       gl.uniform1i(U.terrain.uSnowDeformTex, 2);
       gl.uniform3fv(U.terrain.uCamPos, camPos);
+      gl.uniform2f(U.terrain.uCamFwdXZ, cfX / cfLen, cfZ / cfLen);
       gl.uniform3f(U.terrain.uSunDir, sx, sy, sz);
       gl.uniform3fv(U.terrain.uSunColor, liveTheme.sunCol);
       gl.uniform3fv(U.terrain.uSkyAmbient, liveTheme.skyAmb);

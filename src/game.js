@@ -75,9 +75,9 @@ const AlpineGame = (() => {
 
   // Quality presets: Auto starts Balanced and adapts on Chromebook; Turbo = Max FPS
   const QUALITIES = [
-    { label: 'Auto',  maxDpr: 1.05, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
+    { label: 'Auto',  maxDpr: 1.00, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
     { label: 'Éco',   maxDpr: 0.85, shadowSize: 512,  shadowTaps: 1, shadowSkip: 3, maxParticles: 90,  snowRate: 30 },
-    { label: 'Haute', maxDpr: 1.20, shadowSize: 1024, shadowTaps: 4, shadowSkip: 2, maxParticles: 340, snowRate: 110 },
+    { label: 'Haute', maxDpr: 1.00, shadowSize: 1024, shadowTaps: 4, shadowSkip: 2, maxParticles: 340, snowRate: 110 },
     { label: 'Turbo', maxDpr: 0.72, shadowSize: 256,  shadowTaps: 0, shadowSkip: 99, maxParticles: 0,  snowRate: 0 }
   ];
 
@@ -110,7 +110,7 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
@@ -2772,6 +2772,7 @@ const AlpineGame = (() => {
       gl.uniform1i(U.terrain.uShadowMap, 1);
       gl.uniform1i(U.terrain.uSnowDeformTex, 2);
       gl.uniform3fv(U.terrain.uCamPos, camPos);
+      gl.uniform2f(U.terrain.uCamFwdXZ, cfX / cfLen, cfZ / cfLen);
       gl.uniform3f(U.terrain.uSunDir, sx, sy, sz);
       gl.uniform3fv(U.terrain.uSunColor, liveTheme.sunCol);
       gl.uniform3fv(U.terrain.uSkyAmbient, liveTheme.skyAmb);

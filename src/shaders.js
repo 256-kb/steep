@@ -347,6 +347,8 @@ const AlpineShaders = (() => {
 
     out vec3 vWorldPos;
     out vec3 vBaseNormal;
+    uniform vec3 uCamPos;
+    uniform vec2 uCamFwdXZ;
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
@@ -359,18 +361,38 @@ const AlpineShaders = (() => {
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
 
-      // Scale normal step with distance so coarse outer vertices never flicker between snow & rock!
+      // Sommets largement derrière la caméra : inutile de calculer normales, ombres ou déformation !
+      float fwdDot = dot(xz - uCamPos.xz, uCamFwdXZ);
+      if (fwdDot < -65.0) {
+        vec3 wp = vec3(xz.x, h, xz.y);
+        vWorldPos = wp;
+        vBaseNormal = vec3(0.0, 1.0, 0.0);
+        vPowderMask = 0.0;
+        vPisteMask = 0.0;
+        vMtnShadow = 1.0;
+        vLightPos = vec4(0.0);
+        gl_Position = uViewProj * vec4(wp, 1.0);
+        return;
+      }
+
+      // Normales : au-delà de 90m, on saute les 4 octaves de micro-bruit (invisible de loin, -30% ALU vertex!)
       float eps = 0.65 + lodDist * 0.042;
-      float hx = mountainHeight(xz + vec2(eps, 0.0), lodDist) - h;
-      float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
+      float nLod = lodDist > 90.0 ? 999.0 : lodDist;
+      float hx = mountainHeight(xz + vec2(eps, 0.0), nLod) - h;
+      float hz = mountainHeight(xz + vec2(0.0, eps), nLod) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
-      // Fast large-scale mountain shadow casting (1 coarse check toward the sun = 3x faster VS!)
-      vec3 sDir = normalize(uSunDir);
-      vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
-      float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
-      float h1 = mountainHeight(xz + sXZ * 85.0, 999.0) - (h + 85.0 * sSlope);
-      vMtnShadow = 1.0 - smoothstep(0.0, 18.0, h1) * 0.65;
+
+      // Ombre portée des montagnes uniquement dans les 680m visibles (au-delà, fondue dans le brouillard)
+      if (lodDist < 680.0) {
+        vec3 sDir = normalize(uSunDir);
+        vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
+        float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
+        float h1 = mountainHeight(xz + sXZ * 85.0, 999.0) - (h + 85.0 * sSlope);
+        vMtnShadow = 1.0 - smoothstep(0.0, 18.0, h1) * 0.65;
+      } else {
+        vMtnShadow = 1.0;
+      }
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -378,12 +400,12 @@ const AlpineShaders = (() => {
       float edgeFade = 1.0 - smoothstep(34.0, 46.0, max(abs(xz.x - uSkierPos.x), abs(xz.y - uSkierPos.z)));
       float powderMask = snowSlope * edgeFade;
 
-      // Sample 3D snow deformation (toroidal 96m x 96m window)
-      vec2 defUv = fract(xz / 96.0);
-      vec2 def = texture(uSnowDeformTex, defUv).rg;
-
-      // Real 3D geometric subsidence under skis (-0.36m) + displaced lateral powder berms (+0.14m)
-      float yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+      float yOffset = 0.0;
+      if (powderMask > 0.005) {
+        vec2 defUv = fract(xz / 96.0);
+        vec2 def = texture(uSnowDeformTex, defUv).rg;
+        yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+      }
       vec3 wp = vec3(xz.x, h + yOffset, xz.y);
 
       vWorldPos = wp;
