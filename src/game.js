@@ -73,11 +73,12 @@ const AlpineGame = (() => {
     }
   ];
 
-  // Quality presets: Auto starts Balanced and adapts on Chromebook
+  // Quality presets: Auto starts Balanced and adapts on Chromebook; Turbo = Max FPS
   const QUALITIES = [
-    { label: 'Auto',  maxDpr: 1.15, shadowSize: 768,  shadowTaps: 2, drawRadius: 280, maxParticles: 240, snowRate: 80 },
-    { label: 'Éco',   maxDpr: 0.90, shadowSize: 512,  shadowTaps: 1, drawRadius: 200, maxParticles: 110, snowRate: 40 },
-    { label: 'Haute', maxDpr: 1.60, shadowSize: 1536, shadowTaps: 4, drawRadius: 390, maxParticles: 480, snowRate: 150 }
+    { label: 'Auto',  maxDpr: 1.05, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
+    { label: 'Éco',   maxDpr: 0.85, shadowSize: 512,  shadowTaps: 1, shadowSkip: 3, maxParticles: 90,  snowRate: 30 },
+    { label: 'Haute', maxDpr: 1.45, shadowSize: 1024, shadowTaps: 4, shadowSkip: 1, maxParticles: 400, snowRate: 130 },
+    { label: 'Turbo', maxDpr: 0.72, shadowSize: 256,  shadowTaps: 0, shadowSkip: 99, maxParticles: 0,  snowRate: 0 }
   ];
 
   const TOROID_SPAN = 96.0;
@@ -87,7 +88,8 @@ const AlpineGame = (() => {
     const canvas = document.getElementById('gl-canvas');
     const gl = canvas.getContext('webgl2', {
       alpha: false,
-      antialias: true,
+      antialias: false,
+      desynchronized: true,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
     });
@@ -636,7 +638,7 @@ const AlpineGame = (() => {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
     } catch (_) {}
-    qualityIdx = AlpineMath.clamp(settings.quality | 0, 0, 2);
+    qualityIdx = AlpineMath.clamp(settings.quality | 0, 0, 3);
 
     const setEl = {
       btn: document.getElementById('btn-settings'),
@@ -1230,9 +1232,10 @@ const AlpineGame = (() => {
     let camFov = 58 * AlpineMath.DEG2RAD;
 
     let lastTime = performance.now();
-    let globalTime = 0, fpsAcc = 0, fpsFrames = 0;
+    let globalTime = 0, fpsAcc = 0, fpsFrames = 0, frameCount = 0;
 
-    function updateSnowParticles(dt, snowRate, whiteout, night) {
+    function updateSnowParticles(dt, snowRate, whiteout, night, maxP) {
+      if (maxP <= 0) return;
       const rate = whiteout > 0.4 ? snowRate * 2.1 : (night > 0.5 ? snowRate * 0.65 : snowRate * 0.2);
       const nSpawn = Math.min(6, Math.floor(rate * dt) + (Math.random() < (rate * dt) % 1 ? 1 : 0));
       for (let i = 0; i < nSpawn; i++) {
@@ -1248,7 +1251,7 @@ const AlpineGame = (() => {
         );
       }
 
-      for (let i = 0; i < MAX_PARTICLES; i++) {
+      for (let i = 0; i < maxP; i++) {
         if (pLife[i] <= 0) { pAlpha[i] = 0; continue; }
         pLife[i] -= dt;
         const t = Math.max(0, pLife[i] / pMaxLife[i]);
@@ -1262,6 +1265,7 @@ const AlpineGame = (() => {
 
     function frame(now) {
       requestAnimationFrame(frame);
+      frameCount++;
       const rawDt = (now - lastTime) * 0.001;
       lastTime = now;
       const dt = Math.min(rawDt, 0.05);
@@ -1269,12 +1273,12 @@ const AlpineGame = (() => {
 
       fpsAcc += rawDt;
       fpsFrames++;
-      if (fpsAcc >= 1.0) {
+      if (fpsAcc >= 0.5) {
         const fps = Math.round(fpsFrames / fpsAcc);
         el.fps.textContent = `${fps} fps`;
         if (mode === 'play' && qualityIdx === 0) {
-          if (fps < 44 && renderScale > 0.66) { renderScale = Math.max(0.65, renderScale - 0.10); resizeCanvas(); }
-          else if (fps >= 56 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.06); resizeCanvas(); }
+          if (fps < 50 && renderScale > 0.62) { renderScale = Math.max(0.62, renderScale - 0.08); resizeCanvas(); }
+          else if (fps >= 58 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.05); resizeCanvas(); }
         }
         fpsAcc = 0; fpsFrames = 0;
       }
@@ -1303,7 +1307,7 @@ const AlpineGame = (() => {
         }
 
         // Emit soft powder spray from deep snow carves & braking
-        if (st.grounded && st.speedKmh > 16 && (st.carveAbs > 0.22 || st.brake > 0.2 || st.snowSink > 0.14)) {
+        if (q.maxParticles > 0 && st.grounded && st.speedKmh > 16 && (st.carveAbs > 0.22 || st.brake > 0.2 || st.snowSink > 0.14)) {
           const cnt = st.brake > 0.2 ? 4 : (st.carveAbs > 0.45 ? 3 : 1);
           const lPos = skierModel.getSkiContactWorld(true);
           const rPos = skierModel.getSkiContactWorld(false);
@@ -1438,9 +1442,9 @@ const AlpineGame = (() => {
       const pMult = PARTICLE_MULT[settings.particles] ?? 1.0;
       const activeMaxParticles = Math.min(MAX_PARTICLES, Math.round(q.maxParticles * pMult));
       const activeFog = liveTheme.fogDensity * rd.fogScale;
-      updateSnowParticles(dt, q.snowRate * pMult, liveTheme.whiteout, liveTheme.night);
+      updateSnowParticles(dt, q.snowRate * pMult, liveTheme.whiteout, liveTheme.night, activeMaxParticles);
 
-      // Snap follower grid anchor to 0.22m increments so fine inner snow vertices stay world-locked!
+      // Snap follower grid anchor to FINE_STEP increments so fine inner snow vertices stay world-locked!
       const anchorX = Math.round(st.x / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
       const anchorZ = Math.round(st.z / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
 
@@ -1458,45 +1462,44 @@ const AlpineGame = (() => {
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
 
-      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), rd.radius);
+      const propRadius = qualityIdx === 3 ? Math.min(rd.radius, 340) : rd.radius;
+      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), propRadius);
 
-      // ===== PASS 1: SHADOW MAP =====
+      // ===== PASS 1: SHADOW MAP (Half-rate in Auto/Eco, skipped completely in Turbo, closest-first culled!) =====
+      const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
-      if (settings.shadows) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-      gl.viewport(0, 0, q.shadowSize, q.shadowSize);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.BACK);
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(2.5, 4.0);
+      if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+        gl.viewport(0, 0, q.shadowSize, q.shadowSize);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(2.5, 4.0);
 
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+        gl.useProgram(progs.shadowStd);
+        skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
+        for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
 
-      // Terrain self-shadow skipped for Chromebook 60 FPS (skier + props cast full shadows)
-
-      gl.useProgram(progs.shadowStd);
-      skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
-      for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
-
-      gl.useProgram(progs.shadowProp);
-      gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
-      for (const k of SHADOW_PROP_KEYS) {
-        const pr = props[k];
-        if (pr.active > 0) {
-          if (k === 'trees') gl.disable(gl.CULL_FACE);
-          else gl.enable(gl.CULL_FACE);
-          gl.bindVertexArray(pr.vao);
-          gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
+        gl.useProgram(progs.shadowProp);
+        gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
+        for (const k of SHADOW_PROP_KEYS) {
+          const pr = props[k];
+          if (pr.active > 0) {
+            // gatherCells est trié du plus proche au plus loin : on n'envoie que les objets dans le frustum d'ombre (±42m) !
+            const cnt = k === 'trees' ? Math.min(pr.active, 420) : (k === 'rocks' ? Math.min(pr.active, 120) : pr.active);
+            if (k === 'trees') gl.disable(gl.CULL_FACE);
+            else gl.enable(gl.CULL_FACE);
+            gl.bindVertexArray(pr.vao);
+            gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, cnt);
+          }
         }
+        gl.bindVertexArray(null);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.enable(gl.CULL_FACE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
-      gl.bindVertexArray(null);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.enable(gl.CULL_FACE);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      } else { gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0, 0, q.shadowSize, q.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
 
       // ===== PASS 2: MAIN SCENE =====
       gl.viewport(0, 0, cw, ch);
@@ -1549,14 +1552,14 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.terrain.uFogDensity, activeFog);
       gl.uniform1f(U.terrain.uShadowTexel, 1.0 / q.shadowSize);
-      gl.uniform1i(U.terrain.uShadowTaps, q.shadowTaps);
+      gl.uniform1i(U.terrain.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
 
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.1 km -> 8.6 km!)
+      // Distant Horizons 3D outer mountain range (1.43 km -> 8.55 km!)
       gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
       gl.bindVertexArray(distantGrid.vao);
       gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
@@ -1575,7 +1578,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.prop.uFogDensity, activeFog);
       gl.uniform1f(U.prop.uShadowTexel, 1.0 / q.shadowSize);
-      gl.uniform1i(U.prop.uShadowTaps, q.shadowTaps);
+      gl.uniform1i(U.prop.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.prop.uNightFactor, liveTheme.night);
       gl.uniform1f(U.prop.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.prop.uHeadlampPos, hlPos);
@@ -1606,7 +1609,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.skier.uFogDensity, activeFog);
       gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
-      gl.uniform1i(U.skier.uShadowTaps, q.shadowTaps);
+      gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
       for (const r of remotes.values()) {
         if (!r.active) continue;
@@ -1638,30 +1641,32 @@ const AlpineGame = (() => {
         gl.enable(gl.CULL_FACE);
       }
 
-      // 2E. Soft Powder Spray Particles
-      gl.disable(gl.CULL_FACE);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.useProgram(progs.particle);
-      gl.uniformMatrix4fv(U.particle.uViewProj, false, vpMat);
-      gl.uniform3fv(U.particle.uCamPos, camPos);
-      gl.uniform3fv(U.particle.uSunColor, liveTheme.sunCol);
-      gl.uniform3fv(U.particle.uSkyAmbient, liveTheme.skyAmb);
-      gl.uniform3fv(U.particle.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.particle.uFogDensity, activeFog);
+      // 2E. Soft Powder Spray Particles (skipped completely in Turbo mode)
+      if (activeMaxParticles > 0) {
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.useProgram(progs.particle);
+        gl.uniformMatrix4fv(U.particle.uViewProj, false, vpMat);
+        gl.uniform3fv(U.particle.uCamPos, camPos);
+        gl.uniform3fv(U.particle.uSunColor, liveTheme.sunCol);
+        gl.uniform3fv(U.particle.uSkyAmbient, liveTheme.skyAmb);
+        gl.uniform3fv(U.particle.uFogColor, liveTheme.fogCol);
+        gl.uniform1f(U.particle.uFogDensity, activeFog);
 
-      gl.bindVertexArray(pVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, pPosVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pPosSize.subarray(0, activeMaxParticles * 4));
-      gl.bindBuffer(gl.ARRAY_BUFFER, pAlphaVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, pAlpha.subarray(0, activeMaxParticles));
-      gl.drawElementsInstanced(gl.TRIANGLES, pMesh.indexCount, gl.UNSIGNED_SHORT, 0, activeMaxParticles);
-      gl.bindVertexArray(null);
+        gl.bindVertexArray(pVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, pPosVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, pPosSize.subarray(0, activeMaxParticles * 4));
+        gl.bindBuffer(gl.ARRAY_BUFFER, pAlphaVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, pAlpha.subarray(0, activeMaxParticles));
+        gl.drawElementsInstanced(gl.TRIANGLES, pMesh.indexCount, gl.UNSIGNED_SHORT, 0, activeMaxParticles);
+        gl.bindVertexArray(null);
 
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.enable(gl.CULL_FACE);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.CULL_FACE);
+      }
 
       // Pseudos au-dessus des joueurs distants
       if (remotes.size) {

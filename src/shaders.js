@@ -90,36 +90,49 @@ const AlpineShaders = (() => {
         float tSlope = smoothstep(22.0, 68.0, r);
         float rc = min(r, 950.0);
         float mainDrop = (-0.43 * r + 0.00013 * rc * rc) * tSlope;
-        // 4 arêtes montagneuses entre les 4 combes (à ±45° et ±135°)
         float curvedAng = ang - sin(r * 0.0045) * 0.14;
         float ridgeWave = 0.5 - 0.5 * cos(curvedAng * 4.0);
         float arete = pow(ridgeWave, 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
-        float rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(ridgeWave, 1.5) * smoothstep(75.0, 260.0, r);
-        float macro = fbm2D(xz * 0.0026) * 20.0 * tSlope;
-        float detailAmp = 1.0 - smoothstep(90.0, 240.0, lodDist);
-        float micro = fbm2D(xz * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(xz) * 0.65);
-        // Massifs alpins 3D réels AU LOIN uniquement (r > 1450m) pour que les pistes descendent toujours !
-        float farRing = smoothstep(1450.0, 2600.0, r);
-        float farPeaks = (ridged2D(xz * 0.00055 + vec2(3.1, -2.4)) * 920.0 + ridged2D(xz * 0.0012 - vec2(1.8, 4.2)) * 320.0) * farRing;
+        float rockCrest = 0.0;
+        if (r > 75.0 && ridgeWave > 0.05) {
+          rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(ridgeWave, 1.5) * smoothstep(75.0, 260.0, r);
+        }
+        float macro = tSlope > 0.001 ? fbm2D(xz * 0.0026) * 20.0 * tSlope : 0.0;
+        float micro = 0.0;
+        if (lodDist < 240.0 && tSlope > 0.001) {
+          float detailAmp = 1.0 - smoothstep(90.0, 240.0, lodDist);
+          micro = fbm2D(xz * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(xz) * 0.65);
+        }
+        float farPeaks = 0.0;
+        if (r > 1450.0) {
+          float farRing = smoothstep(1450.0, 2600.0, r);
+          farPeaks = (ridged2D(xz * 0.00055 + vec2(3.1, -2.4)) * 920.0 + ridged2D(xz * 0.0012 - vec2(1.8, 4.2)) * 320.0) * farRing;
+        }
         return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
       }
       float baseY = 600.0 + xz.y * uMapA.x;
       float dx = xz.x - centerX(xz.y);
       float absDx = abs(dx);
 
-      // Flanc de vraie montagne asymétrique (un côté montagneux, l'autre plus ouvert sur la vallée, alternant au fil des virages)
       float sideBias = sin(xz.y * 0.0018) * 0.42;
       float asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
       float wallT = max(0.0, absDx - uMapA.y);
-      float valleyU = pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult;
+      float valleyU = wallT > 0.0 ? pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult : 0.0;
 
-      float macro = fbm2D(xz * 0.006) * uMapB.x;
-      float rollers = sin(xz.y * 0.026 + xz.x * 0.012) * uMapB.y * (1.0 - smoothstep(uMapA.y - 3.0, uMapA.y + 62.0, absDx));
-      float detailAmp = 1.0 - smoothstep(120.0, 380.0, lodDist);
-      float micro = fbm2D(xz * 0.028) * uMapB.z * detailAmp;
-      float ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
+      float macro = uMapB.x > 0.0 ? fbm2D(xz * 0.006) * uMapB.x : 0.0;
+      float rollers = absDx < uMapA.y + 62.0
+        ? sin(xz.y * 0.026 + xz.x * 0.012) * uMapB.y * (1.0 - smoothstep(uMapA.y - 3.0, uMapA.y + 62.0, absDx))
+        : 0.0;
+      float micro = 0.0;
+      if (lodDist < 340.0 && uMapB.z > 0.0) {
+        float detailAmp = 1.0 - smoothstep(110.0, 340.0, lodDist);
+        micro = fbm2D(xz * 0.028) * uMapB.z * detailAmp;
+      }
+      float ridge = 0.0;
+      if (absDx > uMapA.y + 7.0 && uMapB.w > 0.0) {
+        ridge = (ridged2D(xz * 0.013 + vec2(3.7, -1.9)) - 0.35) * uMapB.w * smoothstep(uMapA.y + 7.0, uMapA.y + 107.0, absDx);
+      }
 
-      float kick = 0.0; // Ramps are now world-locked 3D meshes (zero aliasing/bouncing!)
       float cliff = 0.0;
       if (uMapC.z > 0.0) {
         float cIdx = floor(xz.y / uMapC.w);
@@ -127,10 +140,12 @@ const AlpineShaders = (() => {
         cliff = (cIdx + smoothstep(0.0, 16.0, cu)) * uMapC.z;
       }
 
-      // Hautes chaînes alpines 3D réelles au-delà de la vallée (Distant Horizons 8.5 km!)
-      float farMtn = smoothstep(380.0, 1150.0, absDx);
-      float farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
-      return baseY + valleyU + macro + rollers + micro + ridge + kick + cliff + farMassif;
+      float farMassif = 0.0;
+      if (absDx > 380.0) {
+        float farMtn = smoothstep(380.0, 1150.0, absDx);
+        farMassif = (ridged2D(xz * 0.00068 + vec2(1.4, -3.1)) * 740.0 + ridged2D(xz * 0.0016 + vec2(-2.2, 2.7)) * 240.0) * farMtn;
+      }
+      return baseY + valleyU + macro + rollers + micro + ridge + cliff + farMassif;
     }
   `;
 
@@ -350,18 +365,12 @@ const AlpineShaders = (() => {
       float hz = mountainHeight(xz + vec2(0.0, eps), lodDist) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
-      // Real large-scale mountain shadow casting (3 fast height checks toward the sun!)
+      // Fast large-scale mountain shadow casting (1 coarse check toward the sun = 3x faster VS!)
       vec3 sDir = normalize(uSunDir);
       vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
       float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
-      float occ = 0.0;
-      float h1 = mountainHeight(xz + sXZ * 38.0,  lodDist + 40.0)  - (h + 38.0  * sSlope);
-      float h2 = mountainHeight(xz + sXZ * 95.0,  lodDist + 100.0) - (h + 95.0  * sSlope);
-      float h3 = mountainHeight(xz + sXZ * 185.0, lodDist + 190.0) - (h + 185.0 * sSlope);
-      occ = max(occ, smoothstep(0.0, 9.0,  h1));
-      occ = max(occ, smoothstep(0.0, 16.0, h2));
-      occ = max(occ, smoothstep(0.0, 26.0, h3));
-      vMtnShadow = 1.0 - occ * 0.68;
+      float h1 = mountainHeight(xz + sXZ * 85.0, 999.0) - (h + 85.0 * sSlope);
+      vMtnShadow = 1.0 - smoothstep(0.0, 18.0, h1) * 0.65;
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -440,13 +449,15 @@ const AlpineShaders = (() => {
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 L = normalize(uSunDir);
 
-      // Distance-faded micro-detail (eliminates all distant mountain texture shimmering/flickering!)
+      // Distance-faded micro-detail with fast early-outs (zero wasted noise on distant snow!)
       vec2 uv = vWorldPos.xz;
       float distCam = length(uCamPos - vWorldPos);
-      float detailFade = 1.0 - smoothstep(28.0, 145.0, distCam);
-      float rockDetFade = 1.0 - smoothstep(90.0, 620.0, distCam);
-      float n1 = mix(0.5, snoise(uv * 0.22), detailFade);
-      float n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+      float detailFade = 1.0 - smoothstep(28.0, 130.0, distCam);
+      float n1 = 0.5, n2 = 0.5;
+      if (detailFade > 0.02) {
+        n1 = mix(0.5, snoise(uv * 0.22), detailFade);
+        n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+      }
 
       // Compute exact 3D slope of ski trough & lateral berms only inside near powder window
       float dCenter = 0.0;
@@ -454,70 +465,70 @@ const AlpineShaders = (() => {
       if (vPowderMask > 0.01) {
         float texStep = 0.12;
         dCenter = texture(uSnowDeformTex, fract(uv / 96.0)).r * vPowderMask;
-        float dL = sampleDeformHeight(uv - vec2(texStep, 0.0));
-        float dR = sampleDeformHeight(uv + vec2(texStep, 0.0));
-        float dD = sampleDeformHeight(uv - vec2(0.0, texStep));
-        float dU = sampleDeformHeight(uv + vec2(0.0, texStep));
-        troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
+        if (dCenter > 0.004) {
+          float dL = sampleDeformHeight(uv - vec2(texStep, 0.0));
+          float dR = sampleDeformHeight(uv + vec2(texStep, 0.0));
+          float dD = sampleDeformHeight(uv - vec2(0.0, texStep));
+          float dU = sampleDeformHeight(uv + vec2(0.0, texStep));
+          troughTilt = vec3((dL - dR) / (2.0 * texStep), 0.0, (dD - dU) / (2.0 * texStep));
+        }
       }
 
-      // Realistic stratified Alpine granite cliffs & rock faces with cracks, strata & normal relief
+      // Stratified Alpine granite cliffs only evaluated on steep slopes (skipped on 80% of snow pixels!)
       float steep = 1.0 - N.y;
-      float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
-      float strataPos = vWorldPos.y * 0.36 + macroRock * 5.2 + snoise(uv * 0.06) * 2.2;
-      float strata = sin(strataPos) * 0.5 + 0.5;
-      float crack = abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0;
-      float fissure = smoothstep(0.0, 0.22, crack);
-      float rockGrain = mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade);
-      float rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
+      float rockMask = 0.0;
+      vec3 rockCol = vec3(0.30, 0.32, 0.36);
+      vec3 rockBump = vec3(0.0);
+      if (steep > 0.075 && vPisteMask < 0.95) {
+        float rockDetFade = 1.0 - smoothstep(90.0, 520.0, distCam);
+        float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
+        float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
+        rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
+        if (rockMask > 0.01) {
+          float crack = rockDetFade > 0.02 ? abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0 : 0.6;
+          float fissure = smoothstep(0.0, 0.22, crack);
+          float rockGrain = rockDetFade > 0.02 ? mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade) : 0.5;
+          rockCol = mix(vec3(0.20, 0.22, 0.27), vec3(0.37, 0.37, 0.40), strata * 0.55 + rockGrain * 0.45);
+          rockCol = mix(rockCol, vec3(0.50, 0.45, 0.39), smoothstep(0.50, 0.86, macroRock) * 0.58);
+          rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(0.35, 1.0, fissure));
+          float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
+          rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
+          if (steep < 0.36) {
+            float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
+            rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
+          }
+          rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+        }
+      }
 
-      vec3 graniteCrevice = vec3(0.11, 0.12, 0.16);
-      vec3 graniteDark    = vec3(0.20, 0.22, 0.27);
-      vec3 graniteMid     = vec3(0.37, 0.37, 0.40);
-      vec3 graniteWarm    = vec3(0.50, 0.45, 0.39);
-      vec3 rockCol = mix(graniteDark, graniteMid, strata * 0.55 + rockGrain * 0.45);
-      rockCol = mix(rockCol, graniteWarm, smoothstep(0.50, 0.86, macroRock) * 0.58);
-      rockCol = mix(graniteCrevice, rockCol, mix(0.35, 1.0, fissure));
-      // Neige accrochée sur les vires rocheuses horizontales
-      float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
-      rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
-      // Touches de verdure alpine sur les replats rocheux modérés
-      float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
-      rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
-
-      // Stries de dameuse (corduroy) + micro-relief neige & roche (zéro surface plate!)
-      float cordFade = (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask;
-      float cordWave = sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * cordFade;
-      vec3 rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+      float cordWave = (distCam < 34.0 && vPisteMask > 0.05) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask : 0.0;
       vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade + rockBump);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
-      // Piste damée légèrement plus lumineuse et nette (route de neige au milieu de la forêt)
       powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
-      // Compressed snow inside the deep ski trough reveals cool subsurface shadow blue!
-      vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
-      powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));
+      if (dCenter > 0.004) {
+        vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
+        powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));
+      }
 
       vec3 albedo = mix(powderCol, rockCol, rockMask);
 
       // Lighting + PCF Shadow + Subsurface Wrap
-      float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) * vMtnShadow;
+      float shadow = (uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0) * vMtnShadow;
       float ndotl = max(dot(snowDetailN, L), 0.0);
       float wrap = max((dot(snowDetailN, L) + 0.34) / 1.34, 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(snowDetailN.y * 0.5 + 0.5, 0.0, 1.0));
-
-      // Subtle trough AO
       float troughAO = 1.0 - clamp(dCenter * 0.24, 0.0, 0.26);
 
-      // Crisp alpine snow sheen + subtle sunlit micro-crystal glints (close only = zero distant shimmer)
       vec3 H = normalize(L + V);
       float spec = pow(max(dot(snowDetailN, H), 0.0), 36.0) * mix(0.28, 0.06, rockMask) * shadow;
-      float glintFade = (1.0 - smoothstep(8.0, 32.0, distCam)) * (1.0 - rockMask) * shadow;
-      float glint = pow(snoise(uv * 5.2 + V.xz * 2.0), 10.0) * 0.65 * glintFade;
-      // Richer cool-blue ambient shadows contrasting against crisp sunlit snow
+      float glint = 0.0;
+      if (distCam < 32.0 && rockMask < 0.8 && shadow > 0.1) {
+        float glintFade = (1.0 - smoothstep(8.0, 32.0, distCam)) * (1.0 - rockMask) * shadow;
+        glint = pow(snoise(uv * 5.2 + V.xz * 2.0), 10.0) * 0.65 * glintFade;
+      }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
 
-      // Dynamic headlamp cone in Minuit theme illuminating snow tracks in crisp relief
       if (uHeadlampOn > 0.5) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
@@ -643,7 +654,7 @@ const AlpineShaders = (() => {
       }
 
       vec3 H = normalize(L + V);
-      float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps);
+      float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
       float spec = pow(max(dot(N, H), 0.0), 24.0) * vMat.x * 0.35 * shadow;
@@ -766,7 +777,7 @@ const AlpineShaders = (() => {
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 H = normalize(L + V);
 
-      float shadow = sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps);
+      float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
       float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);

@@ -1,8 +1,8 @@
 /* src/terrain.js — Infinite shared CPU/GPU mountain + multi-res follower mesh + cell-streamed props */
 const AlpineTerrain = (() => {
-  const GRID_N = 133; // 133x133 vertices (46% faster GPU, 0.25m crisp center zone for 3D snow deformation)
-  const FINE_HALF = 32; // 32 steps * 0.25m = +/- 8.0m crisp ski zone
-  const FINE_STEP = 0.25;
+  const GRID_N = 105; // 105x105 vertices (38% faster GPU, 0.28m crisp center zone for 3D snow deformation)
+  const FINE_HALF = 24; // 24 steps * 0.28m = +/- 6.72m crisp ski zone
+  const FINE_STEP = 0.28;
   const CELL_SIZE = 38;
 
   function centerX(z) {
@@ -297,8 +297,8 @@ const AlpineTerrain = (() => {
     for (let k = 1; k <= halfIdx; k++) {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
-        const m = k - FINE_HALF; // 1..48
-        step = FINE_STEP + 0.115 * m * m;
+        const m = k - FINE_HALF; // 1..28
+        step = FINE_STEP + 0.185 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -345,16 +345,15 @@ const AlpineTerrain = (() => {
   }
 
 
-  // Distant Horizons 3D outer terrain ring (85x85 = 7,225 verts, covers 1.1 km -> 8.6 km in all 360°!)
+  // Distant Horizons 3D outer terrain ring (61x61 = 3,721 verts, 48% lighter, covers 1.43 km -> 8.55 km in all 360°!)
   function createDistantGrid(gl) {
-    const N = 85;
-    const half = (N - 1) / 2; // 42
+    const N = 61;
+    const half = (N - 1) / 2; // 30
     const coords = new Float32Array(N);
     coords[half] = 0;
     let pos = 0;
     for (let k = 1; k <= half; k++) {
-      // Smooth exponential expansion out to ~8,600 m (17.2 km diameter!)
-      const step = 46.0 + k * k * 0.245;
+      const step = 58.0 + k * k * 0.72;
       pos += step;
       coords[half + k] = pos;
       coords[half - k] = -pos;
