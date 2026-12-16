@@ -508,7 +508,12 @@ const AlpineGame = (() => {
     let themeIdx = 0;
     let qualityIdx = 0; // 0: Auto, 1: Éco, 2: Haute
     let cameraMode = 0; // 0: Poursuite, 1: GoPro
-    let touchOn = ('ontouchstart' in window) && window.innerWidth < 1024;
+    function detectTouchDevice() {
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      return coarse || (hasTouch && window.innerWidth <= 1100);
+    }
+    let touchOn = detectTouchDevice();
 
     const liveTheme = {
       zenith: [...THEMES[0].zenith],
@@ -635,7 +640,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -649,6 +654,11 @@ const AlpineGame = (() => {
     };
     function saveSettings() {
       try { localStorage.setItem('poudreuse.settings.v1', JSON.stringify(settings)); } catch (_) {}
+    }
+    function syncTouchUI() {
+      touchOn = settings.touchCtrl === 1 ? true : (settings.touchCtrl === 2 ? false : detectTouchDevice());
+      document.body.classList.toggle('touch-active', touchOn);
+      if (mode === 'play') el.touch.classList.toggle('hidden', !touchOn);
     }
     function syncMouseUI() {
       const on = !!settings.mouseCtrl;
@@ -670,6 +680,7 @@ const AlpineGame = (() => {
         });
       });
       syncMouseUI();
+      syncTouchUI();
     }
     document.querySelectorAll('.set-opts').forEach(grp => {
       const k = grp.dataset.set;
@@ -1237,14 +1248,67 @@ const AlpineGame = (() => {
       mouseState.axisX = 0; mouseState.tuck = false; mouseState.brake = false; mouseState.jump = false;
     });
 
-    document.querySelectorAll('#touch-ui .touch-circle').forEach(btn => {
+    // Contrôles tactiles multi-touch (pad analogique gauche + boutons Saut/Schuss/Frein/Reset à droite)
+    let touchSteerAxis = 0, steerPointerId = null;
+    const touchSteerEl = document.getElementById('touch-steer');
+    const touchKnobEl = document.getElementById('touch-knob');
+    function updateTouchSteer(clientX) {
+      if (!touchSteerEl) return;
+      const rect = touchSteerEl.getBoundingClientRect();
+      const nx = AlpineMath.clamp(((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -1, 1);
+      touchSteerAxis = Math.abs(nx) < 0.08 ? 0 : nx;
+      if (touchKnobEl) touchKnobEl.style.left = `${(50 + nx * 36).toFixed(1)}%`;
+    }
+    function clearTouchSteer() {
+      steerPointerId = null;
+      touchSteerAxis = 0;
+      if (touchSteerEl) touchSteerEl.classList.remove('active');
+      if (touchKnobEl) touchKnobEl.style.left = '50%';
+    }
+    if (touchSteerEl) {
+      touchSteerEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AlpineAudio.init();
+        steerPointerId = e.pointerId;
+        if (touchSteerEl.setPointerCapture) touchSteerEl.setPointerCapture(e.pointerId);
+        touchSteerEl.classList.add('active');
+        updateTouchSteer(e.clientX);
+      });
+      touchSteerEl.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== steerPointerId) return;
+        e.preventDefault();
+        updateTouchSteer(e.clientX);
+      });
+      touchSteerEl.addEventListener('pointerup', (e) => { if (e.pointerId === steerPointerId) clearTouchSteer(); });
+      touchSteerEl.addEventListener('pointercancel', (e) => { if (e.pointerId === steerPointerId) clearTouchSteer(); });
+    }
+
+    document.querySelectorAll('#touch-ui .touch-circle[data-k]').forEach(btn => {
       const k = btn.dataset.k;
+      let activePid = null;
       const setT = (v) => { touchState[k] = v; btn.classList.toggle('active', v); };
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); AlpineAudio.init(); setT(true); });
-      btn.addEventListener('pointerup', () => setT(false));
-      btn.addEventListener('pointercancel', () => setT(false));
-      btn.addEventListener('pointerleave', () => setT(false));
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AlpineAudio.init();
+        activePid = e.pointerId;
+        if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
+        setT(true);
+      });
+      btn.addEventListener('pointerup', (e) => { if (e.pointerId === activePid) { activePid = null; setT(false); } });
+      btn.addEventListener('pointercancel', (e) => { if (e.pointerId === activePid) { activePid = null; setT(false); } });
     });
+
+    const touchResetBtn = document.getElementById('touch-reset');
+    if (touchResetBtn) {
+      touchResetBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        AlpineAudio.init();
+        if (raceCfg.enabled) { startSki(); return; }
+        physics.reset(false);
+        resetSnowDeform(physics.state.x, physics.state.z);
+      });
+    }
+    window.addEventListener('resize', syncTouchUI);
 
     function readInput() {
       let axisX = 0, axisY = 0, gpJump = false;
@@ -1259,6 +1323,7 @@ const AlpineGame = (() => {
 
       const mOn = !!settings.mouseCtrl;
       if (mOn) axisX = AlpineMath.clamp(axisX + mouseState.axisX, -1, 1);
+      if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
       return {
         left:  keys.has('KeyQ') || keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,

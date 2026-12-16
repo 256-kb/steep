@@ -292,54 +292,166 @@ html, body {
   transition: opacity 0.5s ease;
 }
 
-/* ===== TOUCH CONTROLS (ONLY ON TOUCH DEVICES) ===== */
+/* ===== TOUCH CONTROLS (MOBILE & TABLET) ===== */
 #touch-ui {
   position: absolute;
   inset: 0;
   z-index: 14;
   pointer-events: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 .touch-left,
 .touch-right {
   position: absolute;
-  bottom: 24px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex;
-  gap: 10px;
+  align-items: flex-end;
+  gap: 12px;
   pointer-events: auto;
-}
-
-.touch-left { left: 20px; }
-.touch-right { right: 20px; }
-
-.touch-circle {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--glass);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   touch-action: none;
 }
 
+.touch-left { left: calc(16px + env(safe-area-inset-left, 0px)); }
+.touch-right { right: calc(16px + env(safe-area-inset-right, 0px)); }
+
+.touch-steer {
+  position: relative;
+  width: min(168px, 42vw);
+  height: 64px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(10, 15, 24, 0.44);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  touch-action: none;
+  user-select: none;
+}
+
+.steer-arrow {
+  font-size: 14px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.touch-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: background 0.1s ease;
+}
+
+.touch-steer.active .touch-knob {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.touch-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.touch-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(10, 15, 24, 0.46);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-circle span {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.touch-sm {
+  width: 42px;
+  height: 42px;
+  font-size: 18px;
+}
+
+.touch-jump {
+  width: 72px;
+  height: 72px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
 .touch-circle.active {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.90);
+  color: var(--accent-ink);
+  border-color: #fff;
+}
+
+.touch-circle.active span {
   color: var(--accent-ink);
 }
 
-@media (max-width: 640px) {
+body.touch-active .hud-bottom {
+  justify-content: center;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+body.touch-active .hud-hint,
+body.touch-active .menu-keys {
+  display: none;
+}
+
+@media (max-width: 720px), (max-height: 520px) {
+  #menu {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  #hud {
+    padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 14px calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .menu-top-spacer { display: none; }
+  .menu-center { gap: 14px; margin: auto 0; }
   .menu-bottom {
     flex-direction: column;
     align-items: center;
     text-align: center;
+    margin-top: 12px;
   }
-  .hud-hint {
-    display: none;
-  }
+  .hud-actions { gap: 6px; }
+  .hud-actions .mini-btn { padding: 6px 10px; font-size: 11px; }
+  .hud-telemetry { gap: 12px; }
+  .speed-val { font-size: 28px; }
+  .alt-val, .score-val { font-size: 12px; }
+  .hud-hint { display: none; }
+  .scoreboard { min-width: 132px; font-size: 11px; padding: 6px 9px; }
 }
 
 /* ===== Multijoueur ===== */

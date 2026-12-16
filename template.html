@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>POUDREUSE — Ski 3D</title>
   <meta name="description" content="Jeu de ski 3D minimaliste avec physique de neige poudreuse déformable sous les skis, optimisé pour Chromebook et sans serveur." />
   <link rel="icon" href="data:," />
@@ -190,6 +193,14 @@
               <button type="button" class="mini-btn" data-val="1">Activé</button>
             </div>
           </div>
+          <div class="set-row">
+            <span class="set-label">Boutons tactiles</span>
+            <div class="set-opts" data-set="touchCtrl">
+              <button type="button" class="mini-btn active" data-val="0">Auto</button>
+              <button type="button" class="mini-btn" data-val="1">Activés</button>
+              <button type="button" class="mini-btn" data-val="2">Coupés</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -246,16 +257,22 @@
 
     <div id="nametags"></div>
 
-    <!-- TACTILE DISCRET -->
-    <div id="touch-ui" class="hidden">
+    <!-- CONTRÔLES TACTILES TÉLÉPHONE (MULTI-TOUCH) -->
+    <div id="touch-ui" class="hidden" aria-label="Contrôles tactiles">
       <div class="touch-left">
-        <button type="button" class="touch-circle" data-k="left">◀</button>
-        <button type="button" class="touch-circle" data-k="right">▶</button>
+        <div id="touch-steer" class="touch-steer" role="slider" aria-label="Direction">
+          <span class="steer-arrow">◀</span>
+          <span id="touch-knob" class="touch-knob"></span>
+          <span class="steer-arrow">▶</span>
+        </div>
       </div>
       <div class="touch-right">
-        <button type="button" class="touch-circle" data-k="up">↑</button>
-        <button type="button" class="touch-circle" data-k="down">↓</button>
-        <button type="button" class="touch-circle" data-k="jump">Saut</button>
+        <div class="touch-col">
+          <button type="button" class="touch-circle touch-sm" id="touch-reset" aria-label="Recentrer">↻</button>
+          <button type="button" class="touch-circle" data-k="up" aria-label="Schuss">↑<span>Schuss</span></button>
+          <button type="button" class="touch-circle" data-k="down" aria-label="Freiner">↓<span>Frein</span></button>
+        </div>
+        <button type="button" class="touch-circle touch-jump" data-k="jump" aria-label="Sauter">Saut</button>
       </div>
     </div>
   </div>
