@@ -1308,7 +1308,9 @@ const AlpineGame = (() => {
         resetSnowDeform(physics.state.x, physics.state.z);
       });
     }
-    window.addEventListener('resize', syncTouchUI);
+    if (el.touch) {
+      el.touch.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    }
 
     function readInput() {
       let axisX = 0, axisY = 0, gpJump = false;
@@ -1338,15 +1340,26 @@ const AlpineGame = (() => {
     // Canvas & Chromebook Adaptive Quality Governor
     let renderScale = 1.0, cw = 1280, ch = 720;
     function resizeCanvas() {
-      const w = window.innerWidth || document.documentElement.clientWidth || 1280;
-      const h = window.innerHeight || document.documentElement.clientHeight || 720;
+      const vv = window.visualViewport;
+      const w = canvas.clientWidth || (vv ? vv.width : window.innerWidth) || 1280;
+      const h = canvas.clientHeight || (vv ? vv.height : window.innerHeight) || 720;
       const q = QUALITIES[qualityIdx];
       const dpr = Math.min(window.devicePixelRatio || 1, q.maxDpr) * renderScale;
-      cw = Math.max(320, Math.round(w * dpr));
-      ch = Math.max(240, Math.round(h * dpr));
+      cw = Math.max(160, Math.round(w * dpr));
+      ch = Math.max(160, Math.round(h * dpr));
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     }
-    window.addEventListener('resize', resizeCanvas);
+    function onViewportChange() {
+      resizeCanvas();
+      syncTouchUI();
+      clearTouchSteer();
+    }
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('orientationchange', () => {
+      onViewportChange();
+      setTimeout(onViewportChange, 150);
+    });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
     resizeCanvas();
 
     const projMat = AlpineMath.mat4Create();
@@ -1722,7 +1735,9 @@ const AlpineGame = (() => {
       const anchorX = Math.round(st.x / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
       const anchorZ = Math.round(st.z / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
 
-      AlpineMath.mat4Perspective(projMat, camFov, cw / ch, 0.25, rd.far);
+      const aspect = cw / ch;
+      const effFov = aspect < 1.0 ? Math.min(1.42, camFov * (1.0 + (1.0 - aspect) * 0.42)) : camFov;
+      AlpineMath.mat4Perspective(projMat, effFov, aspect, 0.25, rd.far);
       AlpineMath.mat4LookAt(viewMat, camPos[0], camPos[1], camPos[2], camLook[0], camLook[1], camLook[2], camUp[0], camUp[1], camUp[2]);
       AlpineMath.mat4Multiply(vpMat, projMat, viewMat);
       invertMat4(invVpMat, vpMat);

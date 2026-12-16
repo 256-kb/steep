@@ -32,10 +32,12 @@
 html, body {
   width: 100%;
   height: 100%;
-  min-height: 640px;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
   background: #0d1522;
   color: var(--ink);
   font-family: var(--font-sans);
@@ -43,10 +45,10 @@ html, body {
 }
 
 #app {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
-  min-height: 640px;
   overflow: hidden;
 }
 
@@ -615,7 +617,8 @@ body.touch-active .menu-keys {
 }
 .shop-card {
   width: min(94vw, 560px);
-  max-height: min(82vh, 520px);
+  max-height: min(90vh, 520px);
+  max-height: min(90dvh, 520px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -699,7 +702,15 @@ body.touch-active .menu-keys {
 
 /* ===== Réglages ===== */
 .settings-title { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
-.settings-list { display: flex; flex-direction: column; gap: 9px; }
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+  padding-right: 2px;
+}
 .set-row {
   display: flex;
   flex-wrap: wrap;
@@ -796,6 +807,57 @@ body.touch-active .menu-keys {
   gap: 10px;
   margin-top: 4px;
 }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  #menu {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+  }
+  .menu-top-spacer, .menu-sub, .menu-keys { display: none; }
+  .menu-center { gap: 8px; max-width: 620px; width: 100%; margin: auto; }
+  .menu-title { font-size: clamp(22px, 5vw, 34px); letter-spacing: 0.22em; text-indent: 0.22em; }
+  .theme-pills { gap: 5px; margin-top: 0; }
+  .pill { padding: 5px 10px; font-size: 11px; }
+  .play-actions { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+  .btn-ski { margin-top: 0; min-width: 126px; padding: 8px 24px; font-size: 13px; }
+  .btn-multi-toggle { padding: 6px 12px; font-size: 11px; }
+  .mp-panel { padding: 10px 12px; gap: 7px; margin-top: 2px; max-width: min(94vw, 540px); }
+  .menu-bottom { margin-top: 6px; flex-direction: row; justify-content: center; gap: 8px; }
+
+  #hud { padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)); }
+  .hud-actions { gap: 5px; }
+  .hud-actions .mini-btn { padding: 5px 9px; font-size: 11px; }
+  .hud-session { padding: 3px 9px; font-size: 11px; }
+  .scoreboard { min-width: 122px; padding: 5px 8px; gap: 2px; font-size: 10px; max-height: 112px; overflow: hidden; }
+  .trick-toast { top: calc(40px + env(safe-area-inset-top, 0px)); padding: 4px 12px; font-size: 12px; }
+  .race-countdown { top: 40%; font-size: clamp(42px, 14vh, 66px); }
+  body.touch-active .hud-bottom { justify-content: center; padding-bottom: 0; }
+  .hud-telemetry { gap: 10px; }
+  .speed-val { font-size: 24px; }
+  .speed-unit { font-size: 10px; }
+  .alt-val, .score-val { font-size: 11px; }
+
+  .touch-left, .touch-right { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; }
+  .touch-left { left: calc(12px + env(safe-area-inset-left, 0px)); }
+  .touch-right { right: calc(12px + env(safe-area-inset-right, 0px)); }
+  .touch-steer { width: clamp(136px, 24vw, 176px); height: 52px; padding: 0 12px; }
+  .touch-knob { width: 40px; height: 40px; }
+  .touch-col { gap: 6px; }
+  .touch-circle { width: 46px; height: 46px; font-size: 14px; }
+  .touch-circle span { font-size: 8px; }
+  .touch-sm { width: 34px; height: 34px; font-size: 15px; }
+  .touch-jump { width: 62px; height: 62px; font-size: 13px; }
+
+  .shop-modal { padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)); }
+  .shop-card { max-height: calc(100dvh - 16px); padding: 12px 14px; gap: 8px; border-radius: 16px; }
+  .shop-body { grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 8px; }
+  .shop-item { padding: 8px; gap: 5px; }
+  .set-row { padding: 7px 10px; gap: 6px; }
+  .race-standings { max-height: 130px; }
+}
+
 
 
 </style>
@@ -6983,7 +7045,9 @@ const AlpineGame = (() => {
         resetSnowDeform(physics.state.x, physics.state.z);
       });
     }
-    window.addEventListener('resize', syncTouchUI);
+    if (el.touch) {
+      el.touch.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    }
 
     function readInput() {
       let axisX = 0, axisY = 0, gpJump = false;
@@ -7013,15 +7077,26 @@ const AlpineGame = (() => {
     // Canvas & Chromebook Adaptive Quality Governor
     let renderScale = 1.0, cw = 1280, ch = 720;
     function resizeCanvas() {
-      const w = window.innerWidth || document.documentElement.clientWidth || 1280;
-      const h = window.innerHeight || document.documentElement.clientHeight || 720;
+      const vv = window.visualViewport;
+      const w = canvas.clientWidth || (vv ? vv.width : window.innerWidth) || 1280;
+      const h = canvas.clientHeight || (vv ? vv.height : window.innerHeight) || 720;
       const q = QUALITIES[qualityIdx];
       const dpr = Math.min(window.devicePixelRatio || 1, q.maxDpr) * renderScale;
-      cw = Math.max(320, Math.round(w * dpr));
-      ch = Math.max(240, Math.round(h * dpr));
+      cw = Math.max(160, Math.round(w * dpr));
+      ch = Math.max(160, Math.round(h * dpr));
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     }
-    window.addEventListener('resize', resizeCanvas);
+    function onViewportChange() {
+      resizeCanvas();
+      syncTouchUI();
+      clearTouchSteer();
+    }
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('orientationchange', () => {
+      onViewportChange();
+      setTimeout(onViewportChange, 150);
+    });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
     resizeCanvas();
 
     const projMat = AlpineMath.mat4Create();
@@ -7397,7 +7472,9 @@ const AlpineGame = (() => {
       const anchorX = Math.round(st.x / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
       const anchorZ = Math.round(st.z / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
 
-      AlpineMath.mat4Perspective(projMat, camFov, cw / ch, 0.25, rd.far);
+      const aspect = cw / ch;
+      const effFov = aspect < 1.0 ? Math.min(1.42, camFov * (1.0 + (1.0 - aspect) * 0.42)) : camFov;
+      AlpineMath.mat4Perspective(projMat, effFov, aspect, 0.25, rd.far);
       AlpineMath.mat4LookAt(viewMat, camPos[0], camPos[1], camPos[2], camLook[0], camLook[1], camLook[2], camUp[0], camUp[1], camUp[2]);
       AlpineMath.mat4Multiply(vpMat, projMat, viewMat);
       invertMat4(invVpMat, vpMat);
