@@ -596,7 +596,7 @@ body.touch-active .menu-keys {
   color: var(--ink-dim);
 }
 .sb-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.sb-name { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 115px; }
+.sb-name { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 148px; }
 .sb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .sb-pts { font-family: var(--font-mono); color: var(--ink); font-weight: 600; }
 .sb-me .sb-name { color: #fff; font-weight: 600; }
@@ -856,6 +856,214 @@ body.touch-active .menu-keys {
   .shop-item { padding: 8px; gap: 5px; }
   .set-row { padding: 7px 10px; gap: 6px; }
   .race-standings { max-height: 130px; }
+  .level-badge { padding: 4px 10px; gap: 6px; font-size: 11px; }
+  .lvl-bar { width: 54px; }
+  .lvl-xp { display: none; }
+}
+
+/* ===== Niveaux & XP ===== */
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.lvl-pill { font-weight: 700; color: #fff; letter-spacing: 0.03em; }
+.lvl-rank { color: var(--ink-dim); }
+.lvl-bar {
+  width: 72px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.lvl-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #93c5fd, #ffffff);
+  transition: width 0.25s ease;
+}
+.lvl-xp { font-size: 11px; color: var(--ink-muted); }
+.shop-lvl {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.hud-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+}
+.hud-lvl-bar {
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.hud-lvl-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #ffffff;
+  transition: width 0.25s ease;
+}
+
+/* ===== Chat Texte & Vocal ===== */
+.comm-box {
+  position: absolute;
+  left: clamp(14px, 2.5vw, 28px);
+  bottom: 72px;
+  width: min(300px, 84vw);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 136px;
+  overflow-y: auto;
+  padding: 2px 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  scrollbar-width: none;
+}
+.chat-log::-webkit-scrollbar { display: none; }
+.chat-log.faded { opacity: 0.45; }
+.chat-msg {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: rgba(10, 15, 24, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 12px;
+  line-height: 1.32;
+  color: var(--ink);
+  word-break: break-word;
+}
+.chat-msg.chat-sys {
+  background: rgba(10, 15, 24, 0.36);
+  color: var(--ink-dim);
+  font-style: italic;
+}
+.chat-msg.chat-self {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.chat-lvl {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-dim);
+  margin-right: 4px;
+}
+.chat-author {
+  font-weight: 600;
+  color: #ffffff;
+  margin-right: 5px;
+}
+.comm-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+.chat-form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.chat-input {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 6px 11px;
+  font-size: 12px;
+  background: rgba(10, 15, 24, 0.58);
+}
+.chat-send {
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+.voice-btn {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.voice-btn.open-mic {
+  border-color: rgba(134, 239, 172, 0.6);
+  color: #dcfce7;
+}
+.voice-btn.talking {
+  background: rgba(74, 222, 128, 0.92);
+  border-color: #bbf7d0;
+  color: #052e16;
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.55);
+}
+.voice-btn.muted {
+  opacity: 0.58;
+}
+.nametag.talking {
+  border-color: #4ade80 !important;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.5);
+}
+
+body.touch-active .comm-box {
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  left: auto;
+  top: calc(44px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  width: min(225px, 44vw);
+  align-items: flex-end;
+}
+body.touch-active .chat-log {
+  max-height: 74px;
+  align-items: flex-end;
+}
+body.touch-active .chat-msg {
+  align-self: flex-end;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+body.touch-active .comm-bar {
+  width: 100%;
+}
+body.touch-active .chat-input {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+body.touch-active .voice-btn {
+  padding: 5px 9px;
 }
 
 
@@ -873,6 +1081,12 @@ body.touch-active .menu-keys {
       <div class="menu-center">
         <h1 class="menu-title">POUDREUSE</h1>
         <p class="menu-sub">Ski libre en haute montagne</p>
+        <div class="level-badge" id="menu-level">
+          <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
+          <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
+          <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
+          <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+        </div>
 
         <div class="theme-pills" id="menu-maps" role="group" aria-label="Carte">
           <button type="button" class="pill" data-map="0">Libre</button>
@@ -979,6 +1193,7 @@ body.touch-active .menu-keys {
             <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
           </div>
           <div class="shop-head-right">
+            <span class="shop-lvl num" id="shop-lvl">Niv. 1</span>
             <span class="shop-bank num" id="shop-bank">0 pts</span>
             <button type="button" class="mini-btn" id="shop-close">Fermer</button>
           </div>
@@ -1052,6 +1267,29 @@ body.touch-active .menu-keys {
               <button type="button" class="mini-btn" data-val="2">Coupés</button>
             </div>
           </div>
+          <div class="set-row">
+            <span class="set-label">Chat texte</span>
+            <div class="set-opts" data-set="chatOn">
+              <button type="button" class="mini-btn active" data-val="1">Activé</button>
+              <button type="button" class="mini-btn" data-val="0">Coupé</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Chat vocal</span>
+            <div class="set-opts" data-set="voiceMode">
+              <button type="button" class="mini-btn" data-val="0">Coupé</button>
+              <button type="button" class="mini-btn active" data-val="1">Appuyer [V]</button>
+              <button type="button" class="mini-btn" data-val="2">Toujours ouvert</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Volume vocal</span>
+            <div class="set-opts" data-set="voiceVol">
+              <button type="button" class="mini-btn" data-val="0">Faible</button>
+              <button type="button" class="mini-btn active" data-val="1">Normal</button>
+              <button type="button" class="mini-btn" data-val="2">Fort</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1078,6 +1316,10 @@ body.touch-active .menu-keys {
         <div class="hud-left-col">
           <div class="hud-left-row">
             <span class="hud-fps num" id="hud-fps">60 fps</span>
+            <span class="hud-level" id="hud-level">
+              <span id="hud-lvl-txt">Niv. 1</span>
+              <span class="hud-lvl-bar"><span class="hud-lvl-fill" id="hud-lvl-fill"></span></span>
+            </span>
             <span class="hud-session hidden" id="hud-race"></span>
             <span class="hud-session hidden" id="hud-session"></span>
           </div>
@@ -1102,11 +1344,23 @@ body.touch-active .menu-keys {
           <span class="score-val num" id="hud-score">0 pts</span>
         </div>
         <div id="mouse-bar" class="mouse-bar hidden" aria-hidden="true"><span class="mouse-dot" id="mouse-dot"></span></div>
-        <span class="hud-hint" id="hud-hint">R Recentrer • M Souris</span>
+        <span class="hud-hint" id="hud-hint">R Recentrer • M Souris • Entrée Chat • V Parler</span>
       </div>
     </section>
 
     <div id="nametags"></div>
+
+    <!-- CHAT TEXTE & VOCAL MULTIJOUEUR -->
+    <div id="comm-box" class="comm-box hidden" aria-label="Chat et vocal">
+      <div id="chat-log" class="chat-log"></div>
+      <div class="comm-bar">
+        <button type="button" class="mini-btn voice-btn" id="btn-voice" title="Maintenir V pour parler">🎙 V</button>
+        <div id="chat-form" class="chat-form">
+          <input id="chat-input" class="mp-input chat-input" type="text" maxlength="180" placeholder="Message… [Entrée]" autocomplete="off" spellcheck="false" />
+          <button type="button" class="mini-btn chat-send" id="chat-send">↵</button>
+        </div>
+      </div>
+    </div>
 
     <!-- CONTRÔLES TACTILES TÉLÉPHONE (MULTI-TOUCH) -->
     <div id="touch-ui" class="hidden" aria-label="Contrôles tactiles">
@@ -4893,6 +5147,12 @@ const AlpineAudio = (() => {
   function playCheckpoint() { tone(587.3, 0.14, 0.16, 0); tone(880.0, 0.22, 0.14, 0.08); }
   function playTrick() { tone(659.3, 0.12, 0.13, 0); tone(987.8, 0.18, 0.11, 0.06); }
   function playRail() { tone(330, 0.09, 0.12, 0); tone(495, 0.12, 0.09, 0.03); }
+  function playLevelUp() {
+    tone(523.25, 0.14, 0.14, 0);
+    tone(659.25, 0.14, 0.14, 0.08);
+    tone(783.99, 0.16, 0.14, 0.16);
+    tone(1046.5, 0.28, 0.16, 0.24);
+  }
 
   function setMuted(v) {
     muted = !!v;
@@ -4902,7 +5162,7 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, playLevelUp, setMuted, isMuted };
 })();
 
 
@@ -5089,6 +5349,13 @@ const AlpineNet = (() => {
       } else if (m.t === 's') {
         if (!m.id || m.id === s.myId || !Array.isArray(m.d)) return;
         if (s.opts.onState) s.opts.onState(String(m.id), m.d);
+      } else if (m.t === 'chat') {
+        if (!m.id || m.id === s.myId || typeof m.txt !== 'string') return;
+        const txt = m.txt.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 180);
+        if (txt && s.opts.onChat) s.opts.onChat(String(m.id), cleanName(m.name), txt);
+      } else if (m.t === 'v') {
+        if (!m.id || m.id === s.myId || typeof m.a !== 'string' || !m.a) return;
+        if (s.opts.onVoice) s.opts.onVoice(String(m.id), Number(m.r) || 12000, m.a);
       } else if (m.t === 'bye') {
         if (!m.id) return;
         const pid = String(m.id);
@@ -5207,12 +5474,33 @@ const AlpineNet = (() => {
     } catch (_) {}
   }
 
+  function sendChat(raw) {
+    const txt = String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 180);
+    if (!txt || !S || !S.ws || S.ws.readyState !== 1) return '';
+    try {
+      S.ws.send(JSON.stringify({ t: 'chat', txt }));
+      return txt;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function sendVoice(sampleRate, b64) {
+    if (!S || !S.ws || S.ws.readyState !== 1 || S.ws.bufferedAmount >= 65536) return;
+    if (typeof b64 !== 'string' || !b64) return;
+    try {
+      S.ws.send(JSON.stringify({ t: 'v', r: sampleRate || 12000, a: b64 }));
+    } catch (_) {}
+  }
+
   return {
     supported,
     join,
     leave,
     sendState,
     sendMeta,
+    sendChat,
+    sendVoice,
     generateCode,
     normCode,
     cleanName,
@@ -5221,6 +5509,433 @@ const AlpineNet = (() => {
     isActive: () => !!S,
     myId: () => (S ? S.myId : ''),
     code: () => (S ? S.code : '')
+  };
+})();
+
+
+// === src/voice.js ===
+/* src/voice.js — Chat vocal léger (12 kHz mono µ-law 8-bit) sur WebSocket port 443.
+   Supporte les modes Coupé (0), Appuyer pour parler [V] (1) et Toujours ouvert avec détection vocale (2). */
+const AlpineVoice = (() => {
+  const SAMPLE_RATE = 12000;
+  const CHUNK_SAMPLES = 1200; // 100 ms
+  const VOL_MAP = [0.55, 1.0, 1.65];
+  const VAD_THRESH = 0.011;
+  const VAD_HOLD_MS = 450;
+  const PTT_TAIL_MS = 150;
+  const MULAW_BIAS = 0x84;
+  const MULAW_CLIP = 32635;
+
+  const MULAW_DEC = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const inv = ~i & 0xff;
+    const sign = inv & 0x80;
+    const exp = (inv >> 4) & 0x07;
+    const mantissa = inv & 0x0f;
+    let pcm = ((mantissa << 3) + MULAW_BIAS) << exp;
+    pcm -= MULAW_BIAS;
+    MULAW_DEC[i] = (sign !== 0 ? -pcm : pcm) / 32768;
+  }
+
+  function encodeMuLaw(f) {
+    let pcm = Math.round(Math.max(-1, Math.min(1, f)) * 32767);
+    const sign = (pcm >> 8) & 0x80;
+    if (sign !== 0) pcm = -pcm;
+    if (pcm > MULAW_CLIP) pcm = MULAW_CLIP;
+    pcm += MULAW_BIAS;
+    let exp = 7;
+    for (let expMask = 0x4000; (pcm & expMask) === 0 && exp > 0; exp--, expMask >>= 1) {}
+    const mantissa = (pcm >> (exp + 3)) & 0x0f;
+    return (~(sign | (exp << 4) | mantissa)) & 0xff;
+  }
+
+  function decodeMuLaw(byteVal) {
+    return MULAW_DEC[byteVal & 0xff];
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    try {
+      const bin = atob(b64);
+      const n = Math.min(bin.length, 4096);
+      const out = new Uint8Array(n);
+      for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+  const supported = Boolean(AC);
+  const micSupported = Boolean(typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  let mode = 1; // 0: Coupé, 1: PTT [V], 2: Toujours ouvert
+  let volIdx = 1;
+  let sessionActive = false;
+  let pttHeld = false;
+  let pttTailUntil = 0;
+  let pttTimer = 0;
+  let vadUntil = 0;
+  let talking = false;
+
+  let cfg = { onPacket: null, onLocalTalk: null, onRemoteTalk: null, onError: null };
+
+  // Playback state
+  let playCtx = null;
+  let masterGain = null;
+  const peerTracks = new Map();
+
+  // Capture state
+  let capCtx = null;
+  let micStream = null;
+  let micSource = null;
+  let capNode = null;
+  let zeroGain = null;
+  let micPromise = null;
+  let workletUrl = '';
+
+  // Resampler / framer ring
+  const accBuf = new Float32Array(CHUNK_SAMPLES);
+  const outBytes = new Uint8Array(CHUNK_SAMPLES);
+  let accPos = 0;
+  let rsSum = 0;
+  let rsCount = 0;
+  let rsPhase = 0;
+
+  function setTalking(next) {
+    if (talking === next) return;
+    talking = next;
+    if (cfg.onLocalTalk) cfg.onLocalTalk(next);
+  }
+
+  function configure(nextCfg = {}) {
+    cfg = { ...cfg, ...nextCfg };
+  }
+
+  function ensurePlayCtx() {
+    if (!supported) return null;
+    if (!playCtx) {
+      try {
+        playCtx = new AC();
+        masterGain = playCtx.createGain();
+        masterGain.gain.value = mode === 0 ? 0 : (VOL_MAP[volIdx] ?? 1.0);
+        masterGain.connect(playCtx.destination);
+      } catch (_) {
+        playCtx = null;
+        masterGain = null;
+        return null;
+      }
+    }
+    if (playCtx.state === 'suspended') playCtx.resume().catch(() => {});
+    return playCtx;
+  }
+
+  function unlockPlayback() {
+    ensurePlayCtx();
+  }
+
+  function updateMasterGain() {
+    if (!masterGain || !playCtx) return;
+    const g = mode === 0 ? 0 : (VOL_MAP[volIdx] ?? 1.0);
+    try {
+      masterGain.gain.setTargetAtTime(g, playCtx.currentTime, 0.02);
+    } catch (_) {
+      masterGain.gain.value = g;
+    }
+  }
+
+  function resetFramer() {
+    accPos = 0;
+    rsSum = 0;
+    rsCount = 0;
+    rsPhase = 0;
+  }
+
+  function processInputFrame(floatBuf, inRate) {
+    if (!sessionActive || mode === 0) return;
+    const step = SAMPLE_RATE / (inRate || 48000);
+    for (let i = 0; i < floatBuf.length; i++) {
+      rsSum += floatBuf[i];
+      rsCount++;
+      rsPhase += step;
+      if (rsPhase >= 1.0) {
+        rsPhase -= 1.0;
+        accBuf[accPos++] = rsSum / rsCount;
+        rsSum = 0;
+        rsCount = 0;
+        if (accPos >= CHUNK_SAMPLES) {
+          accPos = 0;
+          let sumSq = 0;
+          for (let j = 0; j < CHUNK_SAMPLES; j++) sumSq += accBuf[j] * accBuf[j];
+          const rms = Math.sqrt(sumSq / CHUNK_SAMPLES);
+          const now = performance.now();
+
+          let transmit = false;
+          if (mode === 1) {
+            transmit = pttHeld || now < pttTailUntil;
+          } else if (mode === 2) {
+            if (rms >= VAD_THRESH) vadUntil = now + VAD_HOLD_MS;
+            transmit = now < vadUntil;
+          }
+
+          setTalking(transmit);
+          if (transmit && cfg.onPacket) {
+            for (let j = 0; j < CHUNK_SAMPLES; j++) outBytes[j] = encodeMuLaw(accBuf[j]);
+            cfg.onPacket(SAMPLE_RATE, bytesToBase64(outBytes));
+          }
+        }
+      }
+    }
+  }
+
+  function stopMic() {
+    clearTimeout(pttTimer);
+    pttTimer = 0;
+    pttHeld = false;
+    pttTailUntil = 0;
+    vadUntil = 0;
+    setTalking(false);
+    resetFramer();
+
+    if (capNode) {
+      try {
+        if (capNode.port) capNode.port.onmessage = null;
+        capNode.onaudioprocess = null;
+        capNode.disconnect();
+      } catch (_) {}
+      capNode = null;
+    }
+    if (micSource) {
+      try { micSource.disconnect(); } catch (_) {}
+      micSource = null;
+    }
+    if (zeroGain) {
+      try { zeroGain.disconnect(); } catch (_) {}
+      zeroGain = null;
+    }
+    if (micStream) {
+      try {
+        for (const tr of micStream.getTracks()) tr.stop();
+      } catch (_) {}
+      micStream = null;
+    }
+    if (capCtx) {
+      try { capCtx.close(); } catch (_) {}
+      capCtx = null;
+    }
+    if (workletUrl) {
+      try { URL.revokeObjectURL(workletUrl); } catch (_) {}
+      workletUrl = '';
+    }
+  }
+
+  async function ensureMic() {
+    if (micStream && capCtx && capNode) {
+      if (capCtx.state === 'suspended') capCtx.resume().catch(() => {});
+      return true;
+    }
+    if (micPromise) return micPromise;
+    if (!supported || !micSupported) {
+      if (cfg.onError) cfg.onError('Microphone indisponible sur ce navigateur.');
+      return false;
+    }
+
+    micPromise = (async () => {
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1
+          }
+        });
+        if (!sessionActive || mode === 0 || (mode === 1 && !pttHeld && performance.now() > pttTailUntil + 500)) {
+          // If session closed or muted before getUserMedia resolved, release immediately
+          if (!sessionActive || mode === 0) {
+            for (const tr of stream.getTracks()) tr.stop();
+            return false;
+          }
+        }
+
+        const c = new AC();
+        if (c.state === 'suspended') await c.resume().catch(() => {});
+        const src = c.createMediaStreamSource(stream);
+        const zg = c.createGain();
+        zg.gain.value = 0;
+        zg.connect(c.destination);
+
+        let node = null;
+        if (c.audioWorklet && typeof AudioWorkletNode !== 'undefined' && typeof Blob !== 'undefined') {
+          try {
+            const code = `class AlpineVoiceProc extends AudioWorkletProcessor {
+              process(inputs) {
+                const ch = inputs[0] && inputs[0][0];
+                if (ch && ch.length) {
+                  const copy = new Float32Array(ch.length);
+                  copy.set(ch);
+                  this.port.postMessage(copy, [copy.buffer]);
+                }
+                return true;
+              }
+            }
+            registerProcessor('alpine-voice-proc', AlpineVoiceProc);`;
+            workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+            await c.audioWorklet.addModule(workletUrl);
+            node = new AudioWorkletNode(c, 'alpine-voice-proc');
+            node.port.onmessage = (ev) => processInputFrame(ev.data, c.sampleRate);
+          } catch (_) {
+            node = null;
+          }
+        }
+
+        if (!node && typeof c.createScriptProcessor === 'function') {
+          node = c.createScriptProcessor(2048, 1, 1);
+          node.onaudioprocess = (ev) => processInputFrame(ev.inputBuffer.getChannelData(0), c.sampleRate);
+        }
+
+        if (!node) {
+          for (const tr of stream.getTracks()) tr.stop();
+          try { c.close(); } catch (_) {}
+          if (cfg.onError) cfg.onError('Capture audio non supportée.');
+          return false;
+        }
+
+        src.connect(node);
+        node.connect(zg);
+
+        micStream = stream;
+        capCtx = c;
+        micSource = src;
+        capNode = node;
+        zeroGain = zg;
+        return true;
+      } catch (err) {
+        if (stream) {
+          try { for (const tr of stream.getTracks()) tr.stop(); } catch (_) {}
+        }
+        const name = err && err.name;
+        const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+          ? 'Accès micro refusé par le navigateur.'
+          : (name === 'NotFoundError' ? 'Aucun microphone détecté.' : 'Impossible d’ouvrir le microphone.');
+        if (cfg.onError) cfg.onError(msg);
+        return false;
+      } finally {
+        micPromise = null;
+      }
+    })();
+
+    return micPromise;
+  }
+
+  function setMode(nextMode) {
+    const prev = mode;
+    mode = nextMode === 0 || nextMode === 2 ? nextMode : 1;
+    updateMasterGain();
+    if (mode === 0) {
+      stopMic();
+    } else if (mode === 1) {
+      if (prev === 2 && !pttHeld) stopMic();
+    } else if (mode === 2) {
+      if (sessionActive) ensureMic();
+    }
+  }
+
+  function setVolume(idx) {
+    volIdx = idx === 0 || idx === 2 ? idx : 1;
+    updateMasterGain();
+  }
+
+  function setSessionActive(active) {
+    sessionActive = !!active;
+    if (!sessionActive) {
+      stopMic();
+      peerTracks.clear();
+    } else if (mode === 2) {
+      ensureMic();
+    }
+  }
+
+  function setPTT(held) {
+    if (!sessionActive || mode !== 1) return;
+    clearTimeout(pttTimer);
+    pttTimer = 0;
+    if (held) {
+      pttHeld = true;
+      setTalking(true);
+      ensureMic();
+    } else {
+      pttHeld = false;
+      pttTailUntil = performance.now() + PTT_TAIL_MS;
+      pttTimer = setTimeout(() => {
+        if (!pttHeld) setTalking(false);
+      }, PTT_TAIL_MS + 15);
+    }
+  }
+
+  function playPacket(peerId, sampleRate, b64) {
+    if (!sessionActive || mode === 0 || !supported) return;
+    const bytes = base64ToBytes(b64);
+    if (!bytes || bytes.length < 16) return;
+    if (cfg.onRemoteTalk) cfg.onRemoteTalk(peerId);
+    const ctx = ensurePlayCtx();
+    if (!ctx || !masterGain) return;
+
+    const rate = sampleRate === 8000 || sampleRate === 12000 || sampleRate === 16000 ? sampleRate : SAMPLE_RATE;
+    const n = bytes.length;
+    const buf = ctx.createBuffer(1, n, rate);
+    const ch = buf.getChannelData(0);
+    const fade = Math.min(48, (n >> 2));
+    for (let i = 0; i < n; i++) {
+      let s = MULAW_DEC[bytes[i]];
+      if (i < fade) s *= i / fade;
+      else if (i >= n - fade) s *= (n - 1 - i) / fade;
+      ch[i] = s;
+    }
+
+    let tr = peerTracks.get(peerId);
+    if (!tr) {
+      tr = { nextTime: 0 };
+      peerTracks.set(peerId, tr);
+    }
+
+    const now = ctx.currentTime;
+    if (tr.nextTime < now + 0.01 || tr.nextTime > now + 0.35) {
+      tr.nextTime = now + 0.04;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(masterGain);
+    src.start(tr.nextTime);
+    tr.nextTime += buf.duration;
+  }
+
+  function removePeer(peerId) {
+    peerTracks.delete(peerId);
+  }
+
+  return {
+    supported,
+    micSupported,
+    configure,
+    setMode,
+    setVolume,
+    setSessionActive,
+    setPTT,
+    unlockPlayback,
+    playPacket,
+    removePeer,
+    encodeMuLaw,
+    decodeMuLaw,
+    getState: () => ({ mode, micOpen: Boolean(micStream), talking, pttHeld, sessionActive })
   };
 })();
 
@@ -5259,8 +5974,20 @@ const AlpineShop = (() => {
     { id: 'carve', name: 'Glisse',        desc: 'Meilleure accroche & poudreuse', costs: [1200, 2800, 7000, 15000, 32000] }
   ];
 
+  const RANKS = [
+    { min: 1,  name: 'Débutant' },
+    { min: 3,  name: 'Flocon' },
+    { min: 6,  name: 'Piste Bleue' },
+    { min: 10, name: 'Piste Rouge' },
+    { min: 15, name: 'Piste Noire' },
+    { min: 21, name: 'Freerider' },
+    { min: 30, name: 'Guide Alpin' },
+    { min: 45, name: 'Légende' }
+  ];
+
   const DEFAULT_SAVE = () => ({
     bank: 0,
+    xp: 0,
     ski: 'alpin',
     char: 'terracotta',
     ownedSkis: ['alpin'],
@@ -5269,6 +5996,11 @@ const AlpineShop = (() => {
   });
 
   function mapId(id, alias) { return alias[id] || id; }
+
+  function xpForLevelStep(lvl) {
+    const n = Math.max(0, (lvl | 0) - 1);
+    return Math.round(450 + n * 280 + n * n * 45);
+  }
 
   function load() {
     const base = DEFAULT_SAVE();
@@ -5289,6 +6021,17 @@ const AlpineShop = (() => {
           if (Number.isFinite(v)) base.upg[u.id] = Math.max(0, Math.min(u.costs.length, Math.floor(v)));
         }
       }
+      if (typeof d.xp === 'number' && d.xp >= 0) {
+        base.xp = Math.floor(d.xp);
+      } else {
+        let legacyXp = base.bank;
+        for (const id of base.ownedSkis) legacyXp += getSkiSkin(id).price;
+        for (const id of base.ownedChars) legacyXp += getCharSkin(id).price;
+        for (const u of UPGRADES) {
+          for (let i = 0; i < (base.upg[u.id] || 0); i++) legacyXp += u.costs[i] || 0;
+        }
+        base.xp = Math.floor(legacyXp);
+      }
     } catch (_) {}
     return base;
   }
@@ -5299,12 +6042,61 @@ const AlpineShop = (() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
+  function getLevelInfo(totalXp = save.xp) {
+    const cleanXp = Math.max(0, Math.floor(totalXp || 0));
+    let rem = cleanXp;
+    let level = 1;
+    let step = xpForLevelStep(level);
+    while (rem >= step && level < 999) {
+      rem -= step;
+      level++;
+      step = xpForLevelStep(level);
+    }
+    let rank = RANKS[0].name;
+    for (let i = 0; i < RANKS.length; i++) {
+      if (level >= RANKS[i].min) rank = RANKS[i].name;
+    }
+    return {
+      level,
+      rank,
+      xp: cleanXp,
+      curXp: rem,
+      nextXp: step,
+      progress: step > 0 ? Math.min(1, rem / step) : 1
+    };
+  }
+
   function addPoints(pts) {
     const n = Math.max(0, Math.round(pts));
     if (!n) return save.bank;
     save.bank += n;
     persist();
     return save.bank;
+  }
+
+  function addXp(amount) {
+    const n = Math.max(0, Math.round(amount));
+    if (!n) {
+      const info = getLevelInfo(save.xp);
+      return { leveledUp: false, oldLevel: info.level, level: info.level, rank: info.rank, bonusPts: 0, info };
+    }
+    const before = getLevelInfo(save.xp);
+    save.xp += n;
+    const after = getLevelInfo(save.xp);
+    let bonusPts = 0;
+    if (after.level > before.level) {
+      for (let l = before.level + 1; l <= after.level; l++) bonusPts += 200 * l;
+      save.bank += bonusPts;
+    }
+    persist();
+    return {
+      leveledUp: after.level > before.level,
+      oldLevel: before.level,
+      level: after.level,
+      rank: after.rank,
+      bonusPts,
+      info: after
+    };
   }
 
   function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === mapId(id, SKI_ALIAS)) || SKI_SKINS[0]; }
@@ -5375,9 +6167,11 @@ const AlpineShop = (() => {
   }
 
   return {
-    SKI_SKINS, CHAR_SKINS, UPGRADES,
+    SKI_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     addPoints,
+    addXp,
+    getLevelInfo,
     getTotalLevel,
     buyOrEquipSki,
     buyOrEquipChar,
@@ -6204,7 +6998,7 @@ const AlpineGame = (() => {
     const physics = AlpinePhysics.createEngine({
       onJump: () => { AlpineAudio.playPowderThump(0.25); camSpringVel += 1.8; },
       onRail: () => { AlpineAudio.playRail(); camSpringVel -= 2.2; },
-      onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
+      onTrick: (label, pts) => { awardProgress(pts, pts); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         // Intensité réelle de l'atterrissage : doux (0.15) -> moyen (0.6) -> dur (1.5)
@@ -6297,6 +7091,14 @@ const AlpineGame = (() => {
       mouseBar: document.getElementById('mouse-bar'),
       mouseDot: document.getElementById('mouse-dot')
     };
+    const commEl = {
+      box: document.getElementById('comm-box'),
+      log: document.getElementById('chat-log'),
+      form: document.getElementById('chat-form'),
+      input: document.getElementById('chat-input'),
+      send: document.getElementById('chat-send'),
+      btnVoice: document.getElementById('btn-voice')
+    };
 
     function setTheme(idx) {
       themeIdx = (idx + THEMES.length) % THEMES.length;
@@ -6308,6 +7110,7 @@ const AlpineGame = (() => {
 
     function startSki() {
       AlpineAudio.init();
+      AlpineVoice.unlockPlayback();
       mode = 'play';
       nextCpIdx = 1;
       physics.reset(true);
@@ -6322,17 +7125,20 @@ const AlpineGame = (() => {
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
       el.hint.style.opacity = '1';
+      syncCommUI();
       setTimeout(() => { if (mode === 'play') el.hint.style.opacity = '0.35'; }, 6000);
     }
 
     function backToMenu() {
       mode = 'menu';
+      AlpineVoice.setPTT(false);
       raceStop();
       physics.reset(true);
       resetSnowDeform(physics.state.x, physics.state.z);
       el.hud.classList.add('hidden');
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
+      syncCommUI();
     }
 
     let toastTimer = 0;
@@ -6370,7 +7176,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -6403,22 +7209,26 @@ const AlpineGame = (() => {
       if (mode === 'play') showToast(settings.mouseCtrl ? 'Contrôle souris activé (Clic G : Saut • Clic D : Frein)' : 'Contrôle clavier');
     }
     function syncSettingsUI() {
-      document.querySelectorAll('.set-opts').forEach(grp => {
+      document.querySelectorAll('#settings-modal .set-opts[data-set]').forEach(grp => {
         const k = grp.dataset.set;
         grp.querySelectorAll('button').forEach(b => {
           b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
         });
       });
+      AlpineVoice.setMode(Number(settings.voiceMode));
+      AlpineVoice.setVolume(Number(settings.voiceVol));
       syncMouseUI();
       syncTouchUI();
+      if (typeof syncCommUI === 'function') syncCommUI();
     }
-    document.querySelectorAll('.set-opts').forEach(grp => {
+    document.querySelectorAll('#settings-modal .set-opts[data-set]').forEach(grp => {
       const k = grp.dataset.set;
       grp.querySelectorAll('button').forEach(b => {
         b.addEventListener('click', () => {
           settings[k] = Number(b.dataset.val);
           if (k === 'quality') { qualityIdx = settings.quality; renderScale = 1.0; resizeCanvas(); }
           if (k === 'renderDist') { lastPropCellKey = ''; }
+          if (k === 'voiceMode' && settings.voiceMode > 0) AlpineVoice.unlockPlayback();
           saveSettings();
           syncSettingsUI();
         });
@@ -6437,7 +7247,16 @@ const AlpineGame = (() => {
     });
 
 
-    // ===== Banque & Boutique =====
+    // ===== Banque, Niveaux & Boutique =====
+    const lvlEl = {
+      menuNum: document.getElementById('menu-lvl-num'),
+      menuRank: document.getElementById('menu-lvl-rank'),
+      menuFill: document.getElementById('menu-lvl-fill'),
+      menuXp: document.getElementById('menu-lvl-xp'),
+      hudTxt: document.getElementById('hud-lvl-txt'),
+      hudFill: document.getElementById('hud-lvl-fill'),
+      shopLvl: document.getElementById('shop-lvl')
+    };
     const shopEl = {
       btn: document.getElementById('btn-shop'),
       modal: document.getElementById('shop-modal'),
@@ -6446,12 +7265,37 @@ const AlpineGame = (() => {
       close: document.getElementById('shop-close')
     };
     let shopTab = 'skis';
+    let distXpAccum = 0;
 
     function refreshBankUI() {
       const b = AlpineShop.getSave().bank.toLocaleString('fr-FR');
       shopEl.btn.textContent = `Boutique · ${b} pts`;
       shopEl.bank.textContent = `${b} pts`;
     }
+    function refreshLevelUI() {
+      const lv = AlpineShop.getLevelInfo();
+      const pct = `${(lv.progress * 100).toFixed(1)}%`;
+      if (lvlEl.menuNum) lvlEl.menuNum.textContent = `Niv. ${lv.level}`;
+      if (lvlEl.menuRank) lvlEl.menuRank.textContent = lv.rank;
+      if (lvlEl.menuFill) lvlEl.menuFill.style.width = pct;
+      if (lvlEl.menuXp) lvlEl.menuXp.textContent = `${lv.curXp.toLocaleString('fr-FR')} / ${lv.nextXp.toLocaleString('fr-FR')} XP`;
+      if (lvlEl.hudTxt) lvlEl.hudTxt.textContent = `Niv. ${lv.level}`;
+      if (lvlEl.hudFill) lvlEl.hudFill.style.width = pct;
+      if (lvlEl.shopLvl) lvlEl.shopLvl.textContent = `Niv. ${lv.level} · ${lv.rank}`;
+    }
+    function awardProgress(pts, xp = pts) {
+      if (pts > 0) AlpineShop.addPoints(pts);
+      const res = xp > 0 ? AlpineShop.addXp(xp) : { leveledUp: false };
+      refreshBankUI();
+      refreshLevelUI();
+      if (res.leveledUp) {
+        AlpineAudio.playLevelUp();
+        showToast(`Niveau ${res.level} ! · ${res.rank} (+${res.bonusPts} pts)`);
+        if (AlpineNet.isActive()) AlpineNet.sendMeta();
+      }
+      return res;
+    }
+    refreshLevelUI();
     function applyLocalAppearance() {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
@@ -6589,6 +7433,11 @@ const AlpineGame = (() => {
         brake: 0, brakeYaw: 0, compression: 0, chargeJump: 0, snowSink: 0.08, snowSinkVel: 0, tumbling: 0, airSpin: 0, airFlip: 0,
         groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false, fakie: false, fakieAngle: 0 };
     }
+    function formatRemoteTag(r) {
+      if (!r || !r.tag) return;
+      const mic = r.speakingUntil > performance.now() ? ' 🎙' : '';
+      r.tag.textContent = `Niv.${r.plv || 1} ${r.name}${mic}`;
+    }
     function getRemote(id, name) {
       let r = remotes.get(id);
       if (!r) {
@@ -6599,14 +7448,15 @@ const AlpineGame = (() => {
         tag.style.display = 'none';
         mpEl.tags.appendChild(tag);
         r = {
-          id, name: name || 'Skieur', model: AlpineSkier.buildHierarchy(gl), st: newRemoteState(), tgt: null, last: 0,
+          id, name: name || 'Skieur', plv: 1, lv: 0, joinedNotified: false, speakingUntil: 0, talkingShown: false,
+          model: AlpineSkier.buildHierarchy(gl), st: newRemoteState(), tgt: null, last: 0,
           basis: AlpineMath.mat4Create(), tag, col, ski: col.map(c => Math.min(1, c * 0.8 + 0.1)), trk: { L: null, R: null }, seen: false
         };
-        tag.textContent = r.name;
+        formatRemoteTag(r);
         tag.style.borderColor = `rgb(${col.map(c => Math.round(c * 255)).join(',')})`;
         remotes.set(id, r);
       }
-      if (name) { r.name = name; r.tag.textContent = name; }
+      if (name) { r.name = name; formatRemoteTag(r); }
       return r;
     }
     function removeRemote(id) {
@@ -6659,6 +7509,152 @@ const AlpineGame = (() => {
         r.model.updateWorldMatrices(r.basis);
       }
     }
+
+    // ===== Chat Texte & Vocal Multijoueur =====
+    let chatFadeTimer = 0;
+
+    function resetChatFade() {
+      if (!commEl.log) return;
+      commEl.log.classList.remove('faded');
+      clearTimeout(chatFadeTimer);
+      chatFadeTimer = setTimeout(() => {
+        if (commEl.log && document.activeElement !== commEl.input) {
+          commEl.log.classList.add('faded');
+        }
+      }, 7000);
+    }
+
+    function addChatLine({ name, plv, txt, self, sys }) {
+      if (!commEl.log || !txt || !settings.chatOn) return;
+      const row = document.createElement('div');
+      row.className = 'chat-msg' + (sys ? ' chat-sys' : '') + (self ? ' chat-self' : '');
+      if (sys) {
+        row.textContent = txt;
+      } else {
+        if (plv) {
+          const lv = document.createElement('span');
+          lv.className = 'chat-lvl';
+          lv.textContent = `Niv.${plv}`;
+          row.appendChild(lv);
+        }
+        const author = document.createElement('span');
+        author.className = 'chat-author';
+        author.textContent = `${name || 'Skieur'}:`;
+        row.appendChild(author);
+        row.appendChild(document.createTextNode(txt));
+      }
+      commEl.log.appendChild(row);
+      while (commEl.log.children.length > 40) commEl.log.firstElementChild.remove();
+      commEl.log.scrollTop = commEl.log.scrollHeight;
+      resetChatFade();
+    }
+
+    function syncCommUI() {
+      if (!commEl.box) return;
+      const netOn = AlpineNet.isActive();
+      const chatOn = !!Number(settings.chatOn);
+      const vMode = Number(settings.voiceMode);
+      const show = netOn && mode === 'play' && (chatOn || vMode > 0);
+      commEl.box.classList.toggle('hidden', !show);
+      if (commEl.log) commEl.log.classList.toggle('hidden', !chatOn);
+      if (commEl.form) commEl.form.classList.toggle('hidden', !chatOn);
+      if (commEl.btnVoice) {
+        const vs = AlpineVoice.getState();
+        commEl.btnVoice.classList.toggle('talking', !!vs.talking);
+        commEl.btnVoice.classList.toggle('open-mic', vMode === 2 && !vs.talking);
+        commEl.btnVoice.classList.toggle('muted', vMode === 0);
+        if (vMode === 0) {
+          commEl.btnVoice.textContent = '🎙 Coupé';
+          commEl.btnVoice.title = 'Vocal coupé (cliquer pour réactiver)';
+        } else if (vMode === 2) {
+          commEl.btnVoice.textContent = vs.talking ? '🎙 Parle…' : '🎙 Ouvert';
+          commEl.btnVoice.title = 'Micro toujours ouvert (cliquer pour couper)';
+        } else {
+          commEl.btnVoice.textContent = vs.talking ? '🎙 Parle…' : '🎙 V';
+          commEl.btnVoice.title = 'Maintenir V ou ce bouton pour parler';
+        }
+      }
+    }
+
+    AlpineVoice.configure({
+      onPacket: (rate, b64) => AlpineNet.sendVoice(rate, b64),
+      onLocalTalk: () => syncCommUI(),
+      onRemoteTalk: (peerId) => {
+        const r = remotes.get(peerId);
+        if (r) {
+          r.speakingUntil = performance.now() + 550;
+          if (!r.talkingShown) {
+            r.talkingShown = true;
+            r.tag.classList.add('talking');
+            formatRemoteTag(r);
+          }
+        }
+      },
+      onError: (msg) => {
+        showToast(msg);
+        if (AlpineNet.isActive() && settings.chatOn) addChatLine({ sys: true, txt: msg });
+      }
+    });
+    syncCommUI();
+
+    function submitChatInput() {
+      if (!commEl.input || !AlpineNet.isActive()) return;
+      const sent = AlpineNet.sendChat(commEl.input.value);
+      if (sent) {
+        addChatLine({
+          name: AlpineNet.cleanName(mpEl.name.value),
+          plv: AlpineShop.getLevelInfo().level,
+          txt: sent,
+          self: true
+        });
+      }
+      commEl.input.value = '';
+      commEl.input.blur();
+    }
+    if (commEl.send) commEl.send.addEventListener('click', submitChatInput);
+    if (commEl.input) {
+      commEl.input.addEventListener('focus', resetChatFade);
+      commEl.input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          submitChatInput();
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          commEl.input.blur();
+          resetChatFade();
+        }
+      });
+    }
+    if (commEl.btnVoice) {
+      commEl.btnVoice.addEventListener('pointerdown', (e) => {
+        if (Number(settings.voiceMode) === 1) {
+          e.preventDefault();
+          AlpineVoice.unlockPlayback();
+          AlpineVoice.setPTT(true);
+        }
+      });
+      const endPtt = () => { if (Number(settings.voiceMode) === 1) AlpineVoice.setPTT(false); };
+      commEl.btnVoice.addEventListener('pointerup', endPtt);
+      commEl.btnVoice.addEventListener('pointercancel', endPtt);
+      commEl.btnVoice.addEventListener('pointerleave', endPtt);
+      commEl.btnVoice.addEventListener('click', () => {
+        AlpineVoice.unlockPlayback();
+        const vm = Number(settings.voiceMode);
+        if (vm === 0) {
+          settings.voiceMode = 1;
+          saveSettings();
+          syncSettingsUI();
+          showToast('Vocal activé : Appuyer [V] (Réglages pour changer)');
+        } else if (vm === 2) {
+          settings.voiceMode = 0;
+          saveSettings();
+          syncSettingsUI();
+          showToast('Micro coupé');
+        }
+      });
+    }
+
     function mpStatusText(s) {
       if (s && s.error === 'unconfigured') {
         mpEl.status.textContent = 'Relais WebSocket non configuré : déploie worker/ puis mets son URL dans src/net.js (ou ?ws=wss://...).';
@@ -6695,23 +7691,40 @@ const AlpineGame = (() => {
       try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
       mpJoinedAt = Date.now();
       mpEl.status.textContent = 'Connexion au relais WebSocket…';
+      AlpineVoice.unlockPlayback();
       AlpineNet.join(code, {
         name,
-        getMeta: () => { const sv = AlpineShop.getSave(); return { map: mapIdx, t: mpJoinedAt, ch: sv.char, sk: sv.ski, lv: AlpineShop.getTotalLevel() }; },
+        getMeta: () => {
+          const sv = AlpineShop.getSave();
+          return {
+            map: mapIdx,
+            t: mpJoinedAt,
+            ch: sv.char,
+            sk: sv.ski,
+            lv: AlpineShop.getTotalLevel(),
+            plv: AlpineShop.getLevelInfo().level
+          };
+        },
         onStatus: mpStatusText,
         onHello: (id, info) => {
           const r = getRemote(id, info.name);
-          if (r && info.meta) {
-            const lv = Number(info.meta.lv) || 0;
-            r.lv = lv;
-            if (info.meta.ch || info.meta.sk) {
-              r.hasSkin = true;
-              r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
-              const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
-              r.col = c;
-              r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+          const firstHello = r && !r.joinedNotified;
+          if (r) {
+            r.joinedNotified = true;
+            if (info.meta) {
+              const lv = Number(info.meta.lv) || 0;
+              r.lv = lv;
+              r.plv = Math.max(1, Number(info.meta.plv) || 1);
+              if (info.meta.ch || info.meta.sk) {
+                r.hasSkin = true;
+                r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
+                const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
+                r.col = c;
+                r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+              }
             }
-            r.tag.textContent = lv > 0 ? `${r.name} ★${lv}` : r.name;
+            formatRemoteTag(r);
+            if (firstHello && settings.chatOn) addChatLine({ sys: true, txt: `${r.name} a rejoint la piste` });
           }
           const m = info.meta && info.meta.map;
           const rt = info.meta && info.meta.t;
@@ -6722,9 +7735,21 @@ const AlpineGame = (() => {
           }
         },
         onState: onRemoteState,
-        onLeave: removeRemote
+        onChat: (id, senderName, txt) => {
+          const r = remotes.get(id);
+          addChatLine({ name: (r && r.name) || senderName, plv: (r && r.plv) || 1, txt, self: false });
+        },
+        onVoice: (id, sampleRate, b64) => AlpineVoice.playPacket(id, sampleRate, b64),
+        onLeave: (id) => {
+          AlpineVoice.removePeer(id);
+          const r = remotes.get(id);
+          if (r && r.joinedNotified && settings.chatOn) addChatLine({ sys: true, txt: `${r.name} a quitté` });
+          removeRemote(id);
+        }
       }).then(ok => {
         if (!ok) return;
+        AlpineVoice.setSessionActive(true);
+        syncCommUI();
         mpEl.setup.classList.add('hidden');
         mpEl.active.classList.remove('hidden');
         mpEl.codeShow.textContent = code;
@@ -6735,8 +7760,14 @@ const AlpineGame = (() => {
       });
     }
     function mpLeave() {
+      AlpineVoice.setSessionActive(false);
       AlpineNet.leave();
-      for (const id of [...remotes.keys()]) removeRemote(id);
+      for (const id of [...remotes.keys()]) {
+        AlpineVoice.removePeer(id);
+        removeRemote(id);
+      }
+      if (commEl.log) commEl.log.innerHTML = '';
+      syncCommUI();
       mpEl.setup.classList.remove('hidden');
       mpEl.active.classList.add('hidden');
       mpEl.hud.classList.add('hidden');
@@ -6922,14 +7953,13 @@ const AlpineGame = (() => {
       const rankMult = myRank === 1 ? 1.0 : (myRank === 2 ? 0.60 : (myRank === 3 ? 0.35 : 0.15));
       const distMult = raceCfg.dist / 2000;
       const reward = Math.round(diff.reward * rankMult * distMult);
-      AlpineShop.addPoints(reward);
-      refreshBankUI();
+      awardProgress(reward, reward);
       AlpineAudio.playTrick();
 
       const medal = myRank === 1 ? '🥇 1er · Victoire !' : (myRank === 2 ? `🥈 2e / ${total}` : (myRank === 3 ? `🥉 3e / ${total}` : `${myRank}e / ${total}`));
       raceEl.fTitle.textContent = medal;
       raceEl.fTime.textContent = fmtRaceTime(raceState.finishTime);
-      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts · ${diff.name} (${myRank === 1 ? '1er' : `${myRank}e`})`;
+      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts & XP · ${diff.name} (${myRank === 1 ? '1er' : `${myRank}e`})`;
       raceEl.standings.innerHTML = rows.map((r, idx) => {
         const val = r.finished ? fmtRaceTime(r.finishTime) : `reste ${Math.max(1, Math.round(raceCfg.dist - r.progress)).toLocaleString('fr-FR')} m`;
         return `<div class="sb-row${r.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${r.col}"></span>${idx + 1}. ${r.name}</span><span class="sb-pts">${val}</span></div>`;
@@ -6942,7 +7972,7 @@ const AlpineGame = (() => {
     const touchState = { left: false, right: false, up: false, down: false, jump: false };
 
     window.addEventListener('keydown', (e) => {
-      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
@@ -6952,6 +7982,16 @@ const AlpineGame = (() => {
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;
+      }
+      if (mode === 'play' && (e.code === 'Enter' || e.code === 'NumpadEnter') && AlpineNet.isActive() && settings.chatOn && commEl.input) {
+        e.preventDefault();
+        keys.clear();
+        commEl.input.focus();
+        return;
+      }
+      if (e.code === 'KeyV' && !e.repeat && AlpineNet.isActive() && Number(settings.voiceMode) === 1) {
+        AlpineVoice.unlockPlayback();
+        AlpineVoice.setPTT(true);
       }
       if (e.code === 'KeyT') setTheme(themeIdx + 1);
       if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
@@ -6964,7 +8004,14 @@ const AlpineGame = (() => {
       if (e.code === 'Escape' && mode === 'play') backToMenu();
     });
 
-    window.addEventListener('keyup', (e) => { if (e.target && e.target.tagName === 'INPUT') return; keys.delete(e.code); });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyV') AlpineVoice.setPTT(false);
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      keys.delete(e.code);
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) AlpineVoice.setPTT(false); });
+    window.addEventListener('blur', () => { keys.clear(); AlpineVoice.setPTT(false); });
+    window.addEventListener('pointerdown', () => { if (AlpineNet.isActive()) AlpineVoice.unlockPlayback(); }, { passive: true });
 
     // Contrôle fluide à la souris (gauche/droite = virer, haut = schuss, clic gauche = saut, clic droit = frein)
     window.addEventListener('mousemove', (e) => {
@@ -7309,6 +8356,15 @@ const AlpineGame = (() => {
           physics.step(input, dt);
           AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
 
+          if (st.speedKmh > 12) {
+            distXpAccum += Math.hypot(st.vx, st.vz) * dt;
+            if (distXpAccum >= 120) {
+              const chunks = Math.floor(distXpAccum / 120);
+              distXpAccum -= chunks * 120;
+              awardProgress(0, chunks * 15);
+            }
+          }
+
           if (raceState.phase === 'racing' || raceState.phase === 'finished') {
             raceState.time += dt;
             botMgr.update(dt, true, raceState.time, raceCfg.dist, raceState.startZ);
@@ -7325,8 +8381,7 @@ const AlpineGame = (() => {
         while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
         if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
           st.score += 150;
-          AlpineShop.addPoints(150);
-          refreshBankUI();
+          awardProgress(150, 150);
           AlpineAudio.playCheckpoint();
           showToast('Checkpoint  +150');
           nextCpIdx++;
@@ -7708,7 +8763,14 @@ const AlpineGame = (() => {
       // Pseudos au-dessus des joueurs distants & bots IA
       const hudW = el.hud.clientWidth || window.innerWidth, hudH = el.hud.clientHeight || window.innerHeight;
       if (remotes.size) {
+        const nowVoice = performance.now();
         for (const r of remotes.values()) {
+          const isSpeaking = r.speakingUntil > nowVoice;
+          if (isSpeaking !== r.talkingShown) {
+            r.talkingShown = isSpeaking;
+            r.tag.classList.toggle('talking', isSpeaking);
+            formatRemoteTag(r);
+          }
           let show = false;
           if (r.active && mode === 'play') {
             const wx = r.st.x, wy = r.st.y + 2.3, wz = r.st.z;
@@ -7740,13 +8802,14 @@ const AlpineGame = (() => {
           if (raceState.phase !== 'idle') {
             renderRaceScoreboard();
           } else if (AlpineNet.isActive()) {
-            const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
+            const myPlv = AlpineShop.getLevelInfo().level;
+            const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), plv: myPlv, pts: Math.round(st.score), col: '#ffffff', me: true }];
             for (const r of remotes.values()) {
-              rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+              rows.push({ name: r.name, plv: r.plv || 1, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
             }
             rows.sort((a, b) => b.pts - a.pts);
             el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
-              `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
+              `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name} <span class="chat-lvl">Niv.${row.plv}</span></span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
             ).join('');
           }
         }

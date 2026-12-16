@@ -474,7 +474,7 @@ const AlpineGame = (() => {
     const physics = AlpinePhysics.createEngine({
       onJump: () => { AlpineAudio.playPowderThump(0.25); camSpringVel += 1.8; },
       onRail: () => { AlpineAudio.playRail(); camSpringVel -= 2.2; },
-      onTrick: (label, pts) => { AlpineShop.addPoints(pts); refreshBankUI(); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
+      onTrick: (label, pts) => { awardProgress(pts, pts); AlpineAudio.playTrick(); showToast(`${label}  +${pts}`); },
       onLand: (impactRel) => {
         AlpineAudio.playPowderThump(AlpineMath.clamp(impactRel / 16, 0.22, 1.0));
         // Intensité réelle de l'atterrissage : doux (0.15) -> moyen (0.6) -> dur (1.5)
@@ -567,6 +567,14 @@ const AlpineGame = (() => {
       mouseBar: document.getElementById('mouse-bar'),
       mouseDot: document.getElementById('mouse-dot')
     };
+    const commEl = {
+      box: document.getElementById('comm-box'),
+      log: document.getElementById('chat-log'),
+      form: document.getElementById('chat-form'),
+      input: document.getElementById('chat-input'),
+      send: document.getElementById('chat-send'),
+      btnVoice: document.getElementById('btn-voice')
+    };
 
     function setTheme(idx) {
       themeIdx = (idx + THEMES.length) % THEMES.length;
@@ -578,6 +586,7 @@ const AlpineGame = (() => {
 
     function startSki() {
       AlpineAudio.init();
+      AlpineVoice.unlockPlayback();
       mode = 'play';
       nextCpIdx = 1;
       physics.reset(true);
@@ -592,17 +601,20 @@ const AlpineGame = (() => {
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
       el.hint.style.opacity = '1';
+      syncCommUI();
       setTimeout(() => { if (mode === 'play') el.hint.style.opacity = '0.35'; }, 6000);
     }
 
     function backToMenu() {
       mode = 'menu';
+      AlpineVoice.setPTT(false);
       raceStop();
       physics.reset(true);
       resetSnowDeform(physics.state.x, physics.state.z);
       el.hud.classList.add('hidden');
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
+      syncCommUI();
     }
 
     let toastTimer = 0;
@@ -640,7 +652,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -673,22 +685,26 @@ const AlpineGame = (() => {
       if (mode === 'play') showToast(settings.mouseCtrl ? 'Contrôle souris activé (Clic G : Saut • Clic D : Frein)' : 'Contrôle clavier');
     }
     function syncSettingsUI() {
-      document.querySelectorAll('.set-opts').forEach(grp => {
+      document.querySelectorAll('#settings-modal .set-opts[data-set]').forEach(grp => {
         const k = grp.dataset.set;
         grp.querySelectorAll('button').forEach(b => {
           b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
         });
       });
+      AlpineVoice.setMode(Number(settings.voiceMode));
+      AlpineVoice.setVolume(Number(settings.voiceVol));
       syncMouseUI();
       syncTouchUI();
+      if (typeof syncCommUI === 'function') syncCommUI();
     }
-    document.querySelectorAll('.set-opts').forEach(grp => {
+    document.querySelectorAll('#settings-modal .set-opts[data-set]').forEach(grp => {
       const k = grp.dataset.set;
       grp.querySelectorAll('button').forEach(b => {
         b.addEventListener('click', () => {
           settings[k] = Number(b.dataset.val);
           if (k === 'quality') { qualityIdx = settings.quality; renderScale = 1.0; resizeCanvas(); }
           if (k === 'renderDist') { lastPropCellKey = ''; }
+          if (k === 'voiceMode' && settings.voiceMode > 0) AlpineVoice.unlockPlayback();
           saveSettings();
           syncSettingsUI();
         });
@@ -707,7 +723,16 @@ const AlpineGame = (() => {
     });
 
 
-    // ===== Banque & Boutique =====
+    // ===== Banque, Niveaux & Boutique =====
+    const lvlEl = {
+      menuNum: document.getElementById('menu-lvl-num'),
+      menuRank: document.getElementById('menu-lvl-rank'),
+      menuFill: document.getElementById('menu-lvl-fill'),
+      menuXp: document.getElementById('menu-lvl-xp'),
+      hudTxt: document.getElementById('hud-lvl-txt'),
+      hudFill: document.getElementById('hud-lvl-fill'),
+      shopLvl: document.getElementById('shop-lvl')
+    };
     const shopEl = {
       btn: document.getElementById('btn-shop'),
       modal: document.getElementById('shop-modal'),
@@ -716,12 +741,37 @@ const AlpineGame = (() => {
       close: document.getElementById('shop-close')
     };
     let shopTab = 'skis';
+    let distXpAccum = 0;
 
     function refreshBankUI() {
       const b = AlpineShop.getSave().bank.toLocaleString('fr-FR');
       shopEl.btn.textContent = `Boutique · ${b} pts`;
       shopEl.bank.textContent = `${b} pts`;
     }
+    function refreshLevelUI() {
+      const lv = AlpineShop.getLevelInfo();
+      const pct = `${(lv.progress * 100).toFixed(1)}%`;
+      if (lvlEl.menuNum) lvlEl.menuNum.textContent = `Niv. ${lv.level}`;
+      if (lvlEl.menuRank) lvlEl.menuRank.textContent = lv.rank;
+      if (lvlEl.menuFill) lvlEl.menuFill.style.width = pct;
+      if (lvlEl.menuXp) lvlEl.menuXp.textContent = `${lv.curXp.toLocaleString('fr-FR')} / ${lv.nextXp.toLocaleString('fr-FR')} XP`;
+      if (lvlEl.hudTxt) lvlEl.hudTxt.textContent = `Niv. ${lv.level}`;
+      if (lvlEl.hudFill) lvlEl.hudFill.style.width = pct;
+      if (lvlEl.shopLvl) lvlEl.shopLvl.textContent = `Niv. ${lv.level} · ${lv.rank}`;
+    }
+    function awardProgress(pts, xp = pts) {
+      if (pts > 0) AlpineShop.addPoints(pts);
+      const res = xp > 0 ? AlpineShop.addXp(xp) : { leveledUp: false };
+      refreshBankUI();
+      refreshLevelUI();
+      if (res.leveledUp) {
+        AlpineAudio.playLevelUp();
+        showToast(`Niveau ${res.level} ! · ${res.rank} (+${res.bonusPts} pts)`);
+        if (AlpineNet.isActive()) AlpineNet.sendMeta();
+      }
+      return res;
+    }
+    refreshLevelUI();
     function applyLocalAppearance() {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
@@ -859,6 +909,11 @@ const AlpineGame = (() => {
         brake: 0, brakeYaw: 0, compression: 0, chargeJump: 0, snowSink: 0.08, snowSinkVel: 0, tumbling: 0, airSpin: 0, airFlip: 0,
         groundNormal: [0, 1, 0], speedKmh: 0, powderDepth: 0.34, runTime: 0, wasCharging: false, fakie: false, fakieAngle: 0 };
     }
+    function formatRemoteTag(r) {
+      if (!r || !r.tag) return;
+      const mic = r.speakingUntil > performance.now() ? ' 🎙' : '';
+      r.tag.textContent = `Niv.${r.plv || 1} ${r.name}${mic}`;
+    }
     function getRemote(id, name) {
       let r = remotes.get(id);
       if (!r) {
@@ -869,14 +924,15 @@ const AlpineGame = (() => {
         tag.style.display = 'none';
         mpEl.tags.appendChild(tag);
         r = {
-          id, name: name || 'Skieur', model: AlpineSkier.buildHierarchy(gl), st: newRemoteState(), tgt: null, last: 0,
+          id, name: name || 'Skieur', plv: 1, lv: 0, joinedNotified: false, speakingUntil: 0, talkingShown: false,
+          model: AlpineSkier.buildHierarchy(gl), st: newRemoteState(), tgt: null, last: 0,
           basis: AlpineMath.mat4Create(), tag, col, ski: col.map(c => Math.min(1, c * 0.8 + 0.1)), trk: { L: null, R: null }, seen: false
         };
-        tag.textContent = r.name;
+        formatRemoteTag(r);
         tag.style.borderColor = `rgb(${col.map(c => Math.round(c * 255)).join(',')})`;
         remotes.set(id, r);
       }
-      if (name) { r.name = name; r.tag.textContent = name; }
+      if (name) { r.name = name; formatRemoteTag(r); }
       return r;
     }
     function removeRemote(id) {
@@ -929,6 +985,152 @@ const AlpineGame = (() => {
         r.model.updateWorldMatrices(r.basis);
       }
     }
+
+    // ===== Chat Texte & Vocal Multijoueur =====
+    let chatFadeTimer = 0;
+
+    function resetChatFade() {
+      if (!commEl.log) return;
+      commEl.log.classList.remove('faded');
+      clearTimeout(chatFadeTimer);
+      chatFadeTimer = setTimeout(() => {
+        if (commEl.log && document.activeElement !== commEl.input) {
+          commEl.log.classList.add('faded');
+        }
+      }, 7000);
+    }
+
+    function addChatLine({ name, plv, txt, self, sys }) {
+      if (!commEl.log || !txt || !settings.chatOn) return;
+      const row = document.createElement('div');
+      row.className = 'chat-msg' + (sys ? ' chat-sys' : '') + (self ? ' chat-self' : '');
+      if (sys) {
+        row.textContent = txt;
+      } else {
+        if (plv) {
+          const lv = document.createElement('span');
+          lv.className = 'chat-lvl';
+          lv.textContent = `Niv.${plv}`;
+          row.appendChild(lv);
+        }
+        const author = document.createElement('span');
+        author.className = 'chat-author';
+        author.textContent = `${name || 'Skieur'}:`;
+        row.appendChild(author);
+        row.appendChild(document.createTextNode(txt));
+      }
+      commEl.log.appendChild(row);
+      while (commEl.log.children.length > 40) commEl.log.firstElementChild.remove();
+      commEl.log.scrollTop = commEl.log.scrollHeight;
+      resetChatFade();
+    }
+
+    function syncCommUI() {
+      if (!commEl.box) return;
+      const netOn = AlpineNet.isActive();
+      const chatOn = !!Number(settings.chatOn);
+      const vMode = Number(settings.voiceMode);
+      const show = netOn && mode === 'play' && (chatOn || vMode > 0);
+      commEl.box.classList.toggle('hidden', !show);
+      if (commEl.log) commEl.log.classList.toggle('hidden', !chatOn);
+      if (commEl.form) commEl.form.classList.toggle('hidden', !chatOn);
+      if (commEl.btnVoice) {
+        const vs = AlpineVoice.getState();
+        commEl.btnVoice.classList.toggle('talking', !!vs.talking);
+        commEl.btnVoice.classList.toggle('open-mic', vMode === 2 && !vs.talking);
+        commEl.btnVoice.classList.toggle('muted', vMode === 0);
+        if (vMode === 0) {
+          commEl.btnVoice.textContent = '🎙 Coupé';
+          commEl.btnVoice.title = 'Vocal coupé (cliquer pour réactiver)';
+        } else if (vMode === 2) {
+          commEl.btnVoice.textContent = vs.talking ? '🎙 Parle…' : '🎙 Ouvert';
+          commEl.btnVoice.title = 'Micro toujours ouvert (cliquer pour couper)';
+        } else {
+          commEl.btnVoice.textContent = vs.talking ? '🎙 Parle…' : '🎙 V';
+          commEl.btnVoice.title = 'Maintenir V ou ce bouton pour parler';
+        }
+      }
+    }
+
+    AlpineVoice.configure({
+      onPacket: (rate, b64) => AlpineNet.sendVoice(rate, b64),
+      onLocalTalk: () => syncCommUI(),
+      onRemoteTalk: (peerId) => {
+        const r = remotes.get(peerId);
+        if (r) {
+          r.speakingUntil = performance.now() + 550;
+          if (!r.talkingShown) {
+            r.talkingShown = true;
+            r.tag.classList.add('talking');
+            formatRemoteTag(r);
+          }
+        }
+      },
+      onError: (msg) => {
+        showToast(msg);
+        if (AlpineNet.isActive() && settings.chatOn) addChatLine({ sys: true, txt: msg });
+      }
+    });
+    syncCommUI();
+
+    function submitChatInput() {
+      if (!commEl.input || !AlpineNet.isActive()) return;
+      const sent = AlpineNet.sendChat(commEl.input.value);
+      if (sent) {
+        addChatLine({
+          name: AlpineNet.cleanName(mpEl.name.value),
+          plv: AlpineShop.getLevelInfo().level,
+          txt: sent,
+          self: true
+        });
+      }
+      commEl.input.value = '';
+      commEl.input.blur();
+    }
+    if (commEl.send) commEl.send.addEventListener('click', submitChatInput);
+    if (commEl.input) {
+      commEl.input.addEventListener('focus', resetChatFade);
+      commEl.input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          submitChatInput();
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          commEl.input.blur();
+          resetChatFade();
+        }
+      });
+    }
+    if (commEl.btnVoice) {
+      commEl.btnVoice.addEventListener('pointerdown', (e) => {
+        if (Number(settings.voiceMode) === 1) {
+          e.preventDefault();
+          AlpineVoice.unlockPlayback();
+          AlpineVoice.setPTT(true);
+        }
+      });
+      const endPtt = () => { if (Number(settings.voiceMode) === 1) AlpineVoice.setPTT(false); };
+      commEl.btnVoice.addEventListener('pointerup', endPtt);
+      commEl.btnVoice.addEventListener('pointercancel', endPtt);
+      commEl.btnVoice.addEventListener('pointerleave', endPtt);
+      commEl.btnVoice.addEventListener('click', () => {
+        AlpineVoice.unlockPlayback();
+        const vm = Number(settings.voiceMode);
+        if (vm === 0) {
+          settings.voiceMode = 1;
+          saveSettings();
+          syncSettingsUI();
+          showToast('Vocal activé : Appuyer [V] (Réglages pour changer)');
+        } else if (vm === 2) {
+          settings.voiceMode = 0;
+          saveSettings();
+          syncSettingsUI();
+          showToast('Micro coupé');
+        }
+      });
+    }
+
     function mpStatusText(s) {
       if (s && s.error === 'unconfigured') {
         mpEl.status.textContent = 'Relais WebSocket non configuré : déploie worker/ puis mets son URL dans src/net.js (ou ?ws=wss://...).';
@@ -965,23 +1167,40 @@ const AlpineGame = (() => {
       try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
       mpJoinedAt = Date.now();
       mpEl.status.textContent = 'Connexion au relais WebSocket…';
+      AlpineVoice.unlockPlayback();
       AlpineNet.join(code, {
         name,
-        getMeta: () => { const sv = AlpineShop.getSave(); return { map: mapIdx, t: mpJoinedAt, ch: sv.char, sk: sv.ski, lv: AlpineShop.getTotalLevel() }; },
+        getMeta: () => {
+          const sv = AlpineShop.getSave();
+          return {
+            map: mapIdx,
+            t: mpJoinedAt,
+            ch: sv.char,
+            sk: sv.ski,
+            lv: AlpineShop.getTotalLevel(),
+            plv: AlpineShop.getLevelInfo().level
+          };
+        },
         onStatus: mpStatusText,
         onHello: (id, info) => {
           const r = getRemote(id, info.name);
-          if (r && info.meta) {
-            const lv = Number(info.meta.lv) || 0;
-            r.lv = lv;
-            if (info.meta.ch || info.meta.sk) {
-              r.hasSkin = true;
-              r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
-              const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
-              r.col = c;
-              r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+          const firstHello = r && !r.joinedNotified;
+          if (r) {
+            r.joinedNotified = true;
+            if (info.meta) {
+              const lv = Number(info.meta.lv) || 0;
+              r.lv = lv;
+              r.plv = Math.max(1, Number(info.meta.plv) || 1);
+              if (info.meta.ch || info.meta.sk) {
+                r.hasSkin = true;
+                r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
+                const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
+                r.col = c;
+                r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+              }
             }
-            r.tag.textContent = lv > 0 ? `${r.name} ★${lv}` : r.name;
+            formatRemoteTag(r);
+            if (firstHello && settings.chatOn) addChatLine({ sys: true, txt: `${r.name} a rejoint la piste` });
           }
           const m = info.meta && info.meta.map;
           const rt = info.meta && info.meta.t;
@@ -992,9 +1211,21 @@ const AlpineGame = (() => {
           }
         },
         onState: onRemoteState,
-        onLeave: removeRemote
+        onChat: (id, senderName, txt) => {
+          const r = remotes.get(id);
+          addChatLine({ name: (r && r.name) || senderName, plv: (r && r.plv) || 1, txt, self: false });
+        },
+        onVoice: (id, sampleRate, b64) => AlpineVoice.playPacket(id, sampleRate, b64),
+        onLeave: (id) => {
+          AlpineVoice.removePeer(id);
+          const r = remotes.get(id);
+          if (r && r.joinedNotified && settings.chatOn) addChatLine({ sys: true, txt: `${r.name} a quitté` });
+          removeRemote(id);
+        }
       }).then(ok => {
         if (!ok) return;
+        AlpineVoice.setSessionActive(true);
+        syncCommUI();
         mpEl.setup.classList.add('hidden');
         mpEl.active.classList.remove('hidden');
         mpEl.codeShow.textContent = code;
@@ -1005,8 +1236,14 @@ const AlpineGame = (() => {
       });
     }
     function mpLeave() {
+      AlpineVoice.setSessionActive(false);
       AlpineNet.leave();
-      for (const id of [...remotes.keys()]) removeRemote(id);
+      for (const id of [...remotes.keys()]) {
+        AlpineVoice.removePeer(id);
+        removeRemote(id);
+      }
+      if (commEl.log) commEl.log.innerHTML = '';
+      syncCommUI();
       mpEl.setup.classList.remove('hidden');
       mpEl.active.classList.add('hidden');
       mpEl.hud.classList.add('hidden');
@@ -1192,14 +1429,13 @@ const AlpineGame = (() => {
       const rankMult = myRank === 1 ? 1.0 : (myRank === 2 ? 0.60 : (myRank === 3 ? 0.35 : 0.15));
       const distMult = raceCfg.dist / 2000;
       const reward = Math.round(diff.reward * rankMult * distMult);
-      AlpineShop.addPoints(reward);
-      refreshBankUI();
+      awardProgress(reward, reward);
       AlpineAudio.playTrick();
 
       const medal = myRank === 1 ? '🥇 1er · Victoire !' : (myRank === 2 ? `🥈 2e / ${total}` : (myRank === 3 ? `🥉 3e / ${total}` : `${myRank}e / ${total}`));
       raceEl.fTitle.textContent = medal;
       raceEl.fTime.textContent = fmtRaceTime(raceState.finishTime);
-      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts · ${diff.name} (${myRank === 1 ? '1er' : `${myRank}e`})`;
+      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts & XP · ${diff.name} (${myRank === 1 ? '1er' : `${myRank}e`})`;
       raceEl.standings.innerHTML = rows.map((r, idx) => {
         const val = r.finished ? fmtRaceTime(r.finishTime) : `reste ${Math.max(1, Math.round(raceCfg.dist - r.progress)).toLocaleString('fr-FR')} m`;
         return `<div class="sb-row${r.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${r.col}"></span>${idx + 1}. ${r.name}</span><span class="sb-pts">${val}</span></div>`;
@@ -1212,7 +1448,7 @@ const AlpineGame = (() => {
     const touchState = { left: false, right: false, up: false, down: false, jump: false };
 
     window.addEventListener('keydown', (e) => {
-      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
@@ -1222,6 +1458,16 @@ const AlpineGame = (() => {
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;
+      }
+      if (mode === 'play' && (e.code === 'Enter' || e.code === 'NumpadEnter') && AlpineNet.isActive() && settings.chatOn && commEl.input) {
+        e.preventDefault();
+        keys.clear();
+        commEl.input.focus();
+        return;
+      }
+      if (e.code === 'KeyV' && !e.repeat && AlpineNet.isActive() && Number(settings.voiceMode) === 1) {
+        AlpineVoice.unlockPlayback();
+        AlpineVoice.setPTT(true);
       }
       if (e.code === 'KeyT') setTheme(themeIdx + 1);
       if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
@@ -1234,7 +1480,14 @@ const AlpineGame = (() => {
       if (e.code === 'Escape' && mode === 'play') backToMenu();
     });
 
-    window.addEventListener('keyup', (e) => { if (e.target && e.target.tagName === 'INPUT') return; keys.delete(e.code); });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyV') AlpineVoice.setPTT(false);
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      keys.delete(e.code);
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) AlpineVoice.setPTT(false); });
+    window.addEventListener('blur', () => { keys.clear(); AlpineVoice.setPTT(false); });
+    window.addEventListener('pointerdown', () => { if (AlpineNet.isActive()) AlpineVoice.unlockPlayback(); }, { passive: true });
 
     // Contrôle fluide à la souris (gauche/droite = virer, haut = schuss, clic gauche = saut, clic droit = frein)
     window.addEventListener('mousemove', (e) => {
@@ -1579,6 +1832,15 @@ const AlpineGame = (() => {
           physics.step(input, dt);
           AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
 
+          if (st.speedKmh > 12) {
+            distXpAccum += Math.hypot(st.vx, st.vz) * dt;
+            if (distXpAccum >= 120) {
+              const chunks = Math.floor(distXpAccum / 120);
+              distXpAccum -= chunks * 120;
+              awardProgress(0, chunks * 15);
+            }
+          }
+
           if (raceState.phase === 'racing' || raceState.phase === 'finished') {
             raceState.time += dt;
             botMgr.update(dt, true, raceState.time, raceCfg.dist, raceState.startZ);
@@ -1595,8 +1857,7 @@ const AlpineGame = (() => {
         while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
         if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
           st.score += 150;
-          AlpineShop.addPoints(150);
-          refreshBankUI();
+          awardProgress(150, 150);
           AlpineAudio.playCheckpoint();
           showToast('Checkpoint  +150');
           nextCpIdx++;
@@ -1978,7 +2239,14 @@ const AlpineGame = (() => {
       // Pseudos au-dessus des joueurs distants & bots IA
       const hudW = el.hud.clientWidth || window.innerWidth, hudH = el.hud.clientHeight || window.innerHeight;
       if (remotes.size) {
+        const nowVoice = performance.now();
         for (const r of remotes.values()) {
+          const isSpeaking = r.speakingUntil > nowVoice;
+          if (isSpeaking !== r.talkingShown) {
+            r.talkingShown = isSpeaking;
+            r.tag.classList.toggle('talking', isSpeaking);
+            formatRemoteTag(r);
+          }
           let show = false;
           if (r.active && mode === 'play') {
             const wx = r.st.x, wy = r.st.y + 2.3, wz = r.st.z;
@@ -2010,13 +2278,14 @@ const AlpineGame = (() => {
           if (raceState.phase !== 'idle') {
             renderRaceScoreboard();
           } else if (AlpineNet.isActive()) {
-            const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
+            const myPlv = AlpineShop.getLevelInfo().level;
+            const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), plv: myPlv, pts: Math.round(st.score), col: '#ffffff', me: true }];
             for (const r of remotes.values()) {
-              rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+              rows.push({ name: r.name, plv: r.plv || 1, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
             }
             rows.sort((a, b) => b.pts - a.pts);
             el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
-              `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
+              `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name} <span class="chat-lvl">Niv.${row.plv}</span></span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
             ).join('');
           }
         }

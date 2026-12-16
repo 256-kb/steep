@@ -22,6 +22,12 @@
       <div class="menu-center">
         <h1 class="menu-title">POUDREUSE</h1>
         <p class="menu-sub">Ski libre en haute montagne</p>
+        <div class="level-badge" id="menu-level">
+          <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
+          <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
+          <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
+          <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+        </div>
 
         <div class="theme-pills" id="menu-maps" role="group" aria-label="Carte">
           <button type="button" class="pill" data-map="0">Libre</button>
@@ -128,6 +134,7 @@
             <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
           </div>
           <div class="shop-head-right">
+            <span class="shop-lvl num" id="shop-lvl">Niv. 1</span>
             <span class="shop-bank num" id="shop-bank">0 pts</span>
             <button type="button" class="mini-btn" id="shop-close">Fermer</button>
           </div>
@@ -201,6 +208,29 @@
               <button type="button" class="mini-btn" data-val="2">Coupés</button>
             </div>
           </div>
+          <div class="set-row">
+            <span class="set-label">Chat texte</span>
+            <div class="set-opts" data-set="chatOn">
+              <button type="button" class="mini-btn active" data-val="1">Activé</button>
+              <button type="button" class="mini-btn" data-val="0">Coupé</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Chat vocal</span>
+            <div class="set-opts" data-set="voiceMode">
+              <button type="button" class="mini-btn" data-val="0">Coupé</button>
+              <button type="button" class="mini-btn active" data-val="1">Appuyer [V]</button>
+              <button type="button" class="mini-btn" data-val="2">Toujours ouvert</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Volume vocal</span>
+            <div class="set-opts" data-set="voiceVol">
+              <button type="button" class="mini-btn" data-val="0">Faible</button>
+              <button type="button" class="mini-btn active" data-val="1">Normal</button>
+              <button type="button" class="mini-btn" data-val="2">Fort</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -227,6 +257,10 @@
         <div class="hud-left-col">
           <div class="hud-left-row">
             <span class="hud-fps num" id="hud-fps">60 fps</span>
+            <span class="hud-level" id="hud-level">
+              <span id="hud-lvl-txt">Niv. 1</span>
+              <span class="hud-lvl-bar"><span class="hud-lvl-fill" id="hud-lvl-fill"></span></span>
+            </span>
             <span class="hud-session hidden" id="hud-race"></span>
             <span class="hud-session hidden" id="hud-session"></span>
           </div>
@@ -251,11 +285,23 @@
           <span class="score-val num" id="hud-score">0 pts</span>
         </div>
         <div id="mouse-bar" class="mouse-bar hidden" aria-hidden="true"><span class="mouse-dot" id="mouse-dot"></span></div>
-        <span class="hud-hint" id="hud-hint">R Recentrer • M Souris</span>
+        <span class="hud-hint" id="hud-hint">R Recentrer • M Souris • Entrée Chat • V Parler</span>
       </div>
     </section>
 
     <div id="nametags"></div>
+
+    <!-- CHAT TEXTE & VOCAL MULTIJOUEUR -->
+    <div id="comm-box" class="comm-box hidden" aria-label="Chat et vocal">
+      <div id="chat-log" class="chat-log"></div>
+      <div class="comm-bar">
+        <button type="button" class="mini-btn voice-btn" id="btn-voice" title="Maintenir V pour parler">🎙 V</button>
+        <div id="chat-form" class="chat-form">
+          <input id="chat-input" class="mp-input chat-input" type="text" maxlength="180" placeholder="Message… [Entrée]" autocomplete="off" spellcheck="false" />
+          <button type="button" class="mini-btn chat-send" id="chat-send">↵</button>
+        </div>
+      </div>
+    </div>
 
     <!-- CONTRÔLES TACTILES TÉLÉPHONE (MULTI-TOUCH) -->
     <div id="touch-ui" class="hidden" aria-label="Contrôles tactiles">

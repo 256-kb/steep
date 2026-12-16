@@ -31,8 +31,20 @@ const AlpineShop = (() => {
     { id: 'carve', name: 'Glisse',        desc: 'Meilleure accroche & poudreuse', costs: [1200, 2800, 7000, 15000, 32000] }
   ];
 
+  const RANKS = [
+    { min: 1,  name: 'Débutant' },
+    { min: 3,  name: 'Flocon' },
+    { min: 6,  name: 'Piste Bleue' },
+    { min: 10, name: 'Piste Rouge' },
+    { min: 15, name: 'Piste Noire' },
+    { min: 21, name: 'Freerider' },
+    { min: 30, name: 'Guide Alpin' },
+    { min: 45, name: 'Légende' }
+  ];
+
   const DEFAULT_SAVE = () => ({
     bank: 0,
+    xp: 0,
     ski: 'alpin',
     char: 'terracotta',
     ownedSkis: ['alpin'],
@@ -41,6 +53,11 @@ const AlpineShop = (() => {
   });
 
   function mapId(id, alias) { return alias[id] || id; }
+
+  function xpForLevelStep(lvl) {
+    const n = Math.max(0, (lvl | 0) - 1);
+    return Math.round(450 + n * 280 + n * n * 45);
+  }
 
   function load() {
     const base = DEFAULT_SAVE();
@@ -61,6 +78,17 @@ const AlpineShop = (() => {
           if (Number.isFinite(v)) base.upg[u.id] = Math.max(0, Math.min(u.costs.length, Math.floor(v)));
         }
       }
+      if (typeof d.xp === 'number' && d.xp >= 0) {
+        base.xp = Math.floor(d.xp);
+      } else {
+        let legacyXp = base.bank;
+        for (const id of base.ownedSkis) legacyXp += getSkiSkin(id).price;
+        for (const id of base.ownedChars) legacyXp += getCharSkin(id).price;
+        for (const u of UPGRADES) {
+          for (let i = 0; i < (base.upg[u.id] || 0); i++) legacyXp += u.costs[i] || 0;
+        }
+        base.xp = Math.floor(legacyXp);
+      }
     } catch (_) {}
     return base;
   }
@@ -71,12 +99,61 @@ const AlpineShop = (() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
   }
 
+  function getLevelInfo(totalXp = save.xp) {
+    const cleanXp = Math.max(0, Math.floor(totalXp || 0));
+    let rem = cleanXp;
+    let level = 1;
+    let step = xpForLevelStep(level);
+    while (rem >= step && level < 999) {
+      rem -= step;
+      level++;
+      step = xpForLevelStep(level);
+    }
+    let rank = RANKS[0].name;
+    for (let i = 0; i < RANKS.length; i++) {
+      if (level >= RANKS[i].min) rank = RANKS[i].name;
+    }
+    return {
+      level,
+      rank,
+      xp: cleanXp,
+      curXp: rem,
+      nextXp: step,
+      progress: step > 0 ? Math.min(1, rem / step) : 1
+    };
+  }
+
   function addPoints(pts) {
     const n = Math.max(0, Math.round(pts));
     if (!n) return save.bank;
     save.bank += n;
     persist();
     return save.bank;
+  }
+
+  function addXp(amount) {
+    const n = Math.max(0, Math.round(amount));
+    if (!n) {
+      const info = getLevelInfo(save.xp);
+      return { leveledUp: false, oldLevel: info.level, level: info.level, rank: info.rank, bonusPts: 0, info };
+    }
+    const before = getLevelInfo(save.xp);
+    save.xp += n;
+    const after = getLevelInfo(save.xp);
+    let bonusPts = 0;
+    if (after.level > before.level) {
+      for (let l = before.level + 1; l <= after.level; l++) bonusPts += 200 * l;
+      save.bank += bonusPts;
+    }
+    persist();
+    return {
+      leveledUp: after.level > before.level,
+      oldLevel: before.level,
+      level: after.level,
+      rank: after.rank,
+      bonusPts,
+      info: after
+    };
   }
 
   function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === mapId(id, SKI_ALIAS)) || SKI_SKINS[0]; }
@@ -147,9 +224,11 @@ const AlpineShop = (() => {
   }
 
   return {
-    SKI_SKINS, CHAR_SKINS, UPGRADES,
+    SKI_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     addPoints,
+    addXp,
+    getLevelInfo,
     getTotalLevel,
     buyOrEquipSki,
     buyOrEquipChar,

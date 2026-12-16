@@ -180,6 +180,13 @@ const AlpineNet = (() => {
       } else if (m.t === 's') {
         if (!m.id || m.id === s.myId || !Array.isArray(m.d)) return;
         if (s.opts.onState) s.opts.onState(String(m.id), m.d);
+      } else if (m.t === 'chat') {
+        if (!m.id || m.id === s.myId || typeof m.txt !== 'string') return;
+        const txt = m.txt.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 180);
+        if (txt && s.opts.onChat) s.opts.onChat(String(m.id), cleanName(m.name), txt);
+      } else if (m.t === 'v') {
+        if (!m.id || m.id === s.myId || typeof m.a !== 'string' || !m.a) return;
+        if (s.opts.onVoice) s.opts.onVoice(String(m.id), Number(m.r) || 12000, m.a);
       } else if (m.t === 'bye') {
         if (!m.id) return;
         const pid = String(m.id);
@@ -298,12 +305,33 @@ const AlpineNet = (() => {
     } catch (_) {}
   }
 
+  function sendChat(raw) {
+    const txt = String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 180);
+    if (!txt || !S || !S.ws || S.ws.readyState !== 1) return '';
+    try {
+      S.ws.send(JSON.stringify({ t: 'chat', txt }));
+      return txt;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function sendVoice(sampleRate, b64) {
+    if (!S || !S.ws || S.ws.readyState !== 1 || S.ws.bufferedAmount >= 65536) return;
+    if (typeof b64 !== 'string' || !b64) return;
+    try {
+      S.ws.send(JSON.stringify({ t: 'v', r: sampleRate || 12000, a: b64 }));
+    } catch (_) {}
+  }
+
   return {
     supported,
     join,
     leave,
     sendState,
     sendMeta,
+    sendChat,
+    sendVoice,
     generateCode,
     normCode,
     cleanName,

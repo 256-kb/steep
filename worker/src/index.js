@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const MAX_PLAYERS = 8;
-const MAX_MSG_BYTES = 4096;
+const MAX_MSG_BYTES = 8192;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -15,6 +15,10 @@ function normCode(raw) {
 
 function cleanName(raw) {
   return String(raw || "").replace(/[<>&"'`]/g, "").trim().slice(0, 14) || "Skieur";
+}
+
+function cleanChatText(raw) {
+  return String(raw || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 180);
 }
 
 function makePeerId() {
@@ -205,6 +209,20 @@ export class SkiRoom extends DurableObject {
     } else if (m.t === "s") {
       if (!Array.isArray(m.d) || m.d.length > 32) return;
       this.broadcast(ws, JSON.stringify({ t: "s", id: fromId, d: m.d }));
+    } else if (m.t === "chat") {
+      const txt = cleanChatText(m.txt);
+      if (!txt) return;
+      this.broadcast(ws, JSON.stringify({
+        t: "chat",
+        id: fromId,
+        name: att.name || "Skieur",
+        txt,
+        ts: Date.now()
+      }));
+    } else if (m.t === "v") {
+      if (typeof m.a !== "string" || m.a.length === 0 || m.a.length > 4096) return;
+      const r = (m.r === 8000 || m.r === 12000 || m.r === 16000) ? m.r : 12000;
+      this.broadcast(ws, JSON.stringify({ t: "v", id: fromId, r, a: m.a }));
     } else if (m.t === "bye") {
       this.notifyLeave(ws);
       try {
