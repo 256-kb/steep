@@ -58,17 +58,7 @@ const AlpineShaders = (() => {
     float corridorSplit(float z) {
       if (uMapA.y < 18.0) return 0.0;
       float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
-      float tunKeep = 1.0;
-      if (uMapD.w < 0.5 && z < -140.0) {
-        float tk = floor((z - 180.0 + 95.0) / 1050.0);
-        if (tk < 0.0) {
-          float zS = tk * 1050.0 + 180.0;
-          float zE = zS - 112.0;
-          float dTun = max(z - zS, zE - z);
-          tunKeep = smoothstep(25.0, 95.0, dTun);
-        }
-      }
-      return s * 24.0 * tunKeep;
+      return s * 24.0;
     }
 
     float corridorPisteMask(vec2 xz) {
@@ -345,8 +335,6 @@ const AlpineShaders = (() => {
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
-    out float vInTunnel;
-    out float vTunPhase;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
@@ -374,35 +362,6 @@ const AlpineShaders = (() => {
       occ = max(occ, smoothstep(0.0, 16.0, h2));
       occ = max(occ, smoothstep(0.0, 26.0, h3));
       vMtnShadow = 1.0 - occ * 0.68;
-      // Exact curving underground tunnel detection per-vertex (corridor + Libre, works in curves & from afar!)
-      vInTunnel = 0.0;
-      vTunPhase = 0.0;
-      if (uMapD.w > 0.5) {
-        float rT = length(xz);
-        if (rT >= 278.0 && rT <= 366.0) {
-          float angT = atan(xz.x, -xz.y) - sin(rT * 0.0045) * 0.14;
-          float dS = abs(atan(sin(angT), cos(angT))) * rT;
-          float dW = abs(atan(sin(angT + 1.5708), cos(angT + 1.5708))) * rT;
-          float dMinT = min(dS, dW);
-          float inX = smoothstep(7.0, 5.2, dMinT);
-          float inR = smoothstep(279.0, 283.0, rT) * smoothstep(365.0, 361.0, rT);
-          vInTunnel = inX * inR;
-          vTunPhase = (rT - 280.0) * (6.2831853 / 14.0);
-        }
-      } else if (uMapA.y >= 15.0 && xz.y < -220.0) {
-        float tkT = floor((xz.y - 180.0) / 1050.0);
-        if (tkT < 0.0) {
-          float zS = tkT * 1050.0 + 180.0;
-          float zE = zS - 112.0;
-          if (xz.y <= zS && xz.y >= zE) {
-            float cxT = centerX(xz.y);
-            float inX = smoothstep(7.2, 5.2, abs(xz.x - cxT));
-            float inZ = smoothstep(zS, zS - 3.5, xz.y) * smoothstep(zE, zE + 3.5, xz.y);
-            vInTunnel = inX * inZ;
-            vTunPhase = (zS - xz.y) * (6.2831853 / 14.0);
-          }
-        }
-      }
 
       // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
       float rockSteep = 1.0 - baseN.y;
@@ -433,8 +392,6 @@ const AlpineShaders = (() => {
     in float vPowderMask;
     in float vPisteMask;
     in float vMtnShadow;
-    in float vInTunnel;
-    in float vTunPhase;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -569,13 +526,6 @@ const AlpineShaders = (() => {
         float atten = 1.0 / (1.0 + 0.011 * distH + 0.0013 * distH * distH);
         float ndotH = max(dot(snowDetailN, -dirH), 0.0);
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9;
-      }
-
-      // Vrai éclairage souterrain sur la VRAIE neige du tunnel (corridor + Libre, de loin, dans les virages et à Minuit!)
-      if (vInTunnel > 0.01) {
-        float lampPool = pow(0.5 - 0.5 * cos(vTunPhase), 2.2);
-        vec3 tunSnow = albedo * (vec3(0.06, 0.07, 0.10) + vec3(1.00, 0.78, 0.42) * (0.26 + 1.40 * lampPool)) * troughAO;
-        color = mix(color, tunSnow, vInTunnel * 0.96);
       }
 
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);

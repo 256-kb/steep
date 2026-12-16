@@ -13,17 +13,7 @@ const AlpineTerrain = (() => {
   function pisteSplit(z) {
     if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
     const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
-    let tunKeep = 1.0;
-    if (z < -140.0) {
-      const tk = Math.floor((z - 180.0 + 95.0) / TUNNEL_STEP);
-      if (tk < 0) {
-        const zS = tk * TUNNEL_STEP + 180.0;
-        const zE = zS - TUNNEL_LEN;
-        const dTun = Math.max(z - zS, zE - z);
-        tunKeep = AlpineMath.smoothstep(25.0, 95.0, dTun);
-      }
-    }
-    return t * 24.0 * tunKeep;
+    return t * 24.0;
   }
 
   function pisteHalfW() {
@@ -110,106 +100,6 @@ const AlpineTerrain = (() => {
     };
   }
 
-  // Tunnels souterrains courbes ("Black Hole" de 112 m, 1 tous les ~1050 m) — pas trop fréquents !
-  const TUNNEL_STEP = 1050;
-  const TUNNEL_LEN  = 112; // 8 segments courbes de 14 m
-  function getTunnelSpanForZ(z) {
-    if (!map || map.openMountain || map.id === 'extreme' || z > -180) return null;
-    const tk = Math.floor((z - 180 + 60) / TUNNEL_STEP);
-    if (tk >= 0) return null;
-    const zStart = tk * TUNNEL_STEP + 180;
-    const zEnd = zStart - TUNNEL_LEN;
-    if (z <= zStart + 220 && z >= zEnd - 80) {
-      const cx = centerX(z);
-      return { zStart, zEnd, cx, halfW: 5.8, active: z <= zStart && z >= zEnd, near: z <= zStart + 42 && z >= zEnd - 42 };
-    }
-    return null;
-  }
-
-  // Détection exacte de tunnel (corridor ET mode Libre) pour collisions murs/plafond & caméra
-  function getTunnelInfo(x, z) {
-    if (!map || map.id === 'extreme') return null;
-    if (map.openMountain) {
-      const r = Math.hypot(x, z);
-      if (r < 276 || r > 368) return null;
-      const pAng = Math.atan2(x, -z);
-      for (const baseA of [0.0, -1.5708]) {
-        const a0 = baseA + Math.sin(r * 0.0045) * 0.14;
-        const dAng = Math.atan2(Math.sin(pAng - a0), Math.cos(pAng - a0));
-        if (Math.abs(dAng) * r > 28) continue;
-        const cx = Math.sin(a0) * r, cz = -Math.cos(a0) * r;
-        const r2 = r + 6.0;
-        const a2 = baseA + Math.sin(r2 * 0.0045) * 0.14;
-        const fx = Math.sin(a2) * r2 - cx, fz = -Math.cos(a2) * r2 - cz;
-        const fl = Math.hypot(fx, fz) || 1;
-        const fwdX = fx / fl, fwdZ = fz / fl;
-        const rightX = -fwdZ, rightZ = fwdX;
-        const latOff = (x - cx) * rightX + (z - cz) * rightZ;
-        return { active: r >= 279.5 && r <= 364.5, cx, cz, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
-      }
-      return null;
-    }
-    const tun = getTunnelSpanForZ(z);
-    if (!tun || !tun.active) return null;
-    const cx = tun.cx;
-    const cx2 = centerX(z - 6.0);
-    const fx = cx2 - cx, fz = -6.0;
-    const fl = Math.hypot(fx, fz) || 1;
-    const fwdX = fx / fl, fwdZ = fz / fl;
-    const rightX = -fwdZ, rightZ = fwdX;
-    const latOff = (x - cx) * rightX;
-    return { active: true, cx, cz: z, fwdX, fwdZ, rightX, rightZ, latOff, halfW: 5.8 };
-  }
-
-  // Génère les tranches exactes en coordonnées monde des tunnels visibles (corridor + Libre)
-  function getVisibleTunnelSpecs(cx, cz, radius) {
-    if (!map || map.id === 'extreme') return [];
-    const out = [];
-    if (map.openMountain) {
-      const bases = [0.0, -1.5708];
-      for (let bi = 0; bi < bases.length; bi++) {
-        const baseA = bases[bi];
-        const aMid = baseA + Math.sin(322 * 0.0045) * 0.14;
-        const mx = Math.sin(aMid) * 322, mz = -Math.cos(aMid) * 322;
-        if (Math.hypot(mx - cx, mz - cz) > radius + 120) continue;
-        const slices = [];
-        for (let si = 0; si <= 12; si++) {
-          const rr = 280 + si * 7.0;
-          const a = baseA + Math.sin(rr * 0.0045) * 0.14;
-          const x = Math.sin(a) * rr, z = -Math.cos(a) * rr;
-          const aPrev = baseA + Math.sin((rr - 3.5) * 0.0045) * 0.14;
-          const aNext = baseA + Math.sin((rr + 3.5) * 0.0045) * 0.14;
-          const fx = Math.sin(aNext) * (rr + 3.5) - Math.sin(aPrev) * (rr - 3.5);
-          const fz = -Math.cos(aNext) * (rr + 3.5) + Math.cos(aPrev) * (rr - 3.5);
-          const fl = Math.hypot(fx, fz) || 1;
-          const fwdX = fx / fl, fwdZ = fz / fl;
-          slices.push({ x, y: getBaseHeight(x, z, 0), z, fwdX, fwdZ, rightX: -fwdZ, rightZ: fwdX });
-        }
-        out.push({ id: `${mapIdx}_l_${bi}`, slices });
-      }
-      return out;
-    }
-    const tkMin = Math.floor((cz - radius - 140 - 180) / TUNNEL_STEP);
-    const tkMax = Math.floor((cz + radius + 140 - 180) / TUNNEL_STEP);
-    for (let tk = tkMin; tk <= tkMax; tk++) {
-      if (tk >= 0) continue;
-      const zStart = tk * TUNNEL_STEP + 180;
-      if (zStart > -240) continue;
-      const slices = [];
-      for (let si = 0; si <= 16; si++) {
-        const z = zStart - si * 7.0;
-        const x = centerX(z);
-        const fx = centerX(z - 3.5) - centerX(z + 3.5);
-        const fz = -7.0;
-        const fl = Math.hypot(fx, fz) || 1;
-        const fwdX = fx / fl, fwdZ = fz / fl;
-        slices.push({ x, y: getBaseHeight(x, z, 0), z, fwdX, fwdZ, rightX: -fwdZ, rightZ: fwdX });
-      }
-      out.push({ id: `${mapIdx}_c_${tk}`, slices });
-    }
-    return out;
-  }
-
   function getCheckpointAt(k) {
     const z = -k * 120;
     const sp = pisteSplit(z);
@@ -286,9 +176,6 @@ const AlpineTerrain = (() => {
     if (map.rampSkip >= 1.5 && (sAbs % map.rampSkip) < 0.5) return null;
     const z0 = slot * map.kickPeriod + 32.0;
     if (z0 > -45.0) return null;
-    // Large marge de sécurité (aucun coin de rampe ne peut dépasser près d'un tunnel!)
-    const t0 = getTunnelSpanForZ(z0 + 12), t1 = getTunnelSpanForZ(z0 - 34);
-    if ((t0 && t0.near) || (t1 && t1.near)) return null;
     const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
@@ -346,7 +233,6 @@ const AlpineTerrain = (() => {
       const ang = Math.atan2(x, -z);
       const pAngles = [0.0, -1.5708, 1.5708, Math.PI];
       for (let pi = 0; pi < 4; pi++) {
-        if ((pi === 0 || pi === 1) && rr >= 240 && rr <= 405) continue;
         const aC = pAngles[pi] + Math.sin(rr * 0.0045) * 0.14;
         if (Math.abs(Math.atan2(Math.sin(ang - aC), Math.cos(ang - aC))) * r > 7.5) continue;
         const rx0 = Math.sin(aC) * rr, rz0 = -Math.cos(aC) * rr;
@@ -529,8 +415,6 @@ const AlpineTerrain = (() => {
     const stations = [];
     const lakes = [];
     const lakeWaters = [];
-    const tunnels = [];
-    const tunnelPortals = [];
     const pylons = [];
     const cables = [];
     const checkpoints = [];
@@ -596,8 +480,6 @@ const AlpineTerrain = (() => {
         const rr = ri * rStep;
         for (let pi = 0; pi < 4; pi++) {
           const baseA = pAngles[pi];
-          const inLibreTun = (pi === 0 || pi === 1) && rr >= 240 && rr <= 405;
-          if (inLibreTun) continue;
           // Petites ramps de neige sur les 4 pistes du mode Libre (tous les 132m)
           if (ri >= 4 && ri % 6 === 0) {
             const aC = baseA + Math.sin(rr * 0.0045) * 0.14;
@@ -655,32 +537,6 @@ const AlpineTerrain = (() => {
       }
     }
 
-    // Zones dégagées autour des tunnels souterrains (les maillages continus sont générés par getVisibleTunnelSpecs)
-    if (!map.openMountain && map.id !== 'extreme') {
-      const tkMin = Math.floor((z0 - TUNNEL_LEN - 200) / TUNNEL_STEP);
-      const tkMax = Math.floor((z0 + CELL_SIZE + 80) / TUNNEL_STEP);
-      for (let tk = tkMin; tk <= tkMax; tk++) {
-        if (tk >= 0) continue;
-        const zStart = tk * TUNNEL_STEP + 180;
-        if (zStart > -240) continue;
-        for (let seg = 0; seg < 8; seg++) {
-          const tz0 = zStart - seg * 14.0 - 7.0;
-          if (tz0 < z0 - 45 || tz0 >= z0 + CELL_SIZE + 45) continue;
-          clearZones.push([centerX(tz0), tz0, 42.0]);
-        }
-      }
-    } else if (map.openMountain) {
-      for (const baseA of [0.0, -1.5708]) {
-        for (let seg = 0; seg < 6; seg++) {
-          const rr = 287 + seg * 14.0;
-          const a = baseA + Math.sin(rr * 0.0045) * 0.14;
-          const tx = Math.sin(a) * rr, tz = -Math.cos(a) * rr;
-          if (tx < x0 - 45 || tx >= x0 + CELL_SIZE + 45 || tz < z0 - 45 || tz >= z0 + CELL_SIZE + 45) continue;
-          clearZones.push([tx, tz, 42.0]);
-        }
-      }
-    }
-
     // Chalets isolés placés AVANT les arbres, toujours loin des pistes, ramps et télésièges
     if (rng() < map.chalets) {
       const x = x0 + (0.25 + rng() * 0.5) * CELL_SIZE;
@@ -728,8 +584,6 @@ const AlpineTerrain = (() => {
         const dP = distToCorridorPiste(x, z);
         // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
         if (dP < hwP + 1.8) continue;
-        const tnChk = getTunnelSpanForZ(z);
-        if (tnChk && tnChk.near && Math.abs(x - tnChk.cx) < 26.0) continue;
         onSplitIsland = pisteSplit(z) > 10 && distCenter < pisteSplit(z) - hwP * 0.5;
       }
 
@@ -800,19 +654,14 @@ const AlpineTerrain = (() => {
 
     // Checkpoints (tous les 120m en descente, pas en mode Libre)
     if (!map.openMountain) {
-    const cpMin = Math.max(1, Math.ceil(-(z0 + CELL_SIZE) / 120));
-    const cpMax = Math.floor(-z0 / 120);
-    for (let k = cpMin; k <= cpMax; k++) {
-      const cp = getCheckpointAt(k);
-      const tc = getTunnelSpanForZ(cp.z); if (tc && tc.near) continue;
-      if (cp.z >= z0 && cp.z < z0 + CELL_SIZE && cp.x >= x0 && cp.x < x0 + CELL_SIZE) {
-        checkpoints.push(cp.x, cp.y, cp.z, 1.0, cp.yaw, 0, 0, k);
+      const cpMin = Math.max(1, Math.ceil(-(z0 + CELL_SIZE) / 120));
+      const cpMax = Math.floor(-z0 / 120);
+      for (let k = cpMin; k <= cpMax; k++) {
+        const cp = getCheckpointAt(k);
+        if (cp.z >= z0 && cp.z < z0 + CELL_SIZE && cp.x >= x0 && cp.x < x0 + CELL_SIZE) {
+          checkpoints.push(cp.x, cp.y, cp.z, 1.0, cp.yaw, 0, 0, k);
+        }
       }
-    }
-
-
-
-
     }
 
     // Ramps de neige 3D fixes (zéro rebond visuel / aliasing!)
@@ -835,8 +684,7 @@ const AlpineTerrain = (() => {
       const rMax = Math.floor((z0 + CELL_SIZE - 0.001) / rStep);
       for (let k = rMin; k <= rMax; k++) {
         const rz0 = k * rStep - 22;
-        const tr0 = getTunnelSpanForZ(rz0), tr1 = getTunnelSpanForZ(rz0 - 14); if (rz0 > -55 || (tr0 && tr0.near) || (tr1 && tr1.near)) continue;
-        if (rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
+        if (rz0 > -55 || rz0 < z0 || rz0 >= z0 + CELL_SIZE) continue;
         const kAbs = Math.abs(k);
         const rLane = ((kAbs + Math.floor(kAbs * 0.7) + 1) % 3) - 1; // -1, 0, +1
         const rsp0 = pisteSplit(rz0);
@@ -866,7 +714,7 @@ const AlpineTerrain = (() => {
       const nMax = Math.floor((z0 + CELL_SIZE - 0.001) / netStep);
       for (let k = nMin; k <= nMax; k++) {
         const nz = k * netStep;
-        const tnN = getTunnelSpanForZ(nz); if (nz < z0 || nz >= z0 + CELL_SIZE || (tnN && tnN.near)) continue;
+        if (nz < z0 || nz >= z0 + CELL_SIZE) continue;
         const edge0 = pisteSplit(nz) + hwP + 1.2;
         const nz1 = nz - 10.0;
         const edge1 = pisteSplit(nz1) + hwP + 1.2;
@@ -883,9 +731,8 @@ const AlpineTerrain = (() => {
         }
       }
 
-      // Jalons de piste le long des bords (hors tunnels)
+      // Jalons de piste le long des bords
       const mz = z0 + CELL_SIZE * 0.5;
-      const tnM = getTunnelSpanForZ(mz); if (!(tnM && tnM.near)) {
       const edgeOff = pisteSplit(mz) + hwP + 0.4;
       for (const side of [-1, 1]) {
         const mx = centerX(mz) + side * edgeOff;
@@ -893,7 +740,6 @@ const AlpineTerrain = (() => {
           const ms = getBaseHeight(mx, mz, 0);
           markers.push(mx, ms, mz, 1.0, 0, 0, 0, 0);
         }
-      }
       }
     }
 
@@ -904,8 +750,6 @@ const AlpineTerrain = (() => {
       stations: new Float32Array(stations),
       lakes: new Float32Array(lakes),
       lakeWaters: new Float32Array(lakeWaters),
-      tunnels: new Float32Array(tunnels),
-      tunnelPortals: new Float32Array(tunnelPortals),
       pylons: new Float32Array(pylons),
       cables: new Float32Array(cables),
       checkpoints: new Float32Array(checkpoints),
@@ -950,9 +794,6 @@ const AlpineTerrain = (() => {
     centerX,
     pisteSplit,
     pisteHalfW,
-    getTunnelSpanForZ,
-    getTunnelInfo,
-    getVisibleTunnelSpecs,
     getBaseHeight,
     getHeight,
     MAPS,

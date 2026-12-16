@@ -207,7 +207,6 @@ const AlpineGame = (() => {
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
-      groomers:    createInstancedProp(AlpineMeshes.createGroomerMesh(), 8),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
@@ -218,35 +217,8 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'groomers', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
-    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'groomers', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
-
-    // Cache GPU des tunnels souterrains continus (1 seul VAO par tunnel, zéro couture, 100% enfoui dans le sol!)
-    const worldTunnelCache = new Map();
-    let activeWorldTunnels = [];
-    function syncWorldTunnels(cx, cz, radius) {
-      const specs = AlpineTerrain.getVisibleTunnelSpecs(cx, cz, radius);
-      const list = [];
-      for (let i = 0; i < specs.length; i++) {
-        const sp = specs[i];
-        let entry = worldTunnelCache.get(sp.id);
-        if (!entry) {
-          if (worldTunnelCache.size >= 8) {
-            const oldKey = worldTunnelCache.keys().next().value;
-            worldTunnelCache.delete(oldKey);
-          }
-          const mesh = AlpineMeshes.createWorldTunnelMesh(sp.slices, AlpineTerrain.getBaseHeight);
-          entry = createInstancedProp(mesh, 1);
-          entry.instData.set([0, 0, 0, 1, 0, 0, 0, 0]);
-          gl.bindBuffer(gl.ARRAY_BUFFER, entry.instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, entry.instData);
-          entry.active = 1;
-          worldTunnelCache.set(sp.id, entry);
-        }
-        list.push(entry);
-      }
-      activeWorldTunnels = list;
-    }
+    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
 
 
     // Transparent reflective Alpine lake water disc VAO
@@ -645,7 +617,7 @@ const AlpineGame = (() => {
     document.getElementById('btn-menu-hud').addEventListener('click', backToMenu);
     document.getElementById('btn-theme-hud').addEventListener('click', () => setTheme(themeIdx + 1));
     document.getElementById('btn-cam-hud').addEventListener('click', toggleCam);
-    document.getElementById('btn-reset-hud').addEventListener('click', () => {
+    if (el.btnResetHud) el.btnResetHud.addEventListener('click', () => {
       physics.reset(false);
       resetSnowDeform(physics.state.x, physics.state.z);
     });
@@ -1189,7 +1161,6 @@ const AlpineGame = (() => {
 
       if (key !== lastPropCellKey) {
         lastPropCellKey = key;
-        syncWorldTunnels(cx, cz, radius);
         const cells = AlpineTerrain.gatherCells(cx, cz, radius);
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
         activeWaterLakes = 0;
@@ -1251,68 +1222,6 @@ const AlpineGame = (() => {
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, ch.instData.subarray(0, ch.active * 8));
         }
       }
-      // Dameuses animées en train de damer la neige (Easy, Normal, Snowpark, Libre)
-      const gr = props.groomers;
-      gr.active = 0;
-      const curMap = AlpineTerrain.getMap();
-      if (curMap.id === 'easy' || curMap.id === 'normal' || curMap.id === 'snowpark' || curMap.id === 'libre') {
-        const gSpeed = 5.2;
-        if (curMap.openMountain) {
-          // 1 seule dameuse en mode Libre (sur la piste Sud, en dehors du tunnel)
-          const pAng = [0.0];
-          for (let i = 0; i < 1 && gr.active < gr.maxCount; i++) {
-            const rr = 75 + ((globalTime * gSpeed) % 165);
-            const a0 = pAng[i] + Math.sin(rr * 0.0045) * 0.14;
-            const dx0 = Math.sin(a0), dz0 = -Math.cos(a0);
-            const rx0 = Math.cos(a0), rz0 = Math.sin(a0);
-            const side = (i % 2 === 0 ? 1 : -1) * 7.5;
-            const gx = dx0 * rr + rx0 * side, gz = dz0 * rr + rz0 * side;
-            const gxA = gx - dx0 * 4.0, gzA = gz - dz0 * 4.0;
-            const gxB = gx + dx0 * 4.0, gzB = gz + dz0 * 4.0;
-            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
-            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
-            const idx = gr.active * 8;
-            gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
-            gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), -(gzB - gzA));
-            gr.instData[idx + 5] = Math.atan2(gyB - gyA, 8.0);
-            gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
-            gr.active++;
-          }
-        } else {
-          // 1 seule dameuse rare tous les 1 600 m (jamais dans les tunnels)
-          const gSpace = 1600;
-          const zBase = Math.floor(cz / gSpace) * gSpace;
-          const shift = (globalTime * gSpeed) % gSpace;
-          const hw = AlpineTerrain.pisteHalfW();
-          for (let k = -1; k <= 0 && gr.active < gr.maxCount; k++) {
-            const gz = zBase + k * gSpace - shift;
-            if (gz > -90) continue;
-            const gTun = AlpineTerrain.getTunnelSpanForZ(gz);
-            if (gTun && gz <= gTun.zStart + 25 && gz >= gTun.zEnd - 25) continue;
-            const side = ((Math.abs(Math.floor(gz / gSpace)) % 2 === 0) ? 1 : -1);
-            const sp0 = AlpineTerrain.pisteSplit(gz);
-            const gx = AlpineTerrain.centerX(gz) + side * (sp0 + hw * 0.42);
-            const gzA = gz + 4.0, gzB = gz - 4.0;
-            const gxA = AlpineTerrain.centerX(gzA) + side * (AlpineTerrain.pisteSplit(gzA) + hw * 0.42);
-            const gxB = AlpineTerrain.centerX(gzB) + side * (AlpineTerrain.pisteSplit(gzB) + hw * 0.42);
-            const gy = AlpineTerrain.getBaseHeight(gx, gz, 0);
-            const gyA = AlpineTerrain.getBaseHeight(gxA, gzA, 0), gyB = AlpineTerrain.getBaseHeight(gxB, gzB, 0);
-            const idx = gr.active * 8;
-            gr.instData[idx] = gx; gr.instData[idx + 1] = gy; gr.instData[idx + 2] = gz;
-            gr.instData[idx + 3] = 1.0;
-            gr.instData[idx + 4] = Math.atan2(-(gxB - gxA), 8.0);
-            gr.instData[idx + 5] = Math.atan2(gyB - gyA, Math.hypot(gxB - gxA, 8.0));
-            gr.instData[idx + 6] = 0; gr.instData[idx + 7] = 0;
-            gr.active++;
-          }
-        }
-        if (gr.active > 0) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, gr.instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, gr.instData.subarray(0, gr.active * 8));
-        }
-      }
-
     }
 
     const camPos = [0, 606, -10];
@@ -1513,16 +1422,6 @@ const AlpineGame = (() => {
         } else {
           camPos[1] = rawCamY;
         }
-        const camTun = AlpineTerrain.getTunnelInfo(camPos[0], camPos[2]);
-        if (camTun && camTun.active && st._inTunnel) {
-          if (Math.abs(camTun.latOff) > 4.4) {
-            const sign = Math.sign(camTun.latOff) || 1;
-            const ex = Math.abs(camTun.latOff) - 4.4;
-            camPos[0] -= camTun.rightX * sign * ex;
-            camPos[2] -= camTun.rightZ * sign * ex;
-          }
-          camPos[1] = Math.min(camPos[1], gActual + 4.7);
-        }
 
         camLook[0] = AlpineMath.damp(camLook[0], st.x + dirX * 9.0 + rightX * (carveDyn * 1.4), 12, dt);
         camLook[1] = AlpineMath.damp(camLook[1], st.y + 0.95 + camSpringY * 0.35, 12, dt);
@@ -1592,12 +1491,6 @@ const AlpineGame = (() => {
           gl.bindVertexArray(pr.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
         }
-      }
-      gl.enable(gl.CULL_FACE);
-      for (let i = 0; i < activeWorldTunnels.length; i++) {
-        const wt = activeWorldTunnels[i];
-        gl.bindVertexArray(wt.vao);
-        gl.drawElementsInstanced(gl.TRIANGLES, wt.indexCount, gl.UNSIGNED_SHORT, 0, 1);
       }
       gl.bindVertexArray(null);
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -1696,12 +1589,6 @@ const AlpineGame = (() => {
           gl.bindVertexArray(pr.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
         }
-      }
-      gl.enable(gl.CULL_FACE);
-      for (let i = 0; i < activeWorldTunnels.length; i++) {
-        const wt = activeWorldTunnels[i];
-        gl.bindVertexArray(wt.vao);
-        gl.drawElementsInstanced(gl.TRIANGLES, wt.indexCount, gl.UNSIGNED_SHORT, 0, 1);
       }
       gl.bindVertexArray(null);
       gl.enable(gl.CULL_FACE);
