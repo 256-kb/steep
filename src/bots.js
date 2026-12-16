@@ -3,10 +3,10 @@ const AlpineBots = (() => {
   const NAMES = ['Léo', 'Camille', 'Matteo', 'Chloé', 'Soren', 'Elena', 'Kilian', 'Mila', 'Lucas', 'Nora'];
 
   const DIFFS = [
-    { id: 0, name: 'Facile',    speedScale: 0.78, accel: 1.00, tuckBias: 0.20, weave: 4.4, reward: 350 },
-    { id: 1, name: 'Normal',    speedScale: 0.93, accel: 1.14, tuckBias: 0.52, weave: 2.8, reward: 700 },
-    { id: 2, name: 'Difficile', speedScale: 1.04, accel: 1.28, tuckBias: 0.78, weave: 1.6, reward: 1300 },
-    { id: 3, name: 'Pro',       speedScale: 1.15, accel: 1.44, tuckBias: 0.94, weave: 0.85, reward: 2200 }
+    { id: 0, name: 'Facile',    speedScale: 0.78, accel: 1.00, tuckBias: 0.25, weave: 4.2, trickRate: 0.35, reward: 400 },
+    { id: 1, name: 'Normal',    speedScale: 0.97, accel: 1.18, tuckBias: 0.58, weave: 2.6, trickRate: 0.65, reward: 900 },
+    { id: 2, name: 'Difficile', speedScale: 1.15, accel: 1.38, tuckBias: 0.85, weave: 1.4, trickRate: 0.88, reward: 2000 },
+    { id: 3, name: 'Pro',       speedScale: 1.30, accel: 1.62, tuckBias: 0.98, weave: 0.65, trickRate: 1.00, reward: 4000 }
   ];
 
   function createBotState() {
@@ -45,12 +45,12 @@ const AlpineBots = (() => {
       const skis = AlpineShop.SKI_SKINS;
 
       for (let i = 0; i < n; i++) {
-        // Disposition propre en grille de départ de part et d'autre du joueur
+        // Tous les bots partent sur la même ligne de départ (ou légèrement derrière), jamais devant le joueur !
         const side = (i % 2 === 0 ? -1 : 1);
         const col = Math.floor(i / 2) + 1;
         const row = Math.floor(i / 4);
-        const offX = side * (1.7 + col * 1.45);
-        const offZ = isOpen ? (-row * 2.4) : (row * 2.4);
+        const offX = side * (1.6 + Math.min(col, 3) * 1.45);
+        const offZ = isOpen ? (-row * 1.6) : (row * 1.6);
 
         const bx = startX + offX;
         const bz = startZ + offZ;
@@ -75,8 +75,8 @@ const AlpineBots = (() => {
         tag.style.borderColor = ch.hex;
         tagContainer.appendChild(tag);
 
-        // Personnalité unique par bot pour étaler naturellement le peloton
-        const spread = ((i / Math.max(1, n - 1)) - 0.5) * 0.11;
+        // Écart réaliste au sein du peloton (les meilleurs bots sont au max de la difficulté)
+        const spread = ((i / Math.max(1, n - 1)) - 0.35) * 0.10;
         const bot = {
           id: i,
           name: NAMES[i % NAMES.length],
@@ -88,9 +88,12 @@ const AlpineBots = (() => {
           tag,
           diff,
           speedMult: diff.speedScale + spread,
-          lanePref: ((i % 5) - 2) * 2.8,
+          lanePref: ((i % 5) - 2) * 2.6,
           phase: i * 1.37 + 0.4,
           branchSide: (i % 2 === 0 ? 1 : -1),
+          jumpCd: 1.5 + (i % 4) * 0.7,
+          spinRate: 0,
+          flipRate: 0,
           finished: false,
           finishTime: 0,
           progress: 0
@@ -102,8 +105,34 @@ const AlpineBots = (() => {
       }
     }
 
+    function pickBotTrick(b) {
+      b.spinRate = 0;
+      b.flipRate = 0;
+      if (Math.random() > b.diff.trickRate) return;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const r = Math.random();
+      if (b.diff.id === 0) {
+        // Facile : 360° tranquille
+        b.spinRate = dir * 5.2;
+      } else if (b.diff.id === 1) {
+        // Normal : 360° ou Backflip
+        if (r < 0.6) b.spinRate = dir * 6.4;
+        else b.flipRate = 5.4;
+      } else if (b.diff.id === 2) {
+        // Difficile : 720°, Backflip ou Cork (spin + flip)
+        if (r < 0.4) b.spinRate = dir * 8.6;
+        else if (r < 0.7) b.flipRate = (Math.random() < 0.5 ? 6.4 : -6.2);
+        else { b.spinRate = dir * 6.2; b.flipRate = 5.4; }
+      } else {
+        // Pro : 720°/1080°, Double Flip ou Rodeo/Misty stylé
+        if (r < 0.35) b.spinRate = dir * 10.5;
+        else if (r < 0.65) { b.spinRate = dir * 7.8; b.flipRate = 6.2; }
+        else b.flipRate = (Math.random() < 0.5 ? 8.2 : -7.8);
+      }
+    }
+
     function getProgress(x, z, startZ, isOpen) {
-      if (isOpen) return Math.max(0, Math.hypot(x, z) - 12);
+      if (isOpen) return Math.max(0, Math.hypot(x, z) - Math.abs(startZ));
       return Math.max(0, startZ - z);
     }
 
@@ -122,10 +151,12 @@ const AlpineBots = (() => {
           // Attente au départ pendant le compte à rebours 3-2-1
           st.speed = 0; st.speedKmh = 0; st.vx = 0; st.vy = 0; st.vz = 0;
           st.tuck = true; st.carveTilt = 0; st.carveAbs = 0;
+          st.airSpin = 0; st.airFlip = 0;
           const s = AlpineTerrain.getSample(st.x, st.z);
           st.y = s.height;
           st.groundNormal = [s.nx, s.ny, s.nz];
           st.theta = isOpen ? 0 : AlpineMath.clamp(Math.atan2(AlpineTerrain.centerX(st.z - 20) - st.x, -20), -0.8, 0.8);
+          b.progress = 0;
           b.model.updatePose(st, dt);
           AlpinePhysics.basisFromState(st, b.basis);
           b.model.updateWorldMatrices(b.basis);
@@ -133,6 +164,8 @@ const AlpineBots = (() => {
         }
 
         st.runTime += dt;
+        if (b.jumpCd > 0) b.jumpCd = Math.max(0, b.jumpCd - dt);
+
         // Calcul de la cible sur la piste (30m devant le bot)
         let targetX, targetZ;
         if (isOpen) {
@@ -153,11 +186,11 @@ const AlpineBots = (() => {
 
         const desiredTheta = Math.atan2(targetX - st.x, -(targetZ - st.z));
         const err = AlpineMath.wrapAngle(desiredTheta - st.theta);
-        const steer = AlpineMath.clamp(err * 2.4, -1, 1);
+        const steer = AlpineMath.clamp(err * 2.6, -1, 1);
         st.steer = steer;
 
         // Position schuss sur les portions droites selon la difficulté
-        const wantTuck = !b.finished && Math.abs(err) < (0.14 + b.diff.tuckBias * 0.24) && st.grounded;
+        const wantTuck = !b.finished && Math.abs(err) < (0.16 + b.diff.tuckBias * 0.28) && st.grounded;
         st.tuck = wantTuck;
         st.brake = b.finished ? 0.65 : 0.0;
 
@@ -168,7 +201,7 @@ const AlpineBots = (() => {
         st.powderDepth = sample.powderDepth;
 
         if (st.grounded) {
-          const turnRate = (2.1 - (st.tuck ? 0.35 : 0));
+          const turnRate = (2.25 - (st.tuck ? 0.30 : 0));
           st.theta = isOpen
             ? AlpineMath.wrapAngle(st.theta + steer * turnRate * dt)
             : AlpineMath.clamp(st.theta + steer * turnRate * dt, -1.25, 1.25);
@@ -176,9 +209,9 @@ const AlpineBots = (() => {
           st.carveAbs = Math.abs(st.carveTilt);
 
           // Accélération réaliste selon pente + niveau du bot
-          const slopeBoost = Math.max(0.12, 1.0 - sample.ny) * 26.0;
-          const targetSpd = b.finished ? 6.0 : (baseMax * b.speedMult * (st.tuck ? 1.04 : 0.94));
-          const accel = (5.5 + slopeBoost) * b.diff.accel;
+          const slopeBoost = Math.max(0.14, 1.0 - sample.ny) * 28.0;
+          const targetSpd = b.finished ? 6.0 : (baseMax * b.speedMult * (st.tuck ? 1.06 : 0.95));
+          const accel = (6.8 + slopeBoost) * b.diff.accel;
           if (st.speed < targetSpd) st.speed = Math.min(targetSpd, st.speed + accel * dt);
           else st.speed = AlpineMath.damp(st.speed, targetSpd, b.finished ? 2.2 : 1.4, dt);
 
@@ -189,10 +222,26 @@ const AlpineBots = (() => {
           st.vy = (fSlopeY / fLen) * st.speed;
           st.vz = (fz / fLen) * st.speed;
           st.snowSink = AlpineMath.damp(st.snowSink, st.powderDepth * (0.35 + st.carveAbs * 0.3), 10, dt);
+
+          // Saut volontaire (ollie) sur les bosses/tremplins ou pour lancer des figures en course !
+          const onRamp = (sample.height - AlpineTerrain.getBaseHeight(st.x, st.z, 0)) > 0.35;
+          if (!b.finished && b.jumpCd <= 0 && st.speed > 18 && (onRamp || Math.random() < dt * 0.22 * b.diff.trickRate)) {
+            st.grounded = false;
+            st.vy = Math.max(st.vy, 0) + (onRamp ? 9.8 : 7.8) + b.diff.id * 0.6;
+            st.y += 0.25;
+            st.airTime = 0;
+            st.airSpin = 0;
+            st.airFlip = 0;
+            b.jumpCd = onRamp ? 1.8 : (4.2 + Math.random() * 3.5);
+            pickBotTrick(b);
+          }
         } else {
-          st.vy -= GRAVITY * dt;
+          st.vy -= GRAVITY * 0.92 * dt;
           st.airTime += dt;
           st.snowSink = AlpineMath.damp(st.snowSink, 0, 10, dt);
+          // Rotation 3D réelle des figures en l'air (360, 720, Backflip, Cork, etc.) !
+          st.airSpin += b.spinRate * dt;
+          st.airFlip += b.flipRate * dt;
         }
 
         st.x += st.vx * dt;
@@ -203,16 +252,23 @@ const AlpineBots = (() => {
         const clearance = st.y - ns.height;
         if (st.grounded) {
           const velDotN = st.vx * ns.nx + st.vy * ns.ny + st.vz * ns.nz;
-          if (clearance > 0.65 && velDotN > 2.4) {
+          if (clearance > 0.55 && velDotN > 2.0) {
             st.grounded = false;
             st.airTime = 0;
+            st.airSpin = 0;
+            st.airFlip = 0;
+            pickBotTrick(b);
           } else {
             st.y = ns.height;
           }
         } else if (st.y <= ns.height + 0.05 && st.vy < 3.0) {
           st.y = ns.height;
           st.grounded = true;
-          st.compression = 0.5;
+          st.compression = 0.65;
+          st.airSpin = 0;
+          st.airFlip = 0;
+          b.spinRate = 0;
+          b.flipRate = 0;
         }
         st.compression = AlpineMath.damp(st.compression, 0, 8, dt);
         st.speedKmh = st.speed * 3.6;

@@ -1068,6 +1068,23 @@ const AlpineGame = (() => {
     raceEl.menu.addEventListener('click', backToMenu);
     syncRaceUI();
 
+    function renderRaceScoreboard() {
+      const rows = getRaceRows();
+      const myIdx = rows.findIndex(r => r.me);
+      const myRow = rows[myIdx];
+      const remMe = Math.max(0, Math.round(raceCfg.dist - myRow.progress));
+      raceEl.hud.textContent = `${myIdx + 1}/${rows.length} · ${remMe.toLocaleString('fr-FR')} m · ${fmtRaceTime(raceState.time)}`;
+      const shown = rows.slice(0, 6);
+      if (myIdx >= 6) shown[5] = myRow;
+      el.scoreboard.innerHTML = shown.map((row) => {
+        const rank = rows.indexOf(row) + 1;
+        const val = row.finished
+          ? fmtRaceTime(row.finishTime)
+          : `${Math.max(0, Math.round(raceCfg.dist - row.progress)).toLocaleString('fr-FR')} m`;
+        return `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${rank}. ${row.name}</span><span class="sb-pts">${val}</span></div>`;
+      }).join('');
+    }
+
     function raceStart() {
       raceEl.finish.classList.add('hidden');
       raceEl.countdown.classList.add('hidden');
@@ -1093,6 +1110,7 @@ const AlpineGame = (() => {
       el.scoreboard.classList.remove('hidden');
       raceEl.countdown.textContent = '3';
       raceEl.countdown.classList.remove('hidden');
+      renderRaceScoreboard();
     }
 
     function raceStop() {
@@ -1144,18 +1162,19 @@ const AlpineGame = (() => {
       const myRank = rows.findIndex(r => r.me) + 1;
       const total = rows.length;
       const diff = AlpineBots.DIFFS[raceCfg.diff] || AlpineBots.DIFFS[1];
-      const rankMult = myRank === 1 ? 1.0 : (myRank === 2 ? 0.65 : (myRank === 3 ? 0.45 : 0.25));
+      const rankMult = myRank === 1 ? 1.0 : (myRank === 2 ? 0.60 : (myRank === 3 ? 0.35 : 0.15));
       const distMult = raceCfg.dist / 2000;
       const reward = Math.round(diff.reward * rankMult * distMult);
       AlpineShop.addPoints(reward);
       refreshBankUI();
       AlpineAudio.playTrick();
 
-      raceEl.fTitle.textContent = myRank === 1 ? '1er · Victoire !' : `${myRank}e / ${total}`;
+      const medal = myRank === 1 ? '🥇 1er · Victoire !' : (myRank === 2 ? `🥈 2e / ${total}` : (myRank === 3 ? `🥉 3e / ${total}` : `${myRank}e / ${total}`));
+      raceEl.fTitle.textContent = medal;
       raceEl.fTime.textContent = fmtRaceTime(raceState.finishTime);
-      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts (${diff.name})`;
+      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts · ${diff.name} (${myRank === 1 ? '1er' : `${myRank}e`})`;
       raceEl.standings.innerHTML = rows.map((r, idx) => {
-        const val = r.finished ? fmtRaceTime(r.finishTime) : `-${Math.max(1, Math.round(raceCfg.dist - r.progress))} m`;
+        const val = r.finished ? fmtRaceTime(r.finishTime) : `reste ${Math.max(1, Math.round(raceCfg.dist - r.progress)).toLocaleString('fr-FR')} m`;
         return `<div class="sb-row${r.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${r.col}"></span>${idx + 1}. ${r.name}</span><span class="sb-pts">${val}</span></div>`;
       }).join('');
       raceEl.finish.classList.remove('hidden');
@@ -1893,17 +1912,7 @@ const AlpineGame = (() => {
 
         if (Math.floor(globalTime * 5) !== Math.floor((globalTime - dt) * 5)) {
           if (raceState.phase !== 'idle') {
-            const rows = getRaceRows();
-            const myIdx = rows.findIndex(r => r.me);
-            const myRow = rows[myIdx];
-            const rem = Math.max(0, Math.round(raceCfg.dist - myRow.progress));
-            raceEl.hud.textContent = `${myIdx + 1}/${rows.length} · ${rem.toLocaleString('fr-FR')} m · ${fmtRaceTime(raceState.time)}`;
-            el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) => {
-              const gap = row.finished
-                ? fmtRaceTime(row.finishTime)
-                : (row.me ? `${Math.round(row.progress)} m` : `${row.progress >= myRow.progress ? '+' : '-'}${Math.abs(Math.round(row.progress - myRow.progress))} m`);
-              return `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${gap}</span></div>`;
-            }).join('');
+            renderRaceScoreboard();
           } else if (AlpineNet.isActive()) {
             const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
             for (const r of remotes.values()) {
