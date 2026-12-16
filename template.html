@@ -29,11 +29,17 @@
       <div class="menu-center">
         <h1 class="menu-title">VERTIGE</h1>
         <p class="menu-sub">Ski libre en haute montagne</p>
-        <div class="level-badge" id="menu-level">
-          <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
-          <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
-          <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
-          <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+        <div class="profile-strip">
+          <button type="button" class="level-badge profile-btn" id="btn-profile" title="Changer de pseudo">
+            <span class="prof-name" id="menu-prof-name">Skieur</span>
+            <span class="prof-code num" id="menu-prof-code">#------</span>
+          </button>
+          <div class="level-badge" id="menu-level">
+            <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
+            <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
+            <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
+            <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+          </div>
         </div>
 
         <div class="theme-pills" id="menu-maps" role="group" aria-label="Carte">
@@ -59,6 +65,7 @@
             <button type="button" class="mini-btn btn-multi-toggle" id="btn-race">Course (IA)</button>
             <button type="button" class="mini-btn btn-multi-toggle" id="btn-shop">Boutique · 0 pts</button>
             <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-friends">Amis</button>
           </div>
         </div>
 
@@ -243,6 +250,68 @@
       </div>
     </div>
 
+    <!-- CHOIX DU PSEUDO (1ère visite & édition) -->
+    <div id="name-modal" class="shop-modal hidden" role="dialog" aria-label="Choisir ton pseudo">
+      <div class="shop-card name-card">
+        <div class="shop-head">
+          <span class="settings-title" id="name-modal-title">Bienvenue sur VERTIGE</span>
+          <button type="button" class="mini-btn hidden" id="name-close">Fermer</button>
+        </div>
+        <p class="name-sub" id="name-modal-sub">Choisis ton pseudo de skieur. Tes amis pourront t'ajouter avec ton code.</p>
+        <div class="name-form">
+          <input id="name-input" class="mp-input name-input" type="text" maxlength="14" placeholder="Ton pseudo (2–14 car.)" autocomplete="off" spellcheck="false" />
+          <button type="button" class="mini-btn mp-primary" id="name-save">Valider</button>
+        </div>
+        <div class="name-code-row">
+          <span class="name-code-lbl">Ton code ami :</span>
+          <strong class="mp-code-show num" id="name-code-show">#------</strong>
+          <button type="button" class="mini-btn" id="name-copy-code">Copier</button>
+        </div>
+        <div class="mp-status" id="name-err"></div>
+      </div>
+    </div>
+
+    <!-- AMIS, PRÉSENCE, INVITATIONS & MESSAGES PRIVÉS -->
+    <div id="friends-modal" class="shop-modal hidden" role="dialog" aria-label="Amis">
+      <div class="shop-card friends-card">
+        <div class="shop-head">
+          <div class="shop-tabs" id="friends-tabs">
+            <button type="button" class="pill active" data-ftab="list">Amis</button>
+            <button type="button" class="pill" data-ftab="add">Ajouter</button>
+            <button type="button" class="pill" data-ftab="reqs" id="ftab-reqs">Demandes</button>
+          </div>
+          <div class="shop-head-right">
+            <button type="button" class="mini-btn num" id="friends-my-code" title="Copier mon code ami">#------</button>
+            <button type="button" class="mini-btn" id="friends-close">Fermer</button>
+          </div>
+        </div>
+
+        <div id="friends-add-bar" class="friends-add-bar hidden">
+          <input id="friends-search-input" class="mp-input friends-search-input" type="text" maxlength="16" placeholder="Pseudo en ligne ou code #XXXXXX" autocomplete="off" spellcheck="false" />
+          <button type="button" class="mini-btn mp-primary" id="friends-add-submit">Ajouter</button>
+        </div>
+
+        <div id="friends-body" class="friends-body"></div>
+
+        <div id="dm-view" class="dm-view hidden">
+          <div class="dm-head">
+            <button type="button" class="mini-btn" id="dm-back">← Amis</button>
+            <div class="dm-peer-info">
+              <span class="status-dot" id="dm-peer-dot"></span>
+              <span class="dm-peer-name" id="dm-peer-name">Ami</span>
+              <span class="dm-peer-sub" id="dm-peer-sub"></span>
+            </div>
+            <button type="button" class="mini-btn mp-primary" id="dm-invite">Inviter</button>
+          </div>
+          <div id="dm-thread" class="dm-thread"></div>
+          <div class="dm-compose">
+            <input id="dm-input" class="mp-input dm-input" type="text" maxlength="180" placeholder="Écrire un message privé…" autocomplete="off" spellcheck="false" />
+            <button type="button" class="mini-btn mp-primary" id="dm-send">Envoyer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- FIN DE COURSE SOBRE -->
     <div id="race-finish" class="shop-modal hidden" role="dialog" aria-label="Résultat de course">
       <div class="shop-card race-card">
@@ -308,6 +377,15 @@
           <input id="chat-input" class="mp-input chat-input" type="text" maxlength="180" placeholder="Message… [Entrée]" autocomplete="off" spellcheck="false" />
           <button type="button" class="mini-btn chat-send" id="chat-send">↵</button>
         </div>
+      </div>
+    </div>
+
+    <!-- BANNIÈRE D'INVITATION AMI -->
+    <div id="invite-banner" class="invite-banner hidden" role="status" aria-live="polite">
+      <span class="invite-text" id="invite-text">Invitation reçue</span>
+      <div class="invite-actions">
+        <button type="button" class="mini-btn mp-primary" id="invite-accept">Rejoindre</button>
+        <button type="button" class="mini-btn" id="invite-decline">Ignorer</button>
       </div>
     </div>
 

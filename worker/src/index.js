@@ -42,6 +42,21 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (/^\/social\/?$/i.test(url.pathname)) {
+      if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
+        return new Response("Expected WebSocket upgrade", {
+          status: 426,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "text/plain; charset=utf-8"
+          }
+        });
+      }
+      const id = env.ROOMS.idFromName("__SOCIAL_HUB__");
+      const stub = env.ROOMS.get(id);
+      return stub.fetch(request);
+    }
+
     const match = url.pathname.match(/^\/(?:room|ws)\/([^/]+)\/?$/i);
     const queryCode = url.searchParams.get("room") || url.searchParams.get("s");
 
@@ -51,7 +66,8 @@ export default {
           ok: true,
           service: "poudreuse-relay",
           protocol: "wss",
-          usage: "wss://<host>/room/<CODE>"
+          usage: "wss://<host>/room/<CODE>",
+          social: "wss://<host>/social"
         }, 200);
       }
       return jsonResponse({ error: "not_found" }, 404);
@@ -111,6 +127,26 @@ export class SkiRoom extends DurableObject {
       });
     }
 
+    const url = new URL(request.url);
+    if (/^\/social\/?$/i.test(url.pathname)) {
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server, ["social"]);
+      server.serializeAttachment({
+        kind: "social",
+        uid: "",
+        name: "Skieur",
+        plv: 1,
+        state: "menu",
+        room: "",
+        map: 3,
+        friends: [],
+        closed: false
+      });
+      server.send(JSON.stringify({ t: "ready" }));
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
     const existing = this.ctx.getWebSockets();
     let activeCount = 0;
     const peers = [];
@@ -163,6 +199,268 @@ export class SkiRoom extends DurableObject {
     }
   }
 
+  findSocialSocket(uid, excludeWs = null) {
+    if (!uid) return null;
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === excludeWs) continue;
+      const att = sock.deserializeAttachment();
+      if (att && att.kind === "social" && !att.closed && att.uid === uid) return sock;
+    }
+    return null;
+  }
+
+  notifyFriendsOf(att, online, excludeWs = null) {
+    if (!att || !att.uid) return;
+    const payload = JSON.stringify({
+      t: "friend_status",
+      uid: att.uid,
+      name: att.name || "Skieur",
+      plv: att.plv || 1,
+      online: !!online,
+      state: online ? (att.state || "menu") : "offline",
+      room: online ? (att.room || "") : "",
+      map: Number(att.map) || 0
+    });
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === excludeWs) continue;
+      const other = sock.deserializeAttachment();
+      if (!other || other.kind !== "social" || other.closed || !other.uid || other.uid === att.uid) continue;
+      if (Array.isArray(other.friends) && other.friends.includes(att.uid)) {
+        try { sock.send(payload); } catch (_) {}
+      }
+    }
+  }
+
+  sendPresenceList(ws, friends) {
+    const wanted = new Set(Array.isArray(friends) ? friends : []);
+    const list = [];
+    if (wanted.size > 0) {
+      for (const sock of this.ctx.getWebSockets()) {
+        if (sock === ws) continue;
+        const other = sock.deserializeAttachment();
+        if (!other || other.kind !== "social" || other.closed || !other.uid) continue;
+        if (wanted.has(other.uid)) {
+          list.push({
+            uid: other.uid,
+            name: other.name || "Skieur",
+            plv: other.plv || 1,
+            online: true,
+            state: other.state || "menu",
+            room: other.room || "",
+            map: Number(other.map) || 0
+          });
+        }
+      }
+    }
+    try {
+      ws.send(JSON.stringify({ t: "presence", list }));
+    } catch (_) {}
+  }
+
+  async queueOffline(toUid, item) {
+    if (!this.ctx.storage || typeof this.ctx.storage.get !== "function") return;
+    const key = `inbox:${toUid}`;
+    try {
+      const prev = (await this.ctx.storage.get(key)) || [];
+      const arr = Array.isArray(prev) ? prev : [];
+      arr.push(item);
+      if (arr.length > 30) arr.splice(0, arr.length - 30);
+      await this.ctx.storage.put(key, arr);
+    } catch (_) {}
+  }
+
+  async flushOffline(ws, uid) {
+    if (!this.ctx.storage || typeof this.ctx.storage.get !== "function") return;
+    const key = `inbox:${uid}`;
+    try {
+      const items = await this.ctx.storage.get(key);
+      if (Array.isArray(items) && items.length > 0) {
+        for (const it of items) {
+          try { ws.send(JSON.stringify(it)); } catch (_) {}
+        }
+        await this.ctx.storage.delete(key);
+      }
+    } catch (_) {}
+  }
+
+  normFriendList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const x of raw) {
+      const c = normCode(x);
+      if (c.length >= 4 && !seen.has(c)) {
+        seen.add(c);
+        out.push(c);
+        if (out.length >= 50) break;
+      }
+    }
+    return out;
+  }
+
+  async handleSocialMessage(ws, att, m) {
+    if (m.t === "auth") {
+      const uid = normCode(m.uid);
+      if (uid.length < 4 || uid.length > 12) return;
+      const name = cleanName(m.name);
+      const plv = Math.max(1, Math.min(999, Number(m.plv) | 0 || 1));
+      const state = m.state === "play" ? "play" : "menu";
+      const room = normCode(m.room);
+      const map = Math.max(0, Math.min(10, Number(m.map) | 0));
+      const friends = this.normFriendList(m.friends).filter((x) => x !== uid);
+
+      // Close older socket for same uid if reconnecting
+      const prevSock = this.findSocialSocket(uid, ws);
+      if (prevSock) {
+        try {
+          const prevAtt = prevSock.deserializeAttachment();
+          if (prevAtt) prevSock.serializeAttachment({ ...prevAtt, closed: true });
+          prevSock.close(1000, "replaced");
+        } catch (_) {}
+      }
+
+      const nextAtt = { kind: "social", uid, name, plv, state, room, map, friends, closed: false };
+      ws.serializeAttachment(nextAtt);
+      this.sendPresenceList(ws, friends);
+      this.notifyFriendsOf(nextAtt, true, ws);
+      await this.flushOffline(ws, uid);
+      return;
+    }
+
+    if (!att.uid) return;
+
+    if (m.t === "status") {
+      const nextAtt = {
+        ...att,
+        name: m.name ? cleanName(m.name) : att.name,
+        plv: m.plv !== undefined ? Math.max(1, Math.min(999, Number(m.plv) | 0 || 1)) : att.plv,
+        state: m.state === "play" ? "play" : "menu",
+        room: m.room !== undefined ? normCode(m.room) : att.room,
+        map: m.map !== undefined ? Math.max(0, Math.min(10, Number(m.map) | 0)) : att.map
+      };
+      ws.serializeAttachment(nextAtt);
+      this.notifyFriendsOf(nextAtt, true, ws);
+    } else if (m.t === "friends_sync") {
+      const friends = this.normFriendList(m.friends).filter((x) => x !== att.uid);
+      const nextAtt = { ...att, friends };
+      ws.serializeAttachment(nextAtt);
+      this.sendPresenceList(ws, friends);
+    } else if (m.t === "lookup") {
+      const rawQ = String(m.query || "").trim();
+      const qCode = normCode(rawQ);
+      const qLow = rawQ.toLowerCase();
+      const results = [];
+      if (rawQ.length >= 2) {
+        for (const sock of this.ctx.getWebSockets()) {
+          if (sock === ws) continue;
+          const other = sock.deserializeAttachment();
+          if (!other || other.kind !== "social" || other.closed || !other.uid || other.uid === att.uid) continue;
+          const matchCode = qCode.length >= 4 && other.uid === qCode;
+          const matchName = qLow.length >= 2 && (other.name || "").toLowerCase().includes(qLow);
+          if (matchCode || matchName) {
+            results.push({
+              uid: other.uid,
+              name: other.name || "Skieur",
+              plv: other.plv || 1,
+              online: true,
+              state: other.state || "menu"
+            });
+            if (results.length >= 8) break;
+          }
+        }
+      }
+      try {
+        ws.send(JSON.stringify({ t: "lookup_res", query: rawQ, results }));
+      } catch (_) {}
+    } else if (m.t === "friend_req") {
+      const to = normCode(m.to);
+      if (to.length < 4 || to === att.uid) return;
+      const msg = { t: "friend_req", from: att.uid, name: att.name, plv: att.plv, ts: Date.now() };
+      const target = this.findSocialSocket(to, ws);
+      if (target) {
+        try { target.send(JSON.stringify(msg)); } catch (_) {}
+      } else {
+        await this.queueOffline(to, msg);
+      }
+      try {
+        ws.send(JSON.stringify({ t: "friend_req_ack", to, online: Boolean(target) }));
+      } catch (_) {}
+    } else if (m.t === "friend_acc") {
+      const to = normCode(m.to);
+      if (to.length < 4 || to === att.uid) return;
+      const friends = att.friends.includes(to) ? att.friends : [...att.friends, to].slice(0, 50);
+      const nextAtt = { ...att, friends };
+      ws.serializeAttachment(nextAtt);
+      const msg = {
+        t: "friend_acc",
+        from: att.uid,
+        name: att.name,
+        plv: att.plv,
+        state: att.state,
+        room: att.room,
+        map: att.map,
+        ts: Date.now()
+      };
+      const target = this.findSocialSocket(to, ws);
+      if (target) {
+        try { target.send(JSON.stringify(msg)); } catch (_) {}
+        const tAtt = target.deserializeAttachment();
+        if (tAtt && !tAtt.closed) {
+          try {
+            ws.send(JSON.stringify({
+              t: "friend_status",
+              uid: tAtt.uid,
+              name: tAtt.name || "Skieur",
+              plv: tAtt.plv || 1,
+              online: true,
+              state: tAtt.state || "menu",
+              room: tAtt.room || "",
+              map: Number(tAtt.map) || 0
+            }));
+          } catch (_) {}
+        }
+      } else {
+        await this.queueOffline(to, msg);
+      }
+    } else if (m.t === "dm") {
+      const to = normCode(m.to);
+      const txt = cleanChatText(m.txt);
+      if (to.length < 4 || to === att.uid || !txt) return;
+      const ts = Date.now();
+      const msg = { t: "dm", from: att.uid, name: att.name, plv: att.plv, txt, ts };
+      const target = this.findSocialSocket(to, ws);
+      if (target) {
+        try { target.send(JSON.stringify(msg)); } catch (_) {}
+      } else {
+        await this.queueOffline(to, msg);
+      }
+      try {
+        ws.send(JSON.stringify({ t: "dm_ack", to, delivered: Boolean(target), ts }));
+      } catch (_) {}
+    } else if (m.t === "invite") {
+      const to = normCode(m.to);
+      const room = normCode(m.room);
+      if (to.length < 4 || to === att.uid || room.length < 3) return;
+      const target = this.findSocialSocket(to, ws);
+      if (target) {
+        try {
+          target.send(JSON.stringify({
+            t: "invite",
+            from: att.uid,
+            name: att.name,
+            plv: att.plv,
+            room,
+            map: Math.max(0, Math.min(10, Number(m.map) | 0)),
+            ts: Date.now()
+          }));
+        } catch (_) {}
+      }
+      try {
+        ws.send(JSON.stringify({ t: "invite_ack", to, sent: Boolean(target) }));
+      } catch (_) {}
+    }
+  }
+
   notifyLeave(ws) {
     let att;
     try {
@@ -170,11 +468,18 @@ export class SkiRoom extends DurableObject {
     } catch (_) {
       return;
     }
-    if (!att || !att.id || att.closed) return;
+    if (!att || att.closed) return;
     try {
       ws.serializeAttachment({ ...att, closed: true });
     } catch (_) {}
-    if (att.joined) {
+
+    if (att.kind === "social") {
+      if (att.uid && !this.findSocialSocket(att.uid, ws)) {
+        this.notifyFriendsOf(att, false, ws);
+      }
+      return;
+    }
+    if (att.id && att.joined) {
       this.broadcast(ws, JSON.stringify({ t: "bye", id: att.id }));
     }
   }
@@ -191,8 +496,7 @@ export class SkiRoom extends DurableObject {
     if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.t !== "string") return;
 
     const att = ws.deserializeAttachment();
-    if (!att || !att.id || att.closed) return;
-    const fromId = att.id;
+    if (!att || att.closed) return;
 
     if (m.t === "ping") {
       try {
@@ -200,6 +504,14 @@ export class SkiRoom extends DurableObject {
       } catch (_) {}
       return;
     }
+
+    if (att.kind === "social") {
+      await this.handleSocialMessage(ws, att, m);
+      return;
+    }
+
+    if (!att.id) return;
+    const fromId = att.id;
 
     if (m.t === "h") {
       const name = cleanName(m.name);

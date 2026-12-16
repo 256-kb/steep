@@ -596,12 +596,17 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
+      if (typeof socialEl !== 'undefined') {
+        if (socialEl.nameModal) socialEl.nameModal.classList.add('hidden');
+        if (socialEl.friendsModal) socialEl.friendsModal.classList.add('hidden');
+      }
       raceStart();
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
       el.hint.style.opacity = '1';
       syncCommUI();
+      AlpineSocial.updateStatus({ state: 'play', room: AlpineNet.code(), map: mapIdx, plv: AlpineShop.getLevelInfo().level });
       setTimeout(() => { if (mode === 'play') el.hint.style.opacity = '0.35'; }, 6000);
     }
 
@@ -615,6 +620,7 @@ const AlpineGame = (() => {
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
       syncCommUI();
+      AlpineSocial.updateStatus({ state: 'menu', room: AlpineNet.code(), map: mapIdx, plv: AlpineShop.getLevelInfo().level });
     }
 
     let toastTimer = 0;
@@ -803,6 +809,7 @@ const AlpineGame = (() => {
         AlpineAudio.playLevelUp();
         showToast(`Niveau ${res.level} ! · ${res.rank} (+${res.bonusPts} pts)`);
         if (AlpineNet.isActive()) AlpineNet.sendMeta();
+        AlpineSocial.updateStatus({ plv: res.level });
       }
       return res;
     }
@@ -895,6 +902,7 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       camBase[0] = camPos[0] = physics.state.x; camBase[1] = camPos[1] = physics.state.y + 4; camBase[2] = camPos[2] = physics.state.z + 6;
       if (!silent && AlpineNet.isActive()) AlpineNet.sendMeta();
+      AlpineSocial.updateStatus({ map: mapIdx });
     }
     function offsetSpawn() {
       if (!AlpineNet.isActive()) return;
@@ -1268,6 +1276,7 @@ const AlpineGame = (() => {
         el.scoreboard.classList.remove('hidden');
         mpEl.hud.textContent = `${code} · 1 👥`;
         mpEl.btn.textContent = `Session ${code}`;
+        AlpineSocial.updateStatus({ room: code, map: mapIdx });
       });
     }
     function mpLeave() {
@@ -1285,6 +1294,7 @@ const AlpineGame = (() => {
       el.scoreboard.classList.add('hidden');
       mpEl.btn.textContent = 'Jouer à plusieurs';
       mpEl.status.textContent = '';
+      AlpineSocial.updateStatus({ room: '' });
     }
     mpEl.btn.addEventListener('click', () => {
       if (raceEl && raceEl.panel) raceEl.panel.classList.add('hidden');
@@ -1311,6 +1321,539 @@ const AlpineGame = (() => {
       mpStart(mpEl.code.value);
     }
     let netTimer = 0, mpJoinedAt = 0;
+
+    // ===== Profil, Pseudo & Système d'Amis =====
+    const socialEl = {
+      btnProfile: document.getElementById('btn-profile'),
+      profName: document.getElementById('menu-prof-name'),
+      profCode: document.getElementById('menu-prof-code'),
+      btnFriends: document.getElementById('btn-friends'),
+      nameModal: document.getElementById('name-modal'),
+      nameTitle: document.getElementById('name-modal-title'),
+      nameSub: document.getElementById('name-modal-sub'),
+      nameClose: document.getElementById('name-close'),
+      nameInput: document.getElementById('name-input'),
+      nameSave: document.getElementById('name-save'),
+      nameCodeShow: document.getElementById('name-code-show'),
+      nameCopy: document.getElementById('name-copy-code'),
+      nameErr: document.getElementById('name-err'),
+      friendsModal: document.getElementById('friends-modal'),
+      friendsClose: document.getElementById('friends-close'),
+      friendsMyCode: document.getElementById('friends-my-code'),
+      friendsTabs: document.getElementById('friends-tabs'),
+      ftabReqs: document.getElementById('ftab-reqs'),
+      addBar: document.getElementById('friends-add-bar'),
+      searchInput: document.getElementById('friends-search-input'),
+      addSubmit: document.getElementById('friends-add-submit'),
+      friendsBody: document.getElementById('friends-body'),
+      dmView: document.getElementById('dm-view'),
+      dmBack: document.getElementById('dm-back'),
+      dmPeerDot: document.getElementById('dm-peer-dot'),
+      dmPeerName: document.getElementById('dm-peer-name'),
+      dmPeerSub: document.getElementById('dm-peer-sub'),
+      dmInvite: document.getElementById('dm-invite'),
+      dmThread: document.getElementById('dm-thread'),
+      dmInput: document.getElementById('dm-input'),
+      dmSend: document.getElementById('dm-send'),
+      inviteBanner: document.getElementById('invite-banner'),
+      inviteText: document.getElementById('invite-text'),
+      inviteAccept: document.getElementById('invite-accept'),
+      inviteDecline: document.getElementById('invite-decline')
+    };
+
+    let friendsTab = 'list';
+    let activeDmUid = '';
+    let lookupResults = [];
+    let lookupTimer = 0;
+    let pendingInvite = null;
+    let inviteTimer = 0;
+
+    function copyText(txt, btn, origLabel) {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+      if (btn) {
+        btn.textContent = 'Copié !';
+        setTimeout(() => { btn.textContent = origLabel; }, 1600);
+      }
+    }
+
+    function refreshProfileUI() {
+      const p = AlpineSocial.getProfile();
+      if (socialEl.profName) socialEl.profName.textContent = p.name;
+      if (socialEl.profCode) socialEl.profCode.textContent = `#${p.uid}`;
+      if (socialEl.nameCodeShow) socialEl.nameCodeShow.textContent = `#${p.uid}`;
+      if (socialEl.friendsMyCode) socialEl.friendsMyCode.textContent = `#${p.uid}`;
+      if (mpEl.name && p.rawName) mpEl.name.value = p.rawName;
+    }
+
+    function openNameModal(firstVisit) {
+      if (!socialEl.nameModal) return;
+      const p = AlpineSocial.getProfile();
+      if (socialEl.nameTitle) socialEl.nameTitle.textContent = firstVisit ? 'Bienvenue sur VERTIGE' : 'Changer de pseudo';
+      if (socialEl.nameSub) socialEl.nameSub.textContent = firstVisit
+        ? 'Choisis ton pseudo de skieur. Tes amis pourront t’ajouter avec ton code.'
+        : 'Ton pseudo est visible par tes amis et dans les sessions multijoueur.';
+      if (socialEl.nameClose) socialEl.nameClose.classList.toggle('hidden', !!firstVisit);
+      if (socialEl.nameErr) socialEl.nameErr.textContent = '';
+      if (socialEl.nameInput) {
+        socialEl.nameInput.value = p.rawName || '';
+        setTimeout(() => { try { socialEl.nameInput.focus(); socialEl.nameInput.select(); } catch (_) {} }, 40);
+      }
+      socialEl.nameModal.classList.remove('hidden');
+    }
+
+    function submitNameModal() {
+      if (!socialEl.nameInput) return;
+      const saved = AlpineSocial.setName(socialEl.nameInput.value);
+      if (!saved) {
+        if (socialEl.nameErr) socialEl.nameErr.textContent = 'Entre un pseudo d’au moins 2 caractères.';
+        return;
+      }
+      refreshProfileUI();
+      if (AlpineNet.isActive()) AlpineNet.sendMeta();
+      socialEl.nameModal.classList.add('hidden');
+      showToast(`Pseudo : ${saved}`);
+    }
+
+    function refreshFriendsButton() {
+      if (!socialEl.btnFriends) return;
+      const online = AlpineSocial.getOnlineCount();
+      const unread = AlpineSocial.getTotalUnread();
+      const reqs = AlpineSocial.getRequests().length;
+      if (unread > 0) {
+        socialEl.btnFriends.textContent = `Amis (${unread})`;
+      } else if (online > 0) {
+        socialEl.btnFriends.textContent = `Amis · ${online} en ligne`;
+      } else {
+        socialEl.btnFriends.textContent = 'Amis';
+      }
+      if (socialEl.ftabReqs) {
+        socialEl.ftabReqs.textContent = reqs > 0 ? `Demandes (${reqs})` : 'Demandes';
+      }
+    }
+
+    function inviteFriendByUid(uid) {
+      let roomCode = AlpineNet.isActive() ? AlpineNet.code() : '';
+      if (!roomCode) {
+        roomCode = AlpineNet.generateCode();
+        mpStart(roomCode);
+      }
+      AlpineSocial.sendInvite(uid, roomCode, mapIdx);
+    }
+
+    function renderDmView() {
+      if (!socialEl.dmView || !activeDmUid) return;
+      const friend = AlpineSocial.getFriends().find((f) => f.uid === activeDmUid) || {
+        uid: activeDmUid, name: activeDmUid, online: false, state: 'offline', room: ''
+      };
+      if (socialEl.dmPeerDot) socialEl.dmPeerDot.classList.toggle('online', !!friend.online);
+      if (socialEl.dmPeerName) socialEl.dmPeerName.textContent = friend.name;
+      if (socialEl.dmPeerSub) {
+        socialEl.dmPeerSub.textContent = friend.online
+          ? (friend.room ? `Session ${friend.room}` : (friend.state === 'play' ? 'En piste' : 'En ligne'))
+          : 'Hors ligne';
+      }
+      if (socialEl.dmInvite) socialEl.dmInvite.disabled = !friend.online;
+
+      const myUid = AlpineSocial.getProfile().uid;
+      const msgs = AlpineSocial.getDMs(activeDmUid);
+      socialEl.dmThread.innerHTML = '';
+      if (!msgs.length) {
+        const empty = document.createElement('div');
+        empty.className = 'friend-empty';
+        empty.textContent = 'Aucun message pour l’instant. Dis bonjour !';
+        socialEl.dmThread.appendChild(empty);
+      } else {
+        for (const m of msgs) {
+          const b = document.createElement('div');
+          b.className = 'dm-bubble' + (m.from === myUid ? ' me' : '');
+          b.textContent = m.txt;
+          socialEl.dmThread.appendChild(b);
+        }
+        socialEl.dmThread.scrollTop = socialEl.dmThread.scrollHeight;
+      }
+    }
+
+    function openDm(uid) {
+      activeDmUid = AlpineSocial.normCode(uid);
+      AlpineSocial.markRead(activeDmUid);
+      if (socialEl.addBar) socialEl.addBar.classList.add('hidden');
+      if (socialEl.friendsBody) socialEl.friendsBody.classList.add('hidden');
+      if (socialEl.dmView) socialEl.dmView.classList.remove('hidden');
+      renderDmView();
+      refreshFriendsButton();
+      setTimeout(() => { try { socialEl.dmInput && socialEl.dmInput.focus(); } catch (_) {} }, 30);
+    }
+
+    function closeDm() {
+      activeDmUid = '';
+      if (socialEl.dmView) socialEl.dmView.classList.add('hidden');
+      if (socialEl.friendsBody) socialEl.friendsBody.classList.remove('hidden');
+      renderFriendsModal();
+    }
+
+    function renderFriendsModal() {
+      refreshFriendsButton();
+      if (!socialEl.friendsModal || socialEl.friendsModal.classList.contains('hidden')) return;
+      if (activeDmUid) {
+        renderDmView();
+        return;
+      }
+
+      if (socialEl.friendsTabs) {
+        socialEl.friendsTabs.querySelectorAll('.pill').forEach((p) => {
+          p.classList.toggle('active', p.dataset.ftab === friendsTab);
+        });
+      }
+      if (socialEl.addBar) socialEl.addBar.classList.toggle('hidden', friendsTab !== 'add');
+      if (socialEl.friendsBody) socialEl.friendsBody.classList.remove('hidden');
+      if (socialEl.dmView) socialEl.dmView.classList.add('hidden');
+
+      const body = socialEl.friendsBody;
+      body.innerHTML = '';
+
+      if (friendsTab === 'list') {
+        const list = AlpineSocial.getFriends();
+        if (!list.length) {
+          const empty = document.createElement('div');
+          empty.className = 'friend-empty';
+          empty.textContent = `Aucun ami pour l’instant. Partage ton code #${AlpineSocial.getProfile().uid} ou va dans « Ajouter ».`;
+          body.appendChild(empty);
+          return;
+        }
+        for (const f of list) {
+          const row = document.createElement('div');
+          row.className = 'friend-row';
+
+          const main = document.createElement('div');
+          main.className = 'friend-main';
+          const dot = document.createElement('span');
+          dot.className = 'status-dot' + (f.online ? ' online' : '');
+          const meta = document.createElement('div');
+          meta.className = 'friend-meta';
+          const nLine = document.createElement('div');
+          nLine.className = 'friend-name-line';
+          nLine.textContent = `${f.name} · Niv.${f.plv}`;
+          const sub = document.createElement('div');
+          sub.className = 'friend-sub';
+          const statusTxt = f.online
+            ? (f.room ? `En session ${f.room}` : (f.state === 'play' ? 'En train de skier' : 'En ligne · Menu'))
+            : 'Hors ligne';
+          sub.textContent = `${statusTxt} · #${f.uid}`;
+          meta.appendChild(nLine);
+          meta.appendChild(sub);
+          main.appendChild(dot);
+          main.appendChild(meta);
+
+          const acts = document.createElement('div');
+          acts.className = 'friend-acts';
+
+          if (f.online && f.room) {
+            const btnJoin = document.createElement('button');
+            btnJoin.type = 'button';
+            btnJoin.className = 'mini-btn mp-primary';
+            btnJoin.textContent = 'Rejoindre';
+            btnJoin.addEventListener('click', () => {
+              socialEl.friendsModal.classList.add('hidden');
+              if (typeof f.map === 'number') applyMap(f.map, true);
+              mpStart(f.room);
+              showToast(`Session ${f.room} rejointe !`);
+            });
+            acts.appendChild(btnJoin);
+          } else if (f.online) {
+            const btnInv = document.createElement('button');
+            btnInv.type = 'button';
+            btnInv.className = 'mini-btn mp-primary';
+            btnInv.textContent = 'Inviter';
+            btnInv.addEventListener('click', () => inviteFriendByUid(f.uid));
+            acts.appendChild(btnInv);
+          }
+
+          const btnDm = document.createElement('button');
+          btnDm.type = 'button';
+          btnDm.className = 'mini-btn';
+          btnDm.textContent = '💬';
+          btnDm.title = 'Message privé';
+          if (f.unread > 0) {
+            const b = document.createElement('span');
+            b.className = 'badge-cnt';
+            b.textContent = String(f.unread);
+            btnDm.appendChild(b);
+          }
+          btnDm.addEventListener('click', () => openDm(f.uid));
+          acts.appendChild(btnDm);
+
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'mini-btn';
+          btnDel.textContent = '✕';
+          btnDel.title = 'Retirer cet ami';
+          btnDel.addEventListener('click', () => AlpineSocial.removeFriend(f.uid));
+          acts.appendChild(btnDel);
+
+          row.appendChild(main);
+          row.appendChild(acts);
+          body.appendChild(row);
+        }
+      } else if (friendsTab === 'add') {
+        const q = (socialEl.searchInput ? socialEl.searchInput.value : '').trim();
+        if (!q) {
+          const tip = document.createElement('div');
+          tip.className = 'friend-empty';
+          tip.textContent = `Entre le code ami (#XXXXXX) ou le pseudo d’un joueur en ligne. Ton code : #${AlpineSocial.getProfile().uid}`;
+          body.appendChild(tip);
+        } else if (!lookupResults.length) {
+          const empty = document.createElement('div');
+          empty.className = 'friend-empty';
+          empty.textContent = 'Aucun joueur en ligne trouvé. Si tu as son code #XXXXXX, clique sur « Ajouter » pour lui envoyer une demande.';
+          body.appendChild(empty);
+        } else {
+          for (const res of lookupResults) {
+            const row = document.createElement('div');
+            row.className = 'friend-row';
+            const main = document.createElement('div');
+            main.className = 'friend-main';
+            const dot = document.createElement('span');
+            dot.className = 'status-dot online';
+            const meta = document.createElement('div');
+            meta.className = 'friend-meta';
+            const nLine = document.createElement('div');
+            nLine.className = 'friend-name-line';
+            nLine.textContent = `${res.name} · Niv.${res.plv}`;
+            const sub = document.createElement('div');
+            sub.className = 'friend-sub';
+            sub.textContent = `En ligne · #${res.uid}`;
+            meta.appendChild(nLine);
+            meta.appendChild(sub);
+            main.appendChild(dot);
+            main.appendChild(meta);
+
+            const acts = document.createElement('div');
+            acts.className = 'friend-acts';
+            const btnAdd = document.createElement('button');
+            btnAdd.type = 'button';
+            btnAdd.className = 'mini-btn mp-primary';
+            btnAdd.textContent = 'Ajouter';
+            btnAdd.addEventListener('click', () => {
+              if (AlpineSocial.sendFriendRequest(res.uid, res.name)) {
+                btnAdd.textContent = 'Envoyé';
+                btnAdd.disabled = true;
+              }
+            });
+            acts.appendChild(btnAdd);
+            row.appendChild(main);
+            row.appendChild(acts);
+            body.appendChild(row);
+          }
+        }
+      } else if (friendsTab === 'reqs') {
+        const reqs = AlpineSocial.getRequests();
+        if (!reqs.length) {
+          const empty = document.createElement('div');
+          empty.className = 'friend-empty';
+          empty.textContent = 'Aucune demande d’ami en attente.';
+          body.appendChild(empty);
+          return;
+        }
+        for (const r of reqs) {
+          const row = document.createElement('div');
+          row.className = 'friend-row';
+          const main = document.createElement('div');
+          main.className = 'friend-main';
+          const meta = document.createElement('div');
+          meta.className = 'friend-meta';
+          const nLine = document.createElement('div');
+          nLine.className = 'friend-name-line';
+          nLine.textContent = `${r.name} · Niv.${r.plv}`;
+          const sub = document.createElement('div');
+          sub.className = 'friend-sub';
+          sub.textContent = `Demande d’ami · #${r.uid}`;
+          meta.appendChild(nLine);
+          meta.appendChild(sub);
+          main.appendChild(meta);
+
+          const acts = document.createElement('div');
+          acts.className = 'friend-acts';
+          const btnOk = document.createElement('button');
+          btnOk.type = 'button';
+          btnOk.className = 'mini-btn mp-primary';
+          btnOk.textContent = 'Accepter';
+          btnOk.addEventListener('click', () => {
+            AlpineSocial.acceptRequest(r.uid);
+            showToast(`${r.name} ajouté aux amis !`);
+          });
+          const btnNo = document.createElement('button');
+          btnNo.type = 'button';
+          btnNo.className = 'mini-btn';
+          btnNo.textContent = 'Refuser';
+          btnNo.addEventListener('click', () => AlpineSocial.declineRequest(r.uid));
+          acts.appendChild(btnOk);
+          acts.appendChild(btnNo);
+          row.appendChild(main);
+          row.appendChild(acts);
+          body.appendChild(row);
+        }
+      }
+    }
+
+    function hideInviteBanner() {
+      pendingInvite = null;
+      clearTimeout(inviteTimer);
+      if (socialEl.inviteBanner) socialEl.inviteBanner.classList.add('hidden');
+    }
+
+    function showInviteBanner(inv) {
+      if (!socialEl.inviteBanner || !socialEl.inviteText) return;
+      pendingInvite = inv;
+      const mapObj = AlpineTerrain.MAPS[inv.map] || AlpineTerrain.MAPS[3];
+      socialEl.inviteText.textContent = `${inv.name} t’invite à skier (${mapObj.name}) · ${inv.room}`;
+      socialEl.inviteBanner.classList.remove('hidden');
+      AlpineAudio.playCheckpoint();
+      clearTimeout(inviteTimer);
+      inviteTimer = setTimeout(hideInviteBanner, 20000);
+    }
+
+    if (socialEl.btnProfile) socialEl.btnProfile.addEventListener('click', () => openNameModal(false));
+    if (socialEl.nameClose) socialEl.nameClose.addEventListener('click', () => socialEl.nameModal.classList.add('hidden'));
+    if (socialEl.nameSave) socialEl.nameSave.addEventListener('click', submitNameModal);
+    if (socialEl.nameInput) {
+      socialEl.nameInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); submitNameModal(); }
+      });
+    }
+    if (socialEl.nameCopy) {
+      socialEl.nameCopy.addEventListener('click', () => copyText(AlpineSocial.getProfile().uid, socialEl.nameCopy, 'Copier'));
+    }
+    if (socialEl.friendsMyCode) {
+      socialEl.friendsMyCode.addEventListener('click', () => {
+        const c = AlpineSocial.getProfile().uid;
+        copyText(c, socialEl.friendsMyCode, `#${c}`);
+      });
+    }
+    if (socialEl.btnFriends) {
+      socialEl.btnFriends.addEventListener('click', () => {
+        activeDmUid = '';
+        socialEl.friendsModal.classList.remove('hidden');
+        renderFriendsModal();
+      });
+    }
+    if (socialEl.friendsClose) socialEl.friendsClose.addEventListener('click', () => { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); });
+    if (socialEl.friendsModal) {
+      socialEl.friendsModal.addEventListener('click', (e) => {
+        if (e.target === socialEl.friendsModal) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); }
+      });
+    }
+    if (socialEl.friendsTabs) {
+      socialEl.friendsTabs.querySelectorAll('.pill').forEach((p) => {
+        p.addEventListener('click', () => {
+          activeDmUid = '';
+          friendsTab = p.dataset.ftab;
+          renderFriendsModal();
+          if (friendsTab === 'add' && socialEl.searchInput) socialEl.searchInput.focus();
+        });
+      });
+    }
+    if (socialEl.searchInput) {
+      socialEl.searchInput.addEventListener('input', () => {
+        clearTimeout(lookupTimer);
+        const q = socialEl.searchInput.value.trim();
+        if (q.length < 2) { lookupResults = []; renderFriendsModal(); return; }
+        lookupTimer = setTimeout(() => AlpineSocial.searchOnline(q), 180);
+      });
+      socialEl.searchInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          if (socialEl.addSubmit) socialEl.addSubmit.click();
+        }
+      });
+    }
+    if (socialEl.addSubmit) {
+      socialEl.addSubmit.addEventListener('click', () => {
+        const raw = (socialEl.searchInput ? socialEl.searchInput.value : '').trim();
+        const code = AlpineSocial.normCode(raw);
+        if (lookupResults.length === 1) {
+          AlpineSocial.sendFriendRequest(lookupResults[0].uid, lookupResults[0].name);
+          if (socialEl.searchInput) socialEl.searchInput.value = '';
+          lookupResults = [];
+          friendsTab = 'list';
+          renderFriendsModal();
+          return;
+        }
+        if (code.length < 4 || code === AlpineSocial.getProfile().uid) {
+          showToast('Entre un code ami valide (#XXXXXX) ou un pseudo en ligne.');
+          return;
+        }
+        AlpineSocial.sendFriendRequest(code);
+        if (socialEl.searchInput) socialEl.searchInput.value = '';
+        lookupResults = [];
+        friendsTab = 'list';
+        renderFriendsModal();
+      });
+    }
+    if (socialEl.dmBack) socialEl.dmBack.addEventListener('click', closeDm);
+    if (socialEl.dmInvite) socialEl.dmInvite.addEventListener('click', () => { if (activeDmUid) inviteFriendByUid(activeDmUid); });
+    function submitDm() {
+      if (!activeDmUid || !socialEl.dmInput) return;
+      const sent = AlpineSocial.sendDM(activeDmUid, socialEl.dmInput.value);
+      if (sent) {
+        socialEl.dmInput.value = '';
+        renderDmView();
+      }
+    }
+    if (socialEl.dmSend) socialEl.dmSend.addEventListener('click', submitDm);
+    if (socialEl.dmInput) {
+      socialEl.dmInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); submitDm(); }
+      });
+    }
+    if (socialEl.inviteDecline) socialEl.inviteDecline.addEventListener('click', hideInviteBanner);
+    if (socialEl.inviteAccept) {
+      socialEl.inviteAccept.addEventListener('click', () => {
+        const inv = pendingInvite;
+        hideInviteBanner();
+        if (!inv) return;
+        if (socialEl.friendsModal) socialEl.friendsModal.classList.add('hidden');
+        if (typeof inv.map === 'number') applyMap(inv.map, true);
+        mpStart(inv.room);
+        showToast(`Session ${inv.room} rejointe !`);
+      });
+    }
+
+    refreshProfileUI();
+    refreshFriendsButton();
+    AlpineSocial.updateStatus({ plv: AlpineShop.getLevelInfo().level, state: 'menu', room: AlpineNet.code(), map: mapIdx });
+    AlpineSocial.connect({
+      onChange: () => {
+        refreshFriendsButton();
+        renderFriendsModal();
+      },
+      onLookup: (_q, results) => {
+        lookupResults = results;
+        renderFriendsModal();
+      },
+      onRequest: (req) => {
+        showToast(`Demande d’ami de ${req.name}`);
+        refreshFriendsButton();
+        renderFriendsModal();
+      },
+      onDM: (fromUid, msg) => {
+        const dmOpen = socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden') && activeDmUid === fromUid;
+        if (dmOpen) {
+          AlpineSocial.markRead(fromUid);
+          renderDmView();
+        } else {
+          showToast(`💬 ${msg.name} : ${msg.txt.slice(0, 48)}`);
+        }
+        refreshFriendsButton();
+      },
+      onInvite: (inv) => showInviteBanner(inv),
+      onNotice: (txt) => showToast(txt)
+    });
+    if (AlpineSocial.needsName() && !urlCode) {
+      openNameModal(true);
+    }
 
     // ===== Mode Course (IA / Bots) =====
     const botMgr = AlpineBots.createManager(gl, mpEl.tags);
@@ -1489,7 +2032,11 @@ const AlpineGame = (() => {
 
       if (e.code === 'Escape' && !setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
       if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
-      if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden')) return;
+      if (e.code === 'Escape' && socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
+      if (e.code === 'Escape' && socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
+      if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
+          (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) ||
+          (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden'))) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;

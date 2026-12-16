@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vertige-v1';
+const CACHE_NAME = 'vertige-v2';
 const PRECACHE = [
   './',
   './index.html',
