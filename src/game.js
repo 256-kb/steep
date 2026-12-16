@@ -582,6 +582,7 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
+      raceStart();
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       el.touch.classList.toggle('hidden', !touchOn);
@@ -591,6 +592,7 @@ const AlpineGame = (() => {
 
     function backToMenu() {
       mode = 'menu';
+      raceStop();
       physics.reset(true);
       resetSnowDeform(physics.state.x, physics.state.z);
       el.hud.classList.add('hidden');
@@ -989,7 +991,10 @@ const AlpineGame = (() => {
       mpEl.btn.textContent = 'Jouer à plusieurs';
       mpEl.status.textContent = '';
     }
-    mpEl.btn.addEventListener('click', () => mpEl.panel.classList.toggle('hidden'));
+    mpEl.btn.addEventListener('click', () => {
+      if (raceEl && raceEl.panel) raceEl.panel.classList.add('hidden');
+      mpEl.panel.classList.toggle('hidden');
+    });
     mpEl.create.addEventListener('click', () => mpStart(AlpineNet.generateCode()));
     mpEl.join.addEventListener('click', () => mpStart(mpEl.code.value));
     mpEl.leave.addEventListener('click', mpLeave);
@@ -1007,6 +1012,154 @@ const AlpineGame = (() => {
       mpStart(mpEl.code.value);
     }
     let netTimer = 0, mpJoinedAt = 0;
+
+    // ===== Mode Course (IA / Bots) =====
+    const botMgr = AlpineBots.createManager(gl, mpEl.tags);
+    const raceCfg = { enabled: 0, bots: 5, diff: 1, dist: 2000 };
+    const raceState = { phase: 'idle', countdown: 0, lastTick: 4, time: 0, startZ: -20, finished: false, finishTime: 0, goFlash: 0 };
+    const raceEl = {
+      btn: document.getElementById('btn-race'),
+      panel: document.getElementById('race-panel'),
+      hud: document.getElementById('hud-race'),
+      countdown: document.getElementById('race-countdown'),
+      finish: document.getElementById('race-finish'),
+      fTitle: document.getElementById('race-finish-title'),
+      fTime: document.getElementById('race-finish-time'),
+      fReward: document.getElementById('race-finish-reward'),
+      standings: document.getElementById('race-standings'),
+      retry: document.getElementById('btn-race-retry'),
+      menu: document.getElementById('btn-race-menu')
+    };
+    function fmtRaceTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const cs = Math.floor((sec * 100) % 100);
+      return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+    }
+    function syncRaceUI() {
+      document.querySelectorAll('.set-opts[data-race]').forEach(grp => {
+        const k = grp.dataset.race;
+        grp.querySelectorAll('button').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.val) === Number(raceCfg[k]));
+        });
+      });
+      if (raceCfg.enabled) {
+        const dName = AlpineBots.DIFFS[raceCfg.diff]?.name || 'Normal';
+        raceEl.btn.textContent = `Course : ${raceCfg.bots} bots · ${dName}`;
+      } else {
+        raceEl.btn.textContent = 'Course (IA)';
+      }
+    }
+    raceEl.btn.addEventListener('click', () => {
+      mpEl.panel.classList.add('hidden');
+      raceEl.panel.classList.toggle('hidden');
+    });
+    document.querySelectorAll('.set-opts[data-race]').forEach(grp => {
+      const k = grp.dataset.race;
+      grp.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          raceCfg[k] = Number(b.dataset.val);
+          if (k !== 'enabled') raceCfg.enabled = 1;
+          syncRaceUI();
+        });
+      });
+    });
+    raceEl.retry.addEventListener('click', startSki);
+    raceEl.menu.addEventListener('click', backToMenu);
+    syncRaceUI();
+
+    function raceStart() {
+      raceEl.finish.classList.add('hidden');
+      raceEl.countdown.classList.add('hidden');
+      if (!raceCfg.enabled) {
+        raceState.phase = 'idle';
+        botMgr.clear();
+        raceEl.hud.classList.add('hidden');
+        if (!AlpineNet.isActive()) el.scoreboard.classList.add('hidden');
+        return;
+      }
+      const st = physics.state;
+      raceState.phase = 'countdown';
+      raceState.countdown = 2.4;
+      raceState.lastTick = 4;
+      raceState.time = 0;
+      raceState.startZ = st.z;
+      raceState.finished = false;
+      raceState.finishTime = 0;
+      raceState.goFlash = 0;
+      st.vx = 0; st.vy = 0; st.vz = 0; st.speed = 0; st.speedKmh = 0;
+      botMgr.spawn(raceCfg.bots, raceCfg.diff, st.x, st.z);
+      raceEl.hud.classList.remove('hidden');
+      el.scoreboard.classList.remove('hidden');
+      raceEl.countdown.textContent = '3';
+      raceEl.countdown.classList.remove('hidden');
+    }
+
+    function raceStop() {
+      raceState.phase = 'idle';
+      botMgr.clear();
+      raceEl.finish.classList.add('hidden');
+      raceEl.countdown.classList.add('hidden');
+      raceEl.hud.classList.add('hidden');
+      if (!AlpineNet.isActive()) el.scoreboard.classList.add('hidden');
+    }
+
+    function getRaceRows() {
+      const st = physics.state;
+      const isOpen = !!AlpineTerrain.getMap().openMountain;
+      const meProg = botMgr.getProgress(st.x, st.z, raceState.startZ, isOpen);
+      const rows = [{
+        name: AlpineNet.cleanName(mpEl.name.value) || 'Toi',
+        col: '#ffffff',
+        me: true,
+        finished: raceState.finished,
+        finishTime: raceState.finishTime,
+        progress: meProg
+      }];
+      for (let i = 0; i < botMgr.bots.length; i++) {
+        const b = botMgr.bots[i];
+        rows.push({
+          name: b.name,
+          col: b.colHex,
+          me: false,
+          finished: b.finished,
+          finishTime: b.finishTime,
+          progress: b.progress
+        });
+      }
+      rows.sort((a, b) => {
+        if (a.finished && b.finished) return a.finishTime - b.finishTime;
+        if (a.finished) return -1;
+        if (b.finished) return 1;
+        return b.progress - a.progress;
+      });
+      return rows;
+    }
+
+    function finishRace() {
+      raceState.finished = true;
+      raceState.finishTime = raceState.time;
+      raceState.phase = 'finished';
+      const rows = getRaceRows();
+      const myRank = rows.findIndex(r => r.me) + 1;
+      const total = rows.length;
+      const diff = AlpineBots.DIFFS[raceCfg.diff] || AlpineBots.DIFFS[1];
+      const rankMult = myRank === 1 ? 1.0 : (myRank === 2 ? 0.65 : (myRank === 3 ? 0.45 : 0.25));
+      const distMult = raceCfg.dist / 2000;
+      const reward = Math.round(diff.reward * rankMult * distMult);
+      AlpineShop.addPoints(reward);
+      refreshBankUI();
+      AlpineAudio.playTrick();
+
+      raceEl.fTitle.textContent = myRank === 1 ? '1er · Victoire !' : `${myRank}e / ${total}`;
+      raceEl.fTime.textContent = fmtRaceTime(raceState.finishTime);
+      raceEl.fReward.textContent = `+${reward.toLocaleString('fr-FR')} pts (${diff.name})`;
+      raceEl.standings.innerHTML = rows.map((r, idx) => {
+        const val = r.finished ? fmtRaceTime(r.finishTime) : `-${Math.max(1, Math.round(raceCfg.dist - r.progress))} m`;
+        return `<div class="sb-row${r.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${r.col}"></span>${idx + 1}. ${r.name}</span><span class="sb-pts">${val}</span></div>`;
+      }).join('');
+      raceEl.finish.classList.remove('hidden');
+    }
 
     // Inputs
     const keys = new Set();
@@ -1028,6 +1181,7 @@ const AlpineGame = (() => {
       if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
       if (e.code === 'KeyC' && mode === 'play') toggleCam();
       if (e.code === 'KeyR' && mode === 'play') {
+        if (raceCfg.enabled) { startSki(); return; }
         physics.reset(false);
         resetSnowDeform(physics.state.x, physics.state.z);
       }
@@ -1288,12 +1442,42 @@ const AlpineGame = (() => {
       const st = physics.state;
 
       if (mode === 'play') {
-        const input = readInput();
-        physics.step(input, dt);
-        AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
+        if (raceState.phase === 'countdown') {
+          raceState.countdown -= dt;
+          const tick = Math.ceil(raceState.countdown / 0.8);
+          if (tick !== raceState.lastTick && tick >= 1 && tick <= 3) {
+            raceState.lastTick = tick;
+            raceEl.countdown.textContent = String(tick);
+            AlpineAudio.playPowderThump(0.25);
+          }
+          botMgr.update(dt, false, 0, raceCfg.dist, raceState.startZ);
+          if (raceState.countdown <= 0) {
+            raceState.phase = 'racing';
+            raceState.goFlash = 0.75;
+            raceEl.countdown.textContent = 'GO !';
+            AlpineAudio.playCheckpoint();
+          }
+        } else {
+          if (raceState.goFlash > 0) {
+            raceState.goFlash -= dt;
+            if (raceState.goFlash <= 0) raceEl.countdown.classList.add('hidden');
+          }
+          const input = readInput();
+          physics.step(input, dt);
+          AlpineAudio.update(st.speedKmh, st.grounded, st.carveAbs, st.brake, st.snowSink);
+
+          if (raceState.phase === 'racing' || raceState.phase === 'finished') {
+            raceState.time += dt;
+            botMgr.update(dt, true, raceState.time, raceCfg.dist, raceState.startZ);
+            if (raceState.phase === 'racing') {
+              const prog = botMgr.getProgress(st.x, st.z, raceState.startZ, !!AlpineTerrain.getMap().openMountain);
+              if (prog >= raceCfg.dist) finishRace();
+            }
+          }
+        }
 
         // Passage des checkpoints (uniquement sur les pistes)
-        if (!AlpineTerrain.getMap().openMountain) {
+        if (!AlpineTerrain.getMap().openMountain && raceState.phase !== 'countdown') {
         let cp = AlpineTerrain.getCheckpointAt(nextCpIdx);
         while (st.z < cp.z - 14) { nextCpIdx++; cp = AlpineTerrain.getCheckpointAt(nextCpIdx); }
         if (st.z <= cp.z + 1.5 && Math.abs(st.x - cp.x) < 5.4) {
@@ -1347,6 +1531,12 @@ const AlpineGame = (() => {
           const dxr = r.st.x - st.x, dzr = r.st.z - st.z;
           if (dxr * dxr + dzr * dzr < 1225) stampSkis(r.st, r.model, r.trk);
           else { r.trk.L = null; r.trk.R = null; }
+        }
+        for (let i = 0; i < botMgr.bots.length; i++) {
+          const b = botMgr.bots[i];
+          const dxb = b.st.x - st.x, dzb = b.st.z - st.z;
+          if (dxb * dxb + dzb * dzb < 1225) stampSkis(b.st, b.model, b.trk);
+          else { b.trk.L = null; b.trk.R = null; }
         }
       }
 
@@ -1481,6 +1671,7 @@ const AlpineGame = (() => {
         gl.useProgram(progs.shadowStd);
         skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
         for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
+        if (botMgr.bots.length) botMgr.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
 
         gl.useProgram(progs.shadowProp);
         gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
@@ -1616,6 +1807,7 @@ const AlpineGame = (() => {
         if (!r.hasSkin) r.model.setTint(r.col, r.ski);
         r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
       }
+      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
 
       // 2D-bis. Transparent Reflective Alpine Lake Water
       if (activeWaterLakes > 0) {
@@ -1668,9 +1860,9 @@ const AlpineGame = (() => {
         gl.enable(gl.CULL_FACE);
       }
 
-      // Pseudos au-dessus des joueurs distants
+      // Pseudos au-dessus des joueurs distants & bots IA
+      const hudW = el.hud.clientWidth || window.innerWidth, hudH = el.hud.clientHeight || window.innerHeight;
       if (remotes.size) {
-        const tw = el.hud.clientWidth || window.innerWidth, th = el.hud.clientHeight || window.innerHeight;
         for (const r of remotes.values()) {
           let show = false;
           if (r.active && mode === 'play') {
@@ -1680,7 +1872,7 @@ const AlpineGame = (() => {
             const cw2 = vpMat[3] * wx + vpMat[7] * wy + vpMat[11] * wz + vpMat[15];
             const dist = Math.hypot(wx - camPos[0], wy - camPos[1], wz - camPos[2]);
             if (cw2 > 0.2 && dist < 260) {
-              const px = (cx / cw2 * 0.5 + 0.5) * tw, py = (1 - (cy / cw2 * 0.5 + 0.5)) * th;
+              const px = (cx / cw2 * 0.5 + 0.5) * hudW, py = (1 - (cy / cw2 * 0.5 + 0.5)) * hudH;
               r.tag.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-100%)`;
               r.tag.style.opacity = String(Math.max(0.35, 1 - dist / 260));
               show = true;
@@ -1689,6 +1881,9 @@ const AlpineGame = (() => {
           r.tag.style.display = show ? 'block' : 'none';
         }
       }
+      if (botMgr.bots.length) {
+        botMgr.updateNametags(vpMat, camPos, hudW, hudH, mode === 'play');
+      }
 
       // Minimal HUD update
       if (mode === 'play') {
@@ -1696,15 +1891,29 @@ const AlpineGame = (() => {
         el.alt.textContent = `${AlpineTerrain.getAltitudeMeters(st.y).toLocaleString('fr-FR')} m`;
         el.score.textContent = `${Math.round(st.score).toLocaleString('fr-FR')} pts`;
 
-        if (AlpineNet.isActive() && Math.floor(globalTime * 4) !== Math.floor((globalTime - dt) * 4)) {
-          const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
-          for (const r of remotes.values()) {
-            rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+        if (Math.floor(globalTime * 5) !== Math.floor((globalTime - dt) * 5)) {
+          if (raceState.phase !== 'idle') {
+            const rows = getRaceRows();
+            const myIdx = rows.findIndex(r => r.me);
+            const myRow = rows[myIdx];
+            const rem = Math.max(0, Math.round(raceCfg.dist - myRow.progress));
+            raceEl.hud.textContent = `${myIdx + 1}/${rows.length} · ${rem.toLocaleString('fr-FR')} m · ${fmtRaceTime(raceState.time)}`;
+            el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) => {
+              const gap = row.finished
+                ? fmtRaceTime(row.finishTime)
+                : (row.me ? `${Math.round(row.progress)} m` : `${row.progress >= myRow.progress ? '+' : '-'}${Math.abs(Math.round(row.progress - myRow.progress))} m`);
+              return `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${gap}</span></div>`;
+            }).join('');
+          } else if (AlpineNet.isActive()) {
+            const rows = [{ name: AlpineNet.cleanName(mpEl.name.value), pts: Math.round(st.score), col: '#ffffff', me: true }];
+            for (const r of remotes.values()) {
+              rows.push({ name: r.name, pts: Math.round(r.st.score || 0), col: `rgb(${r.col.map(c => Math.round(c * 255)).join(',')})`, me: false });
+            }
+            rows.sort((a, b) => b.pts - a.pts);
+            el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
+              `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
+            ).join('');
           }
-          rows.sort((a, b) => b.pts - a.pts);
-          el.scoreboard.innerHTML = rows.slice(0, 6).map((row, idx) =>
-            `<div class="sb-row${row.me ? ' sb-me' : ''}"><span class="sb-name"><span class="sb-dot" style="background:${row.col}"></span>${idx + 1}. ${row.name}</span><span class="sb-pts">${row.pts.toLocaleString('fr-FR')}</span></div>`
-          ).join('');
         }
       }
     }

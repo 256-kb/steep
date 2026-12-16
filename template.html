@@ -40,8 +40,46 @@
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
           <div class="sub-actions">
+            <button type="button" class="mini-btn btn-multi-toggle" id="btn-race">Course (IA)</button>
             <button type="button" class="mini-btn btn-multi-toggle" id="btn-shop">Boutique · 0 pts</button>
             <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
+          </div>
+        </div>
+
+        <div id="race-panel" class="mp-panel hidden">
+          <div class="race-row">
+            <span class="race-lbl">Mode</span>
+            <div class="set-opts" data-race="enabled">
+              <button type="button" class="mini-btn active" data-val="0">Désactivé</button>
+              <button type="button" class="mini-btn" data-val="1">Course</button>
+            </div>
+          </div>
+          <div class="race-row">
+            <span class="race-lbl">Bots</span>
+            <div class="set-opts" data-race="bots">
+              <button type="button" class="mini-btn" data-val="1">1</button>
+              <button type="button" class="mini-btn" data-val="3">3</button>
+              <button type="button" class="mini-btn active" data-val="5">5</button>
+              <button type="button" class="mini-btn" data-val="7">7</button>
+              <button type="button" class="mini-btn" data-val="10">10</button>
+            </div>
+          </div>
+          <div class="race-row">
+            <span class="race-lbl">Niveau</span>
+            <div class="set-opts" data-race="diff">
+              <button type="button" class="mini-btn" data-val="0">Facile</button>
+              <button type="button" class="mini-btn active" data-val="1">Normal</button>
+              <button type="button" class="mini-btn" data-val="2">Difficile</button>
+              <button type="button" class="mini-btn" data-val="3">Pro</button>
+            </div>
+          </div>
+          <div class="race-row">
+            <span class="race-lbl">Distance</span>
+            <div class="set-opts" data-race="dist">
+              <button type="button" class="mini-btn" data-val="1000">1 000 m</button>
+              <button type="button" class="mini-btn active" data-val="2000">2 000 m</button>
+              <button type="button" class="mini-btn" data-val="3500">3 500 m</button>
+            </div>
           </div>
         </div>
 
@@ -156,17 +194,35 @@
       </div>
     </div>
 
+    <!-- FIN DE COURSE SOBRE -->
+    <div id="race-finish" class="shop-modal hidden" role="dialog" aria-label="Résultat de course">
+      <div class="shop-card race-card">
+        <div class="shop-head">
+          <span class="settings-title" id="race-finish-title">1er !</span>
+          <span class="shop-bank num" id="race-finish-time">0:00.00</span>
+        </div>
+        <div class="race-reward" id="race-finish-reward"></div>
+        <div class="race-standings" id="race-standings"></div>
+        <div class="race-finish-actions">
+          <button type="button" class="mini-btn mp-primary" id="btn-race-retry">Rejouer</button>
+          <button type="button" class="mini-btn" id="btn-race-menu">Menu</button>
+        </div>
+      </div>
+    </div>
+
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
         <div class="hud-left-col">
           <div class="hud-left-row">
             <span class="hud-fps num" id="hud-fps">60 fps</span>
+            <span class="hud-session hidden" id="hud-race"></span>
             <span class="hud-session hidden" id="hud-session"></span>
           </div>
           <div id="scoreboard" class="scoreboard hidden"></div>
         </div>
         <div id="trick-toast" class="trick-toast"></div>
+        <div id="race-countdown" class="race-countdown hidden">3</div>
         <div class="hud-actions">
           <button type="button" class="mini-btn" id="btn-theme-hud">Zénith [T]</button>
           <button type="button" class="mini-btn" id="btn-cam-hud">Vue [C]</button>
