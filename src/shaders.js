@@ -251,7 +251,7 @@ const AlpineShaders = (() => {
     void main() {
       vec4 farPos = uInvViewProj * vec4(aPos, 1.0, 1.0);
       vRayDir = farPos.xyz / farPos.w;
-      gl_Position = vec4(aPos, 0.9999, 1.0);
+      gl_Position = vec4(aPos, 1.0, 1.0);
     }
   `.trimStart();
 

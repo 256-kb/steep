@@ -77,7 +77,7 @@ const AlpineGame = (() => {
   const QUALITIES = [
     { label: 'Auto',  maxDpr: 1.05, shadowSize: 512,  shadowTaps: 1, shadowSkip: 2, maxParticles: 180, snowRate: 60 },
     { label: 'Éco',   maxDpr: 0.85, shadowSize: 512,  shadowTaps: 1, shadowSkip: 3, maxParticles: 90,  snowRate: 30 },
-    { label: 'Haute', maxDpr: 1.45, shadowSize: 1024, shadowTaps: 4, shadowSkip: 1, maxParticles: 400, snowRate: 130 },
+    { label: 'Haute', maxDpr: 1.20, shadowSize: 1024, shadowTaps: 4, shadowSkip: 2, maxParticles: 340, snowRate: 110 },
     { label: 'Turbo', maxDpr: 0.72, shadowSize: 256,  shadowTaps: 0, shadowSkip: 99, maxParticles: 0,  snowRate: 0 }
   ];
 
@@ -204,7 +204,8 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 2600),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200),
+      treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600),
       rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520),
       chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
@@ -219,7 +220,7 @@ const AlpineGame = (() => {
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
-    const PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
+    const PROP_KEYS = ['trees', 'treesLod', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'chairs', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
     const SHADOW_PROP_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'chairs', 'checkpoints', 'rails', 'ramps'];
 
 
@@ -2317,18 +2318,22 @@ const AlpineGame = (() => {
     let lastPropCellKey = '';
     const STATIC_CELL_KEYS = ['trees', 'rocks', 'chalets', 'stations', 'lakes', 'pylons', 'cables', 'checkpoints', 'markers', 'sideNets', 'treeNets', 'rails', 'ramps'];
 
-    function uploadVisibleProps(cx, cz, radius) {
+    function uploadVisibleProps(cx, cz, radius, fwdX = 0, fwdZ = 0) {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
       const cellZ = Math.floor(cz / AlpineTerrain.CELL_SIZE);
-      const key = `${cellX}_${cellZ}_${radius}_${AlpineTerrain.getMapIndex()}`;
+      const dirBin = (fwdX * fwdX + fwdZ * fwdZ) > 0.01 ? Math.round(Math.atan2(fwdX, fwdZ) / (Math.PI * 0.25)) : 9;
+      const key = `${cellX}_${cellZ}_${radius}_${dirBin}_${AlpineTerrain.getMapIndex()}`;
 
       if (key !== lastPropCellKey) {
         lastPropCellKey = key;
-        const cells = AlpineTerrain.gatherCells(cx, cz, radius);
+        const cells = AlpineTerrain.gatherCells(cx, cz, radius, fwdX, fwdZ);
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
+        props.treesLod.active = 0;
         activeWaterLakes = 0;
+        const TREE_LOD_SQ = 185 * 185;
         for (let i = 0; i < cells.length; i++) {
           const cell = cells[i];
+          const isFarTree = (cell._distSq || 0) > TREE_LOD_SQ;
           if (cell.lakeWaters && cell.lakeWaters.length) {
             const wn = Math.min(cell.lakeWaters.length / 4, MAX_LAKES - activeWaterLakes);
             if (wn > 0) { waterInstData.set(cell.lakeWaters.subarray(0, wn * 4), activeWaterLakes * 4); activeWaterLakes += wn; }
@@ -2336,7 +2341,7 @@ const AlpineGame = (() => {
           for (const k of STATIC_CELL_KEYS) {
             const src = cell[k];
             if (!src || !src.length) continue;
-            const pr = props[k];
+            const pr = (k === 'trees' && isFarTree) ? props.treesLod : props[k];
             const n = Math.min(src.length / 8, pr.maxCount - pr.active);
             if (n > 0) {
               pr.instData.set(src.subarray(0, n * 8), pr.active * 8);
@@ -2354,6 +2359,10 @@ const AlpineGame = (() => {
             gl.bindBuffer(gl.ARRAY_BUFFER, pr.instVbo);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, pr.instData.subarray(0, pr.active * 8));
           }
+        }
+        if (props.treesLod.active > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, props.treesLod.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, props.treesLod.instData.subarray(0, props.treesLod.active * 8));
         }
       }
 
@@ -2689,9 +2698,17 @@ const AlpineGame = (() => {
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
 
       const propRadius = qualityIdx === 3 ? Math.min(rd.radius, 340) : rd.radius;
-      uploadVisibleProps(st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0), st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35), propRadius);
+      const cfX = camLook[0] - camPos[0], cfZ = camLook[2] - camPos[2];
+      const cfLen = Math.hypot(cfX, cfZ) || 1;
+      uploadVisibleProps(
+        st.x + (isOpenMtn ? Math.sin(st.theta) * 28 : 0),
+        st.z + (isOpenMtn ? -Math.cos(st.theta) * 28 : -35),
+        propRadius,
+        cfX / cfLen,
+        cfZ / cfLen
+      );
 
-      // ===== PASS 1: SHADOW MAP (Half-rate in Auto/Eco, skipped completely in Turbo, closest-first culled!) =====
+      // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
@@ -2714,8 +2731,7 @@ const AlpineGame = (() => {
         for (const k of SHADOW_PROP_KEYS) {
           const pr = props[k];
           if (pr.active > 0) {
-            // gatherCells est trié du plus proche au plus loin : on n'envoie que les objets dans le frustum d'ombre (±42m) !
-            const cnt = k === 'trees' ? Math.min(pr.active, 420) : (k === 'rocks' ? Math.min(pr.active, 120) : pr.active);
+            const cnt = k === 'trees' ? Math.min(pr.active, 220) : (k === 'rocks' ? Math.min(pr.active, 90) : pr.active);
             if (k === 'trees') gl.disable(gl.CULL_FACE);
             else gl.enable(gl.CULL_FACE);
             gl.bindVertexArray(pr.vao);
@@ -2728,27 +2744,10 @@ const AlpineGame = (() => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
 
-      // ===== PASS 2: MAIN SCENE =====
+      // ===== PASS 2: MAIN SCENE (Opaque first -> Early-Z Sky Dome -> Transparent) =====
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-      // 2A. Sky Dome
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.CULL_FACE);
-      gl.useProgram(progs.sky);
-      gl.uniformMatrix4fv(U.sky.uInvViewProj, false, invVpMat);
-      gl.uniform3fv(U.sky.uCamPos, camPos);
-      gl.uniform3f(U.sky.uSunDir, sx, sy, sz);
-      gl.uniform3fv(U.sky.uZenithColor, liveTheme.zenith);
-      gl.uniform3fv(U.sky.uHorizonColor, liveTheme.horizon);
-      gl.uniform3fv(U.sky.uSunColor, liveTheme.sunCol);
-      gl.uniform1f(U.sky.uTime, globalTime);
-      gl.uniform1f(U.sky.uNightFactor, liveTheme.night);
-      gl.uniform1f(U.sky.uWhiteoutFactor, liveTheme.whiteout);
-      gl.bindVertexArray(skyVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.bindVertexArray(null);
 
       // Texture units: 0 = noiseTex, 1 = shadowTex, 2 = deformTex
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
@@ -2845,6 +2844,27 @@ const AlpineGame = (() => {
         r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
       }
       if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
+
+      // 2D-sky. Early-Z Sky Dome (only shades pixels not covered by snow/mountains/trees!)
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.useProgram(progs.sky);
+      gl.uniformMatrix4fv(U.sky.uInvViewProj, false, invVpMat);
+      gl.uniform3fv(U.sky.uCamPos, camPos);
+      gl.uniform3f(U.sky.uSunDir, sx, sy, sz);
+      gl.uniform3fv(U.sky.uZenithColor, liveTheme.zenith);
+      gl.uniform3fv(U.sky.uHorizonColor, liveTheme.horizon);
+      gl.uniform3fv(U.sky.uSunColor, liveTheme.sunCol);
+      gl.uniform1f(U.sky.uTime, globalTime);
+      gl.uniform1f(U.sky.uNightFactor, liveTheme.night);
+      gl.uniform1f(U.sky.uWhiteoutFactor, liveTheme.whiteout);
+      gl.bindVertexArray(skyVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+      gl.enable(gl.CULL_FACE);
 
       // 2D-bis. Transparent Reflective Alpine Lake Water
       if (activeWaterLakes > 0) {

@@ -764,25 +764,38 @@ const AlpineTerrain = (() => {
     return cell;
   }
 
-  function gatherCells(centerXPos, centerZPos, radius) {
+  function gatherCells(centerXPos, centerZPos, radius, fwdX = 0, fwdZ = 0) {
     const cCx = Math.floor(centerXPos / CELL_SIZE);
     const cCz = Math.floor(centerZPos / CELL_SIZE);
     const minCx = Math.floor((centerXPos - radius) / CELL_SIZE);
     const maxCx = Math.floor((centerXPos + radius) / CELL_SIZE);
     const minCz = Math.floor((centerZPos - radius) / CELL_SIZE);
     const maxCz = Math.floor((centerZPos + radius) / CELL_SIZE);
+    const hasFwd = (fwdX * fwdX + fwdZ * fwdZ) > 0.01;
+    const radPad = radius + CELL_SIZE * 0.8;
+    const radPadSq = radPad * radPad;
     const coords = [];
     for (let cz = minCz; cz <= maxCz; cz++) {
+      const wz = (cz + 0.5) * CELL_SIZE - centerZPos;
       for (let cx = minCx; cx <= maxCx; cx++) {
-        const dx = cx - cCx, dz = cz - cCz;
-        coords.push([dx * dx + dz * dz, cx, cz]);
+        const wx = (cx + 0.5) * CELL_SIZE - centerXPos;
+        const dSq = wx * wx + wz * wz;
+        if (dSq > radPadSq) continue;
+        // Frustum culling large (> 85m) : garde tout dans un cône généreux de ~205° devant la caméra
+        if (hasFwd && dSq > 7225) {
+          const dist = Math.sqrt(dSq);
+          if ((wx * fwdX + wz * fwdZ) < -0.22 * dist) continue;
+        }
+        coords.push([dSq, cx, cz]);
       }
     }
     // Toujours charger les cellules les plus PROCHES en premier (les arbres proches ne disparaissent plus jamais!)
     coords.sort((a, b) => a[0] - b[0]);
     const list = new Array(coords.length);
     for (let i = 0; i < coords.length; i++) {
-      list[i] = getCellData(coords[i][1], coords[i][2]);
+      const cell = getCellData(coords[i][1], coords[i][2]);
+      cell._distSq = coords[i][0];
+      list[i] = cell;
     }
     return list;
   }

@@ -126,6 +126,38 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+  function createPineTreeLodMesh() {
+    const mb = new MeshBuilder();
+    const trunkCol = [0.23, 0.16, 0.11];
+    const pineMid  = [0.10, 0.25, 0.16];
+    const snowCol  = [0.92, 0.96, 1.00];
+
+    mb.addCylinder(0, -2.5, 2.2, 0, 0.42, 0.20, 4, trunkCol, 0.05, 0);
+    const tiers = [
+      { yBase: 1.4, yTip: 7.4,  r: 2.75, segs: 5 },
+      { yBase: 5.4, yTip: 12.0, r: 1.85, segs: 5 }
+    ];
+    for (let t = 0; t < tiers.length; t++) {
+      const tr = tiers[t];
+      const tip = [0, tr.yTip, 0];
+      const lowRing = [];
+      const midRing = [];
+      for (let i = 0; i < tr.segs; i++) {
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.6;
+        const x = Math.cos(a) * tr.r, z = Math.sin(a) * tr.r;
+        lowRing.push([x, tr.yBase, z]);
+        const f = 0.50;
+        midRing.push([x * (1 - f), tr.yBase + (tr.yTip - tr.yBase) * f, z * (1 - f)]);
+      }
+      for (let i = 0; i < tr.segs; i++) {
+        const j = (i + 1) % tr.segs;
+        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], pineMid, 0.08, 0);
+        mb.addTriangle(midRing[j], midRing[i], tip, snowCol, 0.22, 0);
+      }
+    }
+    return mb.toData();
+  }
+
   function createRockMesh(seed = 19) {
     const t = (1 + Math.sqrt(5)) / 2;
     const baseV = [
@@ -598,6 +630,7 @@ const AlpineMeshes = (() => {
 
   return {
     createPineTreeMesh,
+    createPineTreeLodMesh,
     createRockMesh,
     createChaletMesh,
     createParticleMesh,
