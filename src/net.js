@@ -1,39 +1,65 @@
-/* src/net.js — Multijoueur P2P (WebRTC DataChannel), sans serveur à nous.
-   Une « session » = un code. Le code est haché (SHA-1) et sert de « torrent » : les joueurs se trouvent via
-   des trackers WebTorrent publics (simple échange d'offres/réponses WebRTC), puis tout passe en direct entre navigateurs. */
+/* src/net.js — Multijoueur temps réel via relais WebSocket (Cloudflare Workers + Durable Objects).
+   Une « session » = un code (ex: 5 caractères). Le navigateur se connecte en wss:// (port 443)
+   à l'instance de Durable Object correspondant au code saisi, sans aucun P2P/WebRTC. */
 const AlpineNet = (() => {
-  const TRACKERS = [
-    'wss://tracker.openwebtorrent.com',
-    'wss://tracker.webtorrent.dev',
-    'wss://tracker.btorrent.xyz',
-    'wss://tracker.files.fm:7073/announce'
-  ];
-  const RTC_CFG = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' }
-    ]
-  };
-  const MAX_PEERS = 7;
-  const supported = typeof RTCPeerConnection !== 'undefined' && typeof WebSocket !== 'undefined' &&
-    typeof crypto !== 'undefined' && !!crypto.subtle;
+  // URL du relais Cloudflare Worker (remplacer après `npx wrangler deploy` dans worker/)
+  const DEFAULT_RELAY_URL = 'wss://poudreuse-relay.YOUR-SUBDOMAIN.workers.dev';
+  const RELAY_STORAGE_KEY = 'poudreuse.ws';
+
+  const supported = typeof WebSocket !== 'undefined';
 
   let S = null;
 
-  function randId(n) {
-    const c = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const a = crypto.getRandomValues(new Uint8Array(n));
-    let s = '';
-    for (let i = 0; i < n; i++) s += c[a[i] % 36];
-    return s;
+  function normalizeRelayUrl(raw) {
+    let s = String(raw || '').trim();
+    if (!s || s.includes('YOUR-SUBDOMAIN') || s.includes('<')) return '';
+    if (/^https:\/\//i.test(s)) s = 'wss://' + s.slice(8);
+    else if (/^http:\/\//i.test(s)) s = 'ws://' + s.slice(7);
+    if (!/^wss?:\/\//i.test(s)) return '';
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'wss:' && u.protocol !== 'ws:') return '';
+      let pathname = u.pathname.replace(/\/(?:room|ws)\/[^/]*\/?$/i, '').replace(/\/+$/, '');
+      if (pathname === '/') pathname = '';
+      return `${u.protocol}//${u.host}${pathname}`;
+    } catch (_) {
+      return '';
+    }
   }
 
-  async function hashRoom(code) {
-    const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode('poudreuse-ski-v1:' + code));
-    let s = '';
-    const u = new Uint8Array(d);
-    for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
-    return s;
+  function getRelayUrl() {
+    try {
+      const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ws') : '';
+      if (qs) {
+        const low = qs.trim().toLowerCase();
+        if (low === 'reset' || low === 'clear') {
+          try { localStorage.removeItem(RELAY_STORAGE_KEY); } catch (_) {}
+        } else {
+          const clean = normalizeRelayUrl(qs);
+          if (clean) {
+            try { localStorage.setItem(RELAY_STORAGE_KEY, clean); } catch (_) {}
+            return clean;
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (typeof window !== 'undefined' && window.POUDREUSE_WS_URL) {
+      const clean = normalizeRelayUrl(window.POUDREUSE_WS_URL);
+      if (clean) return clean;
+    }
+
+    try {
+      const saved = localStorage.getItem(RELAY_STORAGE_KEY);
+      const clean = normalizeRelayUrl(saved);
+      if (clean) return clean;
+    } catch (_) {}
+
+    return normalizeRelayUrl(DEFAULT_RELAY_URL);
+  }
+
+  function isConfigured() {
+    return Boolean(getRelayUrl());
   }
 
   function normCode(code) {
@@ -44,236 +70,194 @@ const AlpineNet = (() => {
     return String(n || '').replace(/[<>&"'`]/g, '').trim().slice(0, 14) || 'Skieur';
   }
 
-  function iceDone(pc, ms) {
-    return new Promise((resolve) => {
-      if (pc.iceGatheringState === 'complete') return resolve();
-      const t = setTimeout(done, ms);
-      function done() { clearTimeout(t); pc.removeEventListener('icegatheringstatechange', chk); resolve(); }
-      function chk() { if (pc.iceGatheringState === 'complete') done(); }
-      pc.addEventListener('icegatheringstatechange', chk);
+  function generateCode() {
+    const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const a = crypto.getRandomValues(new Uint8Array(5));
+      for (let i = 0; i < 5; i++) s += c[a[i] % c.length];
+    } else {
+      for (let i = 0; i < 5; i++) s += c[Math.floor(Math.random() * c.length)];
+    }
+    return s;
+  }
+
+  function emitStatus(override) {
+    if (!S || !S.opts || !S.opts.onStatus) return;
+    if (override) {
+      S.opts.onStatus(override);
+      return;
+    }
+    const names = [];
+    for (const p of S.peers.values()) names.push(p.name || 'Skieur');
+    S.opts.onStatus({
+      connected: S.connected,
+      trackers: S.connected ? 1 : 0,
+      peers: S.peers.size,
+      names,
+      error: S.error
     });
   }
 
-  function emitStatus() {
-    if (!S || !S.opts.onStatus) return;
-    let open = 0;
-    for (const w of S.sockets.values()) if (w.readyState === 1) open++;
-    const names = [];
-    const seen = new Set();
-    for (const p of S.peers.values()) {
-      if (p.open) { seen.add(p.id); names.push((p.info && p.info.name) || 'Skieur'); }
-    }
-    if (S.bcPeers) {
-      for (const [id, info] of S.bcPeers) {
-        if (!seen.has(id)) { seen.add(id); names.push(info.name || 'Skieur'); }
-      }
-    }
-    S.opts.onStatus({ trackers: open, peers: seen.size, names });
-  }
+  function connectSession(s) {
+    if (S !== s || s.closed) return;
+    clearTimeout(s.retryTimer);
+    s.retryTimer = 0;
 
-  // ----- Peers -----
-  function attach(pc, dc, remoteId, role) {
-    const conn = { pc, dc, id: remoteId, role, open: false, info: null };
-    const tag = remoteId + '/' + role;
+    if (s.ws) {
+      try {
+        s.ws.onopen = null;
+        s.ws.onmessage = null;
+        s.ws.onclose = null;
+        s.ws.onerror = null;
+        s.ws.close();
+      } catch (_) {}
+      s.ws = null;
+    }
 
-    function drop() {
-      if (conn.dropped) return;
-      conn.dropped = true;
-      try { dc.close(); } catch (_) {}
-      try { pc.close(); } catch (_) {}
-      if (S && S.peers.get(remoteId) === conn) {
-        S.peers.delete(remoteId);
-        if (conn.open && S.opts.onLeave) S.opts.onLeave(remoteId);
-      }
-      conn.open = false;
+    const endpoint = `${s.relayUrl}/room/${encodeURIComponent(s.code)}`;
+    let ws;
+    try {
+      ws = new WebSocket(endpoint);
+    } catch (_) {
+      s.connected = false;
+      s.error = 'reconnecting';
       emitStatus();
+      const delay = s.retryMs;
+      s.retryMs = Math.min(8000, s.retryMs * 2);
+      s.retryTimer = setTimeout(() => connectSession(s), delay);
+      return;
     }
-    conn.drop = drop;
 
-    dc.onopen = () => {
-      if (!S) return;
-      const existing = S.peers.get(remoteId);
-      if (existing && existing !== conn && existing.open) {
-        // Doublon (connexions simultanées) : on garde celle initiée par l'id le plus petit
-        const initOf = (c) => (c.role === 'offerer' ? S.myId : remoteId);
-        if (initOf(conn) < initOf(existing)) {
-          S.peers.delete(remoteId);
-          existing.open = false;
-          existing.dropped = true;
-          try { existing.dc.close(); existing.pc.close(); } catch (_) {}
-        } else {
-          conn.dropped = true;
-          try { dc.close(); pc.close(); } catch (_) {}
-          return;
+    s.ws = ws;
+
+    ws.onopen = () => {
+      if (S !== s || s.closed || s.ws !== ws) {
+        try { ws.close(); } catch (_) {}
+        return;
+      }
+      s.connected = true;
+      s.retryMs = 1000;
+      s.error = '';
+      const meta = s.opts.getMeta ? s.opts.getMeta() : {};
+      try {
+        ws.send(JSON.stringify({ t: 'h', name: s.name, meta }));
+      } catch (_) {}
+      clearInterval(s.pingTimer);
+      s.pingTimer = setInterval(() => {
+        if (S === s && !s.closed && s.ws === ws && ws.readyState === 1) {
+          try { ws.send('{"t":"ping"}'); } catch (_) {}
+        }
+      }, 25000);
+      emitStatus();
+    };
+
+    ws.onmessage = (ev) => {
+      if (S !== s || s.closed || s.ws !== ws) return;
+      let m;
+      try { m = JSON.parse(ev.data); } catch (_) { return; }
+      if (!m || typeof m !== 'object') return;
+
+      if (m.t === 'welcome') {
+        s.myId = String(m.id || '');
+        if (Array.isArray(m.peers)) {
+          for (const p of m.peers) {
+            if (!p || !p.id || p.id === s.myId) continue;
+            const pid = String(p.id);
+            const info = { id: pid, name: cleanName(p.name), meta: p.meta || {} };
+            s.peers.set(pid, info);
+            if (s.opts.onHello) s.opts.onHello(pid, info);
+          }
+        }
+        emitStatus();
+      } else if (m.t === 'h') {
+        if (!m.id || m.id === s.myId) return;
+        const pid = String(m.id);
+        const info = { id: pid, name: cleanName(m.name), meta: m.meta || {} };
+        s.peers.set(pid, info);
+        if (s.opts.onHello) s.opts.onHello(pid, info);
+        emitStatus();
+      } else if (m.t === 's') {
+        if (!m.id || m.id === s.myId || !Array.isArray(m.d)) return;
+        if (s.opts.onState) s.opts.onState(String(m.id), m.d);
+      } else if (m.t === 'bye') {
+        if (!m.id) return;
+        const pid = String(m.id);
+        if (s.peers.delete(pid)) {
+          if (s.opts.onLeave) s.opts.onLeave(pid);
+          emitStatus();
+        }
+      } else if (m.t === 'err') {
+        s.error = String(m.reason || 'error');
+        if (m.reason === 'room_full') s.closed = true;
+        emitStatus();
+      }
+    };
+
+    ws.onclose = (ev) => {
+      if (S !== s || s.ws !== ws) return;
+      clearInterval(s.pingTimer);
+      s.pingTimer = 0;
+      s.connected = false;
+      s.ws = null;
+
+      if (s.peers.size > 0) {
+        const dropped = [...s.peers.keys()];
+        s.peers.clear();
+        if (s.opts.onLeave) {
+          for (const id of dropped) s.opts.onLeave(id);
         }
       }
-      conn.open = true;
-      S.peers.set(remoteId, conn);
-      try { dc.send(JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} })); } catch (_) {}
+
+      if (ev && ev.code === 4001) {
+        s.error = 'room_full';
+        s.closed = true;
+      } else if (!s.closed) {
+        s.error = 'reconnecting';
+        const delay = s.retryMs;
+        s.retryMs = Math.min(8000, s.retryMs * 2);
+        s.retryTimer = setTimeout(() => connectSession(s), delay);
+      }
       emitStatus();
     };
-    dc.onmessage = (ev) => {
-      let m;
-      try { m = JSON.parse(ev.data); } catch (_) { return; }
-      if (!S || !m) return;
-      if (m.t === 'h') {
-        conn.info = { id: remoteId, name: cleanName(m.name), meta: m.meta || {} };
-        if (S.opts.onHello) S.opts.onHello(remoteId, conn.info);
-        emitStatus();
-      } else if (m.t === 's' && Array.isArray(m.d)) {
-        if (S.opts.onState) S.opts.onState(remoteId, m.d);
-      }
+
+    ws.onerror = () => {
+      try { ws.close(); } catch (_) {}
     };
-    dc.onclose = drop;
-    dc.onerror = drop;
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
-        setTimeout(() => { if (pc.connectionState !== 'connected') drop(); }, pc.connectionState === 'disconnected' ? 4000 : 0);
-      }
-    };
-    conn._tag = tag;
-    return conn;
   }
 
-  async function makeOffer() {
-    const pc = new RTCPeerConnection(RTC_CFG);
-    const dc = pc.createDataChannel('poudreuse');
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await iceDone(pc, 900);
-    const id = randId(20);
-    S.pending.set(id, { pc, dc, ts: Date.now() });
-    return { offer_id: id, offer: { type: 'offer', sdp: pc.localDescription.sdp } };
-  }
-
-  function sendAll(msg) {
-    const txt = JSON.stringify(msg);
-    for (const ws of S.sockets.values()) if (ws.readyState === 1) { try { ws.send(txt); } catch (_) {} }
-  }
-
-  async function announceCycle(first) {
-    if (!S) return;
-    const now = Date.now();
-    for (const [id, p] of S.pending) {
-      if (now - p.ts > 30000) { try { p.pc.close(); } catch (_) {} S.pending.delete(id); }
-    }
-    let n = 0;
-    for (const p of S.peers.values()) if (p.open) n++;
-    const wantOffers = n < MAX_PEERS ? (first ? 3 : 2) : 0;
-    const offers = [];
-    try {
-      for (let i = 0; i < wantOffers; i++) offers.push(await makeOffer());
-    } catch (_) {}
-    if (!S) return;
-    sendAll({
-      action: 'announce', info_hash: S.infoHash, peer_id: S.myId, numwant: Math.max(offers.length, 1),
-      offers, uploaded: 0, downloaded: 0, left: 0, event: first ? 'started' : undefined
-    });
-  }
-
-  async function handleOffer(ws, m) {
-    if (m.peer_id === S.myId || !m.offer || S.answered.has(m.offer_id)) return;
-    const known = S.peers.get(m.peer_id);
-    if (known && known.open) return;
-    let n = 0;
-    for (const p of S.peers.values()) if (p.open) n++;
-    if (n >= MAX_PEERS) return;
-    S.answered.add(m.offer_id);
-    if (S.answered.size > 400) S.answered.clear();
-
-    const pc = new RTCPeerConnection(RTC_CFG);
-    pc.ondatachannel = (e) => attach(pc, e.channel, m.peer_id, 'answerer');
-    try {
-      await pc.setRemoteDescription(m.offer);
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      await iceDone(pc, 900);
-      if (!S) { pc.close(); return; }
-      const msg = JSON.stringify({
-        action: 'announce', info_hash: S.infoHash, peer_id: S.myId, to_peer_id: m.peer_id,
-        offer_id: m.offer_id, answer: { type: 'answer', sdp: pc.localDescription.sdp }
-      });
-      if (ws.readyState === 1) ws.send(msg);
-      else sendAll(JSON.parse(msg));
-      setTimeout(() => { if (pc.connectionState !== 'connected') { try { pc.close(); } catch (_) {} } }, 25000);
-    } catch (_) {
-      try { pc.close(); } catch (_) {}
-    }
-  }
-
-  async function handleAnswer(m) {
-    const p = S.pending.get(m.offer_id);
-    if (!p || m.peer_id === S.myId) return;
-    S.pending.delete(m.offer_id);
-    try {
-      await p.pc.setRemoteDescription(m.answer);
-      attach(p.pc, p.dc, m.peer_id, 'offerer');
-    } catch (_) {
-      try { p.pc.close(); } catch (_) {}
-    }
-  }
-
-  function openTracker(url) {
-    if (!S || S.closed) return;
-    let ws;
-    try { ws = new WebSocket(url); } catch (_) { return; }
-    S.sockets.set(url, ws);
-    ws.onopen = () => { emitStatus(); announceCycle(true); };
-    ws.onmessage = (ev) => {
-      if (!S) return;
-      let m;
-      try { m = JSON.parse(ev.data); } catch (_) { return; }
-      if (!m || m.info_hash !== S.infoHash) return;
-      if (m.offer && m.offer_id) handleOffer(ws, m);
-      else if (m.answer && m.offer_id) handleAnswer(m);
-    };
-    const retry = () => {
-      emitStatus();
-      setTimeout(() => { if (S && !S.closed && S.sockets.get(url) === ws) openTracker(url); }, 6000);
-    };
-    ws.onclose = retry;
-    ws.onerror = () => { try { ws.close(); } catch (_) {} };
-  }
-
-  async function join(code, opts) {
+  async function join(code, opts = {}) {
     leave();
     code = normCode(code);
     if (!supported || code.length < 3) return false;
-    S = {
-      code, opts, name: cleanName(opts.name), myId: randId(20), infoHash: await hashRoom(code),
-      sockets: new Map(), pending: new Map(), peers: new Map(), answered: new Set(),
-      bc: null, bcPeers: new Map(), closed: false, timer: 0
-    };
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        const bc = new BroadcastChannel('poudreuse-' + code);
-        S.bc = bc;
-        bc.onmessage = (ev) => {
-          const m = ev.data;
-          if (!S || !m || m.id === S.myId) return;
-          if (m.t === 'h') {
-            const first = !S.bcPeers.has(m.id);
-            const info = { id: m.id, name: cleanName(m.name), meta: m.meta || {} };
-            S.bcPeers.set(m.id, info);
-            if (S.opts.onHello) S.opts.onHello(m.id, info);
-            if (first) bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
-            emitStatus();
-          } else if (m.t === 's' && Array.isArray(m.d)) {
-            if (S.opts.onState) S.opts.onState(m.id, m.d);
-          } else if (m.t === 'bye') {
-            if (S.bcPeers.delete(m.id)) {
-              if (!S.peers.has(m.id) && S.opts.onLeave) S.opts.onLeave(m.id);
-              emitStatus();
-            }
-          }
-        };
-        bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta: S.opts.getMeta ? S.opts.getMeta() : {} });
-      } catch (_) {}
+
+    const relayUrl = getRelayUrl();
+    if (!relayUrl) {
+      if (opts.onStatus) {
+        opts.onStatus({ connected: false, trackers: 0, peers: 0, names: [], error: 'unconfigured' });
+      }
+      return false;
     }
-    for (const u of TRACKERS) openTracker(u);
-    setTimeout(() => { if (S && !S.closed) announceCycle(false); }, 2800);
-    S.timer = setInterval(() => announceCycle(false), 7000);
+
+    const s = {
+      code,
+      opts,
+      name: cleanName(opts.name),
+      myId: '',
+      relayUrl,
+      ws: null,
+      peers: new Map(),
+      connected: false,
+      closed: false,
+      error: '',
+      retryMs: 1000,
+      retryTimer: 0,
+      pingTimer: 0
+    };
+    S = s;
+
     emitStatus();
+    connectSession(s);
     return true;
   }
 
@@ -282,40 +266,49 @@ const AlpineNet = (() => {
     const s = S;
     S = null;
     s.closed = true;
-    clearInterval(s.timer);
-    if (s.bc) { try { s.bc.postMessage({ t: 'bye', id: s.myId }); s.bc.close(); } catch (_) {} }
-    for (const p of s.peers.values()) { p.dropped = true; try { p.dc.close(); p.pc.close(); } catch (_) {} }
-    for (const p of s.pending.values()) { try { p.pc.close(); } catch (_) {} }
-    for (const ws of s.sockets.values()) { try { ws.onclose = null; ws.close(); } catch (_) {} }
+    clearTimeout(s.retryTimer);
+    clearInterval(s.pingTimer);
+    if (s.ws) {
+      try {
+        if (s.ws.readyState === 1) s.ws.send('{"t":"bye"}');
+      } catch (_) {}
+      try {
+        s.ws.onopen = null;
+        s.ws.onmessage = null;
+        s.ws.onclose = null;
+        s.ws.onerror = null;
+        s.ws.close(1000, 'leave');
+      } catch (_) {}
+    }
+    s.peers.clear();
   }
 
   function sendState(arr) {
-    if (!S) return;
-    if (S.bc) { try { S.bc.postMessage({ t: 's', id: S.myId, d: arr }); } catch (_) {} }
-    const txt = JSON.stringify({ t: 's', d: arr });
-    for (const p of S.peers.values()) {
-      if (p.open && p.dc.readyState === 'open' && p.dc.bufferedAmount < 65536) { try { p.dc.send(txt); } catch (_) {} }
-    }
+    if (!S || !S.ws || S.ws.readyState !== 1 || S.ws.bufferedAmount >= 65536) return;
+    try {
+      S.ws.send(JSON.stringify({ t: 's', d: arr }));
+    } catch (_) {}
   }
 
   function sendMeta() {
-    if (!S) return;
+    if (!S || !S.ws || S.ws.readyState !== 1) return;
     const meta = S.opts.getMeta ? S.opts.getMeta() : {};
-    if (S.bc) { try { S.bc.postMessage({ t: 'h', id: S.myId, name: S.name, meta }); } catch (_) {} }
-    const txt = JSON.stringify({ t: 'h', id: S.myId, name: S.name, meta });
-    for (const p of S.peers.values()) if (p.open && p.dc.readyState === 'open') { try { p.dc.send(txt); } catch (_) {} }
-  }
-
-  function generateCode() {
-    const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const a = crypto.getRandomValues(new Uint8Array(5));
-    let s = '';
-    for (let i = 0; i < 5; i++) s += c[a[i] % c.length];
-    return s;
+    try {
+      S.ws.send(JSON.stringify({ t: 'h', name: S.name, meta }));
+    } catch (_) {}
   }
 
   return {
-    supported, join, leave, sendState, sendMeta, generateCode, normCode, cleanName,
+    supported,
+    join,
+    leave,
+    sendState,
+    sendMeta,
+    generateCode,
+    normCode,
+    cleanName,
+    getRelayUrl,
+    isConfigured,
     isActive: () => !!S,
     myId: () => (S ? S.myId : ''),
     code: () => (S ? S.code : '')

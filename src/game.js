@@ -821,7 +821,7 @@ const AlpineGame = (() => {
       btn.addEventListener('click', () => applyMap(Number(btn.dataset.map)));
     });
 
-    // ===== Multijoueur P2P =====
+    // ===== Multijoueur WebSocket =====
     const PLAYER_COLORS = [
       [0.20, 0.50, 0.90], [0.18, 0.72, 0.45], [0.92, 0.75, 0.18], [0.65, 0.35, 0.85],
       [0.90, 0.30, 0.50], [0.15, 0.75, 0.80], [0.95, 0.55, 0.15], [0.60, 0.65, 0.70]
@@ -930,29 +930,41 @@ const AlpineGame = (() => {
       }
     }
     function mpStatusText(s) {
+      if (s && s.error === 'unconfigured') {
+        mpEl.status.textContent = 'Relais WebSocket non configuré : déploie worker/ puis mets son URL dans src/net.js (ou ?ws=wss://...).';
+        return;
+      }
       if (!AlpineNet.isActive()) return;
-      const n = s.peers;
-      if (n > 0) {
+      const n = (s && s.peers) || 0;
+      if (s && s.error === 'room_full') {
+        mpEl.status.textContent = 'Session complète (8 joueurs max).';
+      } else if (n > 0) {
         const list = (s.names && s.names.length) ? ' : ' + s.names.join(', ') : '';
         mpEl.status.textContent = `${n + 1} joueurs prêts${list} — Clique sur Skier !`;
+      } else if (s && s.connected) {
+        mpEl.status.textContent = 'Connecté · En attente d’amis… Partage le code ou le lien, puis clique Skier.';
+      } else if (s && s.error === 'reconnecting') {
+        mpEl.status.textContent = 'Reconnexion au relais WebSocket…';
       } else {
-        mpEl.status.textContent = s.trackers > 0
-          ? 'En attente d’amis… Partage le code ou le lien, puis clique Skier.'
-          : 'Connexion au réseau…';
+        mpEl.status.textContent = 'Connexion au relais WebSocket…';
       }
       mpEl.hud.textContent = `${AlpineNet.code()} · ${n + 1} 👥`;
       mpEl.btn.textContent = `Session ${AlpineNet.code()} (${n + 1})`;
     }
     function mpStart(rawCode) {
-      if (!AlpineNet.supported) { mpEl.status.textContent = 'WebRTC indisponible sur ce navigateur.'; return; }
+      if (!AlpineNet.supported) { mpEl.status.textContent = 'WebSocket indisponible sur ce navigateur.'; return; }
       const code = AlpineNet.normCode(rawCode);
       if (code.length < 3) { mpEl.status.textContent = 'Entre un code (3 lettres/chiffres min.) ou clique « Créer une session ».'; return; }
+      if (!AlpineNet.isConfigured()) {
+        mpEl.status.textContent = 'Relais WebSocket non configuré : déploie worker/ puis mets son URL dans src/net.js (ou ?ws=wss://...).';
+        return;
+      }
       const name = AlpineNet.cleanName(mpEl.name.value);
       mpEl.code.value = code;
       mpEl.name.value = name === 'Skieur' && !mpEl.name.value ? '' : name;
       try { localStorage.setItem('poudreuse.name', mpEl.name.value); localStorage.setItem('poudreuse.code', code); } catch (_) {}
       mpJoinedAt = Date.now();
-      mpEl.status.textContent = 'Connexion…';
+      mpEl.status.textContent = 'Connexion au relais WebSocket…';
       AlpineNet.join(code, {
         name,
         getMeta: () => { const sv = AlpineShop.getSave(); return { map: mapIdx, t: mpJoinedAt, ch: sv.char, sk: sv.ski, lv: AlpineShop.getTotalLevel() }; },
@@ -1010,7 +1022,11 @@ const AlpineGame = (() => {
     mpEl.join.addEventListener('click', () => mpStart(mpEl.code.value));
     mpEl.leave.addEventListener('click', mpLeave);
     mpEl.copy.addEventListener('click', () => {
-      const url = `${location.origin}${location.pathname}?s=${AlpineNet.code()}`;
+      const params = new URLSearchParams();
+      params.set('s', AlpineNet.code());
+      const customWs = new URLSearchParams(location.search).get('ws');
+      if (customWs && AlpineNet.getRelayUrl()) params.set('ws', AlpineNet.getRelayUrl());
+      const url = `${location.origin}${location.pathname}?${params.toString()}`;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(() => {});
       mpEl.copy.textContent = 'Lien copié !';
       setTimeout(() => { mpEl.copy.textContent = 'Copier lien'; }, 1800);
