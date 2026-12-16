@@ -722,6 +722,41 @@ const AlpineGame = (() => {
       el.btnSound.textContent = m ? 'Son : Coupé' : 'Son : Activé';
     });
 
+    // ===== PWA : Service Worker & installation =====
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    }
+    const btnInstall = document.getElementById('btn-install');
+    let deferredInstallPrompt = null;
+    const isStandaloneApp = (window.matchMedia && window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) || window.navigator.standalone === true;
+    const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (btnInstall && !isStandaloneApp) {
+      if (isIosDevice) btnInstall.classList.remove('hidden');
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        btnInstall.classList.remove('hidden');
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        btnInstall.classList.add('hidden');
+        showToast('VERTIGE installé !');
+      });
+      btnInstall.addEventListener('click', async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          try {
+            const res = await deferredInstallPrompt.userChoice;
+            if (res && res.outcome === 'accepted') btnInstall.classList.add('hidden');
+          } catch (_) {}
+          deferredInstallPrompt = null;
+        } else if (isIosDevice) {
+          btnInstall.textContent = 'Partager → Écran d’accueil';
+          setTimeout(() => { btnInstall.textContent = 'Installer l\'app'; }, 4200);
+        }
+      });
+    }
+
 
     // ===== Banque, Niveaux & Boutique =====
     const lvlEl = {

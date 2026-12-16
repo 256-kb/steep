@@ -1,9 +1,9 @@
-# POUDREUSE — Ski 3D Sans Serveur
+# VERTIGE — Ski Alpin 3D
 
-Jeu de ski freeride 3D minimaliste avec **physique de neige poudreuse déformable en temps réel** (sillons 3D creusés sous chaque ski et bourrelets latéraux), 5 thèmes atmosphériques (*Zénith*, *Golden Hour*, *Crépuscule*, *Minuit*, *Jour Blanc*) et optimisation 60 FPS pour Chromebook.
+Jeu de ski freeride 3D minimaliste et **PWA installable** (Chromebook, mobile & PC, jouable hors-ligne) avec **physique de neige poudreuse déformable**, 5 thèmes atmosphériques, boutique/niveaux, courses IA et multijoueur WebSocket avec chat texte et vocal.
 
 ## Jouer directement
-- **En ligne (GitHub Pages)** : https://256kb.xyz/steep/
+- **En ligne / PWA installable** : https://256kb.xyz/steep/
 - **Hors-ligne sans serveur** : ouvrez simplement le fichier autonome `index.html` dans votre navigateur.
 
 ## Commandes
@@ -11,6 +11,7 @@ Jeu de ski freeride 3D minimaliste avec **physique de neige poudreuse déformabl
 - **Schuss / Frontflip** : `↑` ou `Z` / `W`
 - **Freiner / Backflip** : `↓` ou `S`
 - **Sauter** : `Espace`
+- **Chat texte / Vocal** : `Entrée` / `V`
 - **Thème visuel** : `T`
 - **Caméra (Poursuite / GoPro)** : `C`
 - **Recentrer sur la pente** : `R`

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1526"/>
+      <stop offset="58%" stop-color="#18355c"/>
+      <stop offset="100%" stop-color="#295284"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="32%" r="34%">
+      <stop offset="0%" stop-color="#ffe7b3" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#18355c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#d4e3f6"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="512" height="512" rx="112" ry="112"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <circle cx="256" cy="166" r="150" fill="url(#glow)"/>
+    <circle cx="256" cy="164" r="38" fill="#fff2d2"/>
+
+    <!-- Background alpine ridge -->
+    <polygon points="-20,382 146,158 256,304 374,148 532,374 532,512 -20,512" fill="#21426d"/>
+
+    <!-- Left sunlit + shaded peak forming V valley -->
+    <polygon points="-24,420 146,144 300,420" fill="#f8fafc"/>
+    <polygon points="146,144 256,312 220,420 146,385" fill="#7db2e8"/>
+
+    <!-- Right sunlit + shaded peak forming V valley -->
+    <polygon points="212,420 374,132 536,420" fill="#f8fafc"/>
+    <polygon points="374,132 536,420 374,385" fill="#6ca3dc"/>
+
+    <!-- Foreground powder slope -->
+    <path d="M-20,368 Q170,326 256,356 Q348,386 532,346 L532,512 L-20,512 Z" fill="url(#snow)"/>
+
+    <!-- Twin curving ski carve tracks -->
+    <path d="M254,348 C242,386 198,440 124,516" fill="none" stroke="#18355c" stroke-width="11" stroke-linecap="round" opacity="0.72"/>
+    <path d="M268,351 C261,392 226,444 170,516" fill="none" stroke="#18355c" stroke-width="11" stroke-linecap="round" opacity="0.52"/>
+  </g>
+</svg>

@@ -6,9 +6,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>POUDREUSE — Ski 3D</title>
-  <meta name="description" content="Jeu de ski 3D minimaliste avec physique de neige poudreuse déformable sous les skis, optimisé pour Chromebook et sans serveur." />
-  <link rel="icon" href="data:," />
+  <title>VERTIGE — Ski Alpin 3D</title>
+  <meta name="description" content="VERTIGE : jeu de ski alpin 3D en haute montagne avec poudreuse déformable, courses IA, niveaux et multijoueur temps réel, jouable hors-ligne." />
+  <meta name="application-name" content="VERTIGE" />
+  <meta name="apple-mobile-web-app-title" content="VERTIGE" />
+  <meta name="theme-color" content="#0d1522" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+  <link rel="shortcut icon" href="./favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <style>/* __STYLES__ */</style>
 </head>
 <body>
@@ -20,7 +27,7 @@
       <div class="menu-top-spacer"></div>
 
       <div class="menu-center">
-        <h1 class="menu-title">POUDREUSE</h1>
+        <h1 class="menu-title">VERTIGE</h1>
         <p class="menu-sub">Ski libre en haute montagne</p>
         <div class="level-badge" id="menu-level">
           <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
@@ -118,6 +125,7 @@
         <div class="menu-settings">
           <button type="button" class="mini-btn" id="btn-settings">Réglages</button>
           <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
+          <button type="button" class="mini-btn hidden" id="btn-install">Installer l'app</button>
         </div>
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
       </footer>
