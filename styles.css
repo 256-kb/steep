@@ -67,13 +67,74 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(20px, 4vw, 48px);
-  background: radial-gradient(circle at 50% 48%, rgba(8, 13, 22, 0.34) 0%, rgba(8, 13, 22, 0.56) 100%);
+  padding: clamp(16px, 3vw, 32px) clamp(18px, 3.5vw, 40px);
+  background: radial-gradient(circle at 50% 46%, rgba(8, 13, 22, 0.28) 0%, rgba(8, 13, 22, 0.56) 100%);
   transition: opacity 0.35s ease;
 }
 
-.menu-top-spacer {
-  height: 16px;
+.menu-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.profile-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 15, 24, 0.44);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.profile-chip:hover {
+  background: var(--glass-hover);
+  border-color: var(--border-active);
+}
+.chip-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.menu-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 15, 24, 0.40);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.nav-link {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: var(--ink-dim);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .menu-center {
@@ -81,14 +142,22 @@ html, body {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 20px;
-  max-width: 560px;
+  gap: 24px;
+  max-width: 600px;
+  width: 100%;
   margin: auto;
+}
+
+.menu-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .menu-title {
   margin: 0;
-  font-size: clamp(42px, 7.2vw, 76px);
+  font-size: clamp(44px, 7.6vw, 78px);
   font-weight: 300;
   letter-spacing: 0.28em;
   text-indent: 0.28em;
@@ -100,19 +169,51 @@ html, body {
 
 .menu-sub {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--ink-dim);
 }
 
-.theme-pills {
+.menu-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: rgba(10, 15, 24, 0.44);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  max-width: 100%;
+}
+
+.cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cfg-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  min-width: 66px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.seg-track {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 6px;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .pill {
@@ -120,26 +221,31 @@ html, body {
   background: var(--glass);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 8px 15px;
+  padding: 7px 14px;
   color: var(--ink-dim);
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.03em;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
-
+.seg-track .pill {
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 12px;
+}
+.seg-track .pill:hover {
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+}
 .pill:hover {
   background: var(--glass-hover);
   color: var(--ink);
-  transform: translateY(-1px);
 }
-
-.pill.active {
-  background: rgba(255, 255, 255, 0.92);
+.pill.active,
+.seg-track .pill.active {
+  background: rgba(255, 255, 255, 0.94);
   border-color: #ffffff;
   color: var(--accent-ink);
   font-weight: 600;
@@ -147,47 +253,64 @@ html, body {
 
 .btn-ski {
   appearance: none;
-  margin-top: 6px;
-  min-width: 196px;
-  padding: 14px 44px;
+  min-width: 210px;
+  padding: 14px 48px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.95);
   color: var(--accent-ink);
   font-family: inherit;
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
   transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .btn-ski:hover {
   background: #ffffff;
   transform: translateY(-2px);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
 }
 
 .btn-ski:active {
   transform: translateY(0);
 }
 
-.menu-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px 20px;
-  font-size: 12px;
-  color: var(--ink-dim);
+.mode-link {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 5px 11px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.90);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.mode-link:hover {
+  color: #ffffff;
+  background: rgba(10, 15, 24, 0.32);
+}
+.mode-sep {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+  line-height: 1;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
 }
 
-.menu-settings {
+.menu-bottom {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.48);
 }
 
 .mini-btn {
@@ -439,13 +562,30 @@ body.touch-active .menu-keys {
   #hud {
     padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 14px calc(12px + env(safe-area-inset-left, 0px));
   }
-  .menu-top-spacer { display: none; }
+  .menu-top {
+    justify-content: center;
+    gap: 8px;
+  }
+  .profile-chip {
+    padding: 5px 11px;
+    font-size: 11px;
+    gap: 7px;
+  }
+  .profile-chip .lvl-xp,
+  .profile-chip .lvl-rank { display: none; }
+  .menu-nav { justify-content: center; gap: 2px; border-radius: 16px; }
+  .nav-link { padding: 5px 9px; font-size: 11px; }
   .menu-center { gap: 14px; margin: auto 0; }
+  .menu-config { padding: 9px 11px; gap: 8px; }
+  .cfg-row { flex-direction: column; align-items: stretch; gap: 5px; }
+  .cfg-label { min-width: 0; padding-left: 0; text-align: center; font-size: 10px; }
+  .seg-track { justify-content: center; border-radius: 16px; }
+  .seg-track .pill { padding: 5px 10px; font-size: 11px; }
   .menu-bottom {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    margin-top: 12px;
+    margin-top: 10px;
   }
   .hud-actions { gap: 6px; }
   .hud-actions .mini-btn { padding: 6px 10px; font-size: 11px; }
@@ -804,16 +944,28 @@ body.touch-active .menu-keys {
     justify-content: flex-start;
     padding: calc(8px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
   }
-  .menu-top-spacer, .menu-sub, .menu-keys { display: none; }
-  .menu-center { gap: 8px; max-width: 620px; width: 100%; margin: auto; }
-  .menu-title { font-size: clamp(22px, 5vw, 34px); letter-spacing: 0.22em; text-indent: 0.22em; }
-  .theme-pills { gap: 5px; margin-top: 0; }
+  .menu-top { justify-content: space-between; gap: 6px; }
+  .profile-chip { padding: 4px 10px; font-size: 11px; gap: 6px; }
+  .profile-chip .prof-code,
+  .profile-chip .lvl-rank,
+  .profile-chip .lvl-xp { display: none; }
+  .lvl-bar { width: 42px; }
+  .nav-link { padding: 4px 8px; font-size: 11px; }
+  .menu-sub, .menu-keys, .menu-bottom { display: none; }
+  .menu-center { gap: 8px; max-width: 600px; width: 100%; margin: auto; }
+  .menu-brand { margin-bottom: 0; }
+  .menu-title { font-size: clamp(22px, 5vw, 32px); letter-spacing: 0.22em; text-indent: 0.22em; }
+  .menu-config { padding: 6px 10px; gap: 5px; border-radius: 14px; }
+  .cfg-row { flex-direction: row; align-items: center; gap: 8px; }
+  .cfg-label { min-width: 56px; padding-left: 2px; font-size: 10px; }
+  .seg-track { padding: 2px; gap: 2px; justify-content: flex-start; }
+  .seg-track .pill { padding: 4px 8px; font-size: 11px; }
   .pill { padding: 5px 10px; font-size: 11px; }
-  .play-actions { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
-  .btn-ski { margin-top: 0; min-width: 126px; padding: 8px 24px; font-size: 13px; }
+  .play-actions { flex-direction: column; align-items: center; gap: 5px; margin-top: 2px; }
+  .btn-ski { margin-top: 0; min-width: 144px; padding: 8px 28px; font-size: 13px; }
+  .mode-link { padding: 2px 6px; font-size: 12px; }
   .btn-multi-toggle { padding: 6px 12px; font-size: 11px; }
   .mp-panel { padding: 10px 12px; gap: 7px; margin-top: 2px; max-width: min(94vw, 540px); }
-  .menu-bottom { margin-top: 6px; flex-direction: row; justify-content: center; gap: 8px; }
 
   #hud { padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)); }
   .hud-actions { gap: 5px; }

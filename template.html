@@ -24,48 +24,62 @@
 
     <!-- MENU SOBRE -->
     <section id="menu" aria-label="Menu principal">
-      <div class="menu-top-spacer"></div>
+      <header class="menu-top">
+        <button type="button" class="profile-chip" id="btn-profile" title="Changer de pseudo">
+          <span class="prof-name" id="menu-prof-name">Skieur</span>
+          <span class="prof-code num" id="menu-prof-code">#------</span>
+          <span class="chip-sep" aria-hidden="true"></span>
+          <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
+          <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
+          <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
+          <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+        </button>
+
+        <nav class="menu-nav" aria-label="Navigation">
+          <button type="button" class="nav-link" id="btn-shop">Boutique · 0 pts</button>
+          <button type="button" class="nav-link" id="btn-friends">Amis</button>
+          <button type="button" class="nav-link" id="btn-settings">Réglages</button>
+          <button type="button" class="nav-link" id="btn-sound">Son : Activé</button>
+          <button type="button" class="nav-link hidden" id="btn-install">Installer l'app</button>
+        </nav>
+      </header>
 
       <div class="menu-center">
-        <h1 class="menu-title">VERTIGE</h1>
-        <p class="menu-sub">Ski libre en haute montagne</p>
-        <div class="profile-strip">
-          <button type="button" class="level-badge profile-btn" id="btn-profile" title="Changer de pseudo">
-            <span class="prof-name" id="menu-prof-name">Skieur</span>
-            <span class="prof-code num" id="menu-prof-code">#------</span>
-          </button>
-          <div class="level-badge" id="menu-level">
-            <span class="lvl-pill" id="menu-lvl-num">Niv. 1</span>
-            <span class="lvl-rank" id="menu-lvl-rank">Débutant</span>
-            <span class="lvl-bar"><span class="lvl-fill" id="menu-lvl-fill"></span></span>
-            <span class="lvl-xp num" id="menu-lvl-xp">0 / 450 XP</span>
+        <div class="menu-brand">
+          <h1 class="menu-title">VERTIGE</h1>
+          <p class="menu-sub">Ski libre en haute montagne</p>
+        </div>
+
+        <div class="menu-config">
+          <div class="cfg-row">
+            <span class="cfg-label">Piste</span>
+            <div class="seg-track" id="menu-maps" role="group" aria-label="Carte">
+              <button type="button" class="pill" data-map="0">Libre</button>
+              <button type="button" class="pill" data-map="1">Snowpark</button>
+              <button type="button" class="pill" data-map="2">Easy</button>
+              <button type="button" class="pill active" data-map="3">Normal</button>
+              <button type="button" class="pill" data-map="4">Hard</button>
+              <button type="button" class="pill" data-map="5">Extreme</button>
+            </div>
           </div>
-        </div>
-
-        <div class="theme-pills" id="menu-maps" role="group" aria-label="Carte">
-          <button type="button" class="pill" data-map="0">Libre</button>
-          <button type="button" class="pill" data-map="1">Snowpark</button>
-          <button type="button" class="pill" data-map="2">Easy</button>
-          <button type="button" class="pill active" data-map="3">Normal</button>
-          <button type="button" class="pill" data-map="4">Hard</button>
-          <button type="button" class="pill" data-map="5">Extreme</button>
-        </div>
-
-        <div class="theme-pills" id="menu-themes" role="group" aria-label="Thème visuel">
-          <button type="button" class="pill active" data-theme="0">Zénith</button>
-          <button type="button" class="pill" data-theme="1">Golden Hour</button>
-          <button type="button" class="pill" data-theme="2">Crépuscule</button>
-          <button type="button" class="pill" data-theme="3">Minuit</button>
-          <button type="button" class="pill" data-theme="4">Jour Blanc</button>
+          <div class="cfg-row">
+            <span class="cfg-label">Ambiance</span>
+            <div class="seg-track" id="menu-themes" role="group" aria-label="Thème visuel">
+              <button type="button" class="pill active" data-theme="0">Zénith</button>
+              <button type="button" class="pill" data-theme="1">Golden Hour</button>
+              <button type="button" class="pill" data-theme="2">Crépuscule</button>
+              <button type="button" class="pill" data-theme="3">Minuit</button>
+              <button type="button" class="pill" data-theme="4">Jour Blanc</button>
+            </div>
+          </div>
         </div>
 
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
           <div class="sub-actions">
-            <button type="button" class="mini-btn btn-multi-toggle" id="btn-race">Course (IA)</button>
-            <button type="button" class="mini-btn btn-multi-toggle" id="btn-shop">Boutique · 0 pts</button>
-            <button type="button" class="mini-btn btn-multi-toggle" id="btn-mp">Jouer à plusieurs</button>
-            <button type="button" class="mini-btn btn-multi-toggle" id="btn-friends">Amis</button>
+            <button type="button" class="mode-link" id="btn-race">Course (IA)</button>
+            <span class="mode-sep" aria-hidden="true">·</span>
+            <button type="button" class="mode-link" id="btn-mp">Jouer à plusieurs</button>
           </div>
         </div>
 
@@ -129,11 +143,6 @@
       </div>
 
       <footer class="menu-bottom">
-        <div class="menu-settings">
-          <button type="button" class="mini-btn" id="btn-settings">Réglages</button>
-          <button type="button" class="mini-btn" id="btn-sound">Son : Activé</button>
-          <button type="button" class="mini-btn hidden" id="btn-install">Installer l'app</button>
-        </div>
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
       </footer>
     </section>
