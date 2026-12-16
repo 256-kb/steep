@@ -15,7 +15,7 @@ const AlpineSkier = (() => {
 
     for (let i = 0; i < segs; i++) {
       const b = i * 2;
-      indices.push(b, b + 2, b + 1, b + 2, b + 3, b + 1);
+      indices.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
     }
 
     const botCenter = verts.length / 6;
@@ -26,7 +26,7 @@ const AlpineSkier = (() => {
       verts.push(Math.cos(a) * rxBottom, yBottom, Math.sin(a) * rzBottom, 0, -1, 0);
     }
     for (let i = 0; i < segs; i++) {
-      indices.push(botCenter, botRingStart + i + 1, botRingStart + i);
+      indices.push(botCenter, botRingStart + i, botRingStart + i + 1);
     }
 
     const topCenter = verts.length / 6;
@@ -37,7 +37,7 @@ const AlpineSkier = (() => {
       verts.push(Math.cos(a) * rxTop, yTop, Math.sin(a) * rzTop, 0, 1, 0);
     }
     for (let i = 0; i < segs; i++) {
-      indices.push(topCenter, topRingStart + i, topRingStart + i + 1);
+      indices.push(topCenter, topRingStart + i + 1, topRingStart + i);
     }
 
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
@@ -61,7 +61,7 @@ const AlpineSkier = (() => {
       for (let s = 0; s < slices; s++) {
         const a = r * (slices + 1) + s;
         const b = a + slices + 1;
-        indices.push(a, b, a + 1, b, b + 1, a + 1);
+        indices.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };

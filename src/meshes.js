@@ -59,7 +59,7 @@ const AlpineMeshes = (() => {
         const p1 = [cx + c1 * rBottom, y0, cz + s1 * rBottom];
         const p2 = [cx + c1 * rTop, y1, cz + s1 * rTop];
         const p3 = [cx + c0 * rTop, y1, cz + s0 * rTop];
-        this.addQuad(p0, p1, p2, p3, col, spec, emissive);
+        this.addQuad(p0, p3, p2, p1, col, spec, emissive);
       }
     }
 
