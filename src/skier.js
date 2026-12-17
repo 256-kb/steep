@@ -856,7 +856,6 @@ const AlpineSkier = (() => {
     }
     const accCrown = createNode('accCrown', mergeMeshes(crownParts), [0.96, 0.78, 0.22], 0.98);
     const accCape = createNode('accCape', mergeMeshes([
-      rotMeshX(makeBevelBox(0, -0.40, 0.10, 0.48, 0.84, 0.028, 0.010, W), 0.18),
       makeBevelBox(-0.25, 0.0, -0.12, 0.15, 0.095, 0.22, 0.026, goldT),
       makeBevelBox( 0.25, 0.0, -0.12, 0.15, 0.095, 0.22, 0.026, goldT),
       makeBevelBox(0, 0.02, 0.06, 0.40, 0.08, 0.12, 0.025, furT)
@@ -921,15 +920,116 @@ const AlpineSkier = (() => {
     ]), [0.14, 0.15, 0.18], 0.24);
     const accNinjaPack = createNode('accNinjaPack', mergeMeshes([
       translateMesh(makeTorus(0.160, 0.036, 16, 8, crimsonT), 0, 0.48, 0), // scarf collar
-      rotMeshZ(makeBevelBox(0.08, 0.36, 0.22, 0.065, 0.32, 0.020, 0.008, crimsonT), -0.35), // scarf tail
       rotMeshZ(makeCapsule(0.016, 0.012, -0.44, 0.52, 8, darkTrim), 0.52), // single katana
       translateMesh(rotMeshZ(makeLimbMesh(0.040, 0.030, 0.040, 0.030, -0.01, 0.01, 10, goldT), 0.52), -0.20, 0.48, 0.17)
     ]), [0.14, 0.15, 0.18], 0.45);
 
+    // Dynamic Cloth Physics Helper (double-sided subdivided grid, spring-chain + wave + inertia)
+    function makeClothNode(name, rows, cols, wTop, wBot, len, color, spec, hemTint = W) {
+      const nVerts = rows * cols * 2;
+      const verts = new Float32Array(nVerts * 9);
+      const indices = [];
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
+          indices.push(a, d, b, b, d, e);
+          const f = rows * cols;
+          indices.push(f + a, f + b, f + d, f + b, f + e, f + d);
+        }
+      }
+      const node = createNode(name, { vertices: verts, indices: new Uint16Array(indices) }, color, spec);
+      node.dynamic = true;
+      node.cloth = {
+        rows, cols, wTop, wBot, len, segLen: len / (rows - 1), hemTint,
+        rx: new Float32Array(rows), ry: new Float32Array(rows), rz: new Float32Array(rows),
+        vx: new Float32Array(rows), vy: new Float32Array(rows), vz: new Float32Array(rows)
+      };
+      for (let r = 0; r < rows; r++) {
+        node.cloth.ry[r] = -r * node.cloth.segLen;
+        node.cloth.rz[r] = r * 0.015;
+      }
+      stepClothNode(node, 0.016, 0, 0.4, 0, 0, 0.2);
+      return node;
+    }
+
+    function stepClothNode(node, dt, t, windZ, windY, swayX, flutter) {
+      const cl = node.cloth;
+      if (!cl) return;
+      const h = Math.min(0.033, Math.max(0.004, dt || 0.016));
+      const { rows, cols, wTop, wBot, segLen, hemTint, rx, ry, rz, vx, vy, vz } = cl;
+      rx[0] = 0; ry[0] = 0; rz[0] = 0;
+      const damp = Math.exp(-5.8 * h);
+      for (let r = 1; r < rows; r++) {
+        const u = r / (rows - 1);
+        const wave = Math.sin(t * (7.5 + windZ * 0.9) - r * 0.92) * flutter * u;
+        const ax = swayX * u + Math.cos(t * 5.2 - r * 0.7) * flutter * 0.55 * u;
+        const ay = -9.8 + windY * u + Math.abs(wave) * 1.4;
+        const az = windZ * (0.65 + 0.65 * u) + wave * 1.35;
+        vx[r] = (vx[r] + ax * h) * damp;
+        vy[r] = (vy[r] + ay * h) * damp;
+        vz[r] = (vz[r] + az * h) * damp;
+        rx[r] += vx[r] * h;
+        ry[r] += vy[r] * h;
+        rz[r] += vz[r] * h;
+      }
+      // Distance & back-collision constraints
+      for (let iter = 0; iter < 3; iter++) {
+        for (let r = 1; r < rows; r++) {
+          const dx = rx[r] - rx[r - 1], dy = ry[r] - ry[r - 1], dz = rz[r] - rz[r - 1];
+          const d = Math.hypot(dx, dy, dz) || 0.001;
+          const diff = (d - segLen) / d;
+          rx[r] -= dx * diff;
+          ry[r] -= dy * diff;
+          rz[r] -= dz * diff;
+          if (rz[r] < 0.015) rz[r] = 0.015;
+        }
+      }
+      // Rebuild vertex positions, smooth normals, and hem tint
+      const verts = node.mesh.vertices;
+      const halfPts = rows * cols;
+      for (let r = 0; r < rows; r++) {
+        const u = r / (rows - 1);
+        const hw = (wTop + (wBot - wTop) * u) * 0.5;
+        const rPrev = Math.max(0, r - 1), rNext = Math.min(rows - 1, r + 1);
+        const ty = ry[rNext] - ry[rPrev], tz = rz[rNext] - rz[rPrev];
+        const tLen = Math.hypot(ty, tz) || 1;
+        const ny = tz / tLen, nz = -ty / tLen;
+        const tc = r >= rows - 2 ? hemTint : W;
+        const curl = Math.sin(t * 6.5 - r * 0.85) * 0.018 * flutter * u;
+        for (let c = 0; c < cols; c++) {
+          const cu = (c / (cols - 1)) * 2 - 1; // -1..1
+          const x = rx[r] + cu * hw;
+          const y = ry[r];
+          const z = rz[r] + Math.abs(cu) * 0.025 + cu * curl;
+          const idxF = (r * cols + c) * 9;
+          const idxB = (halfPts + r * cols + c) * 9;
+          verts[idxF] = x; verts[idxF + 1] = y; verts[idxF + 2] = z;
+          verts[idxF + 3] = 0; verts[idxF + 4] = ny; verts[idxF + 5] = nz;
+          verts[idxF + 6] = tc[0]; verts[idxF + 7] = tc[1]; verts[idxF + 8] = tc[2];
+          verts[idxB] = x; verts[idxB + 1] = y; verts[idxB + 2] = z;
+          verts[idxB + 3] = 0; verts[idxB + 4] = -ny; verts[idxB + 5] = -nz;
+          verts[idxB + 6] = tc[0]; verts[idxB + 7] = tc[1]; verts[idxB + 8] = tc[2];
+        }
+      }
+      if (node.vbo && node.gl) {
+        node.gl.bindBuffer(node.gl.ARRAY_BUFFER, node.vbo);
+        node.gl.bufferSubData(node.gl.ARRAY_BUFFER, 0, verts);
+      }
+    }
+
+    const accCapeCloth = makeClothNode('accCapeCloth', 8, 7, 0.38, 0.56, 0.86, [0.68, 0.10, 0.16], 0.28, goldT);
+    accCapeCloth.localPos = [0, 0.44, 0.14];
+
+    const accNinjaScarf = makeClothNode('accNinjaScarf', 7, 4, 0.068, 0.092, 0.58, [0.85, 0.16, 0.22], 0.24, [0.95, 0.28, 0.32]);
+    accNinjaScarf.localPos = [0.06, 0.47, 0.14];
+
+    const accVikingCloak = makeClothNode('accVikingCloak', 7, 6, 0.34, 0.44, 0.64, [0.24, 0.19, 0.16], 0.20, furT);
+    accVikingCloak.localPos = [0, 0.43, 0.13];
+
     for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead]) {
       n.hidden = true; n.goProHide = true; head.children.push(n);
     }
-    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accParkPack, accRacePack, accCyberPack, accVikingPack, accNinjaPack]) {
+    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accCapeCloth, accParkPack, accRacePack, accCyberPack, accVikingPack, accVikingCloak, accNinjaPack, accNinjaScarf]) {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
@@ -940,7 +1040,7 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, node.mesh.vertices, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, node.mesh.vertices, node.dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
       const ibo = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, node.mesh.indices, gl.STATIC_DRAW);
@@ -952,6 +1052,7 @@ const AlpineSkier = (() => {
       gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
       gl.bindVertexArray(null);
       node.vao = vao;
+      if (node.dynamic) { node.vbo = vbo; node.gl = gl; }
       node.indexCount = node.mesh.indices.length;
       allNodes.push(node);
       for (const ch of node.children) upload(ch);
@@ -1163,11 +1264,14 @@ const AlpineSkier = (() => {
         rPole.localRot     = [tPole, 0, 0];
       }
 
-      if (!accCape.hidden) {
-        const wind = AlpineMath.clamp(spd / 85, 0.06, 1.0) + (!state.grounded ? 0.32 : 0);
-        const targetFlap = wind * 0.58 + Math.sin(anim.idleTime * (5 + wind * 11)) * (0.06 + wind * 0.12);
-        anim.capeFlap = AlpineMath.damp(anim.capeFlap, targetFlap, 10, dt);
-        accCape.localRot = [anim.capeFlap, 0, -anim.edge * 0.18];
+      if (!accCapeCloth.hidden || !accNinjaScarf.hidden || !accVikingCloak.hidden) {
+        const windZ = AlpineMath.clamp(spd / 14, 0.25, 9.5) + (!state.grounded ? 1.8 : 0);
+        const windY = !state.grounded ? AlpineMath.clamp(-(state.vy || 0) * 0.35, -1.5, 5.0) : 0.0;
+        const swayX = -anim.edge * 2.2 - (state.steer || 0) * 1.4 - (state.airYawVel || 0) * 0.35;
+        const flutter = 0.25 + AlpineMath.clamp(spd / 55, 0, 1.35) + (!state.grounded ? 0.5 : 0);
+        if (!accCapeCloth.hidden) stepClothNode(accCapeCloth, dt, anim.idleTime, windZ, windY, swayX, flutter);
+        if (!accNinjaScarf.hidden) stepClothNode(accNinjaScarf, dt, anim.idleTime, windZ * 1.15, windY + 0.4, swayX * 1.25, flutter * 1.2);
+        if (!accVikingCloak.hidden) stepClothNode(accVikingCloak, dt, anim.idleTime, windZ * 0.85, windY * 0.8, swayX * 0.85, flutter * 0.8);
       }
     }
 
@@ -1221,10 +1325,10 @@ const AlpineSkier = (() => {
 
       const allAcc = [
         accPom, accRoll, accPilotHead, accPilotPack, accKabuto, accKatanas,
-        accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape,
+        accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape, accCapeCloth,
         accParkHead, accParkPack, accRaceHead, accRacePack,
-        accCyberHead, accCyberPack, accVikingHead, accVikingPack,
-        accNinjaHead, accNinjaPack
+        accCyberHead, accCyberPack, accVikingHead, accVikingPack, accVikingCloak,
+        accNinjaHead, accNinjaPack, accNinjaScarf
       ];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
@@ -1254,9 +1358,9 @@ const AlpineSkier = (() => {
         else if (m === 'cyber') { accCyberHead.hidden = false; accCyberPack.hidden = false; backpack.hidden = true; goggles.hidden = true; }
         else if (m === 'samourai') { accKabuto.hidden = false; accKatanas.hidden = false; backpack.hidden = true; }
         else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; face.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
-        else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; backpack.hidden = true; }
-        else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; backpack.hidden = true; }
-        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; backpack.hidden = true; }
+        else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; accVikingCloak.hidden = false; backpack.hidden = true; }
+        else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; accNinjaScarf.hidden = false; backpack.hidden = true; }
+        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; accCapeCloth.hidden = false; backpack.hidden = true; }
       }
       if (sk) {
         const sh = sk.shape || 'classic';
@@ -1339,9 +1443,9 @@ const AlpineSkier = (() => {
       rUpperArm.localRot = [0.14, -0.08, 0.26];
       lForearm.localRot  = [0.42, 0, 0];
       rForearm.localRot  = [0.38, 0, 0];
-      if (!accCape.hidden) {
-        accCape.localRot = [0.34 + Math.sin(t * 2.4) * 0.05, 0, 0.04];
-      }
+      if (!accCapeCloth.hidden) stepClothNode(accCapeCloth, 1 / 60, t, 3.6, 0.2, 0.12, 0.55);
+      if (!accNinjaScarf.hidden) stepClothNode(accNinjaScarf, 1 / 60, t, 4.2, 0.3, 0.18, 0.65);
+      if (!accVikingCloak.hidden) stepClothNode(accVikingCloak, 1 / 60, t, 3.2, 0.15, 0.10, 0.45);
     }
 
     return {
