@@ -504,15 +504,73 @@ const AlpineSkier = (() => {
     ]);
   }
 
-  function makeBootShinMesh() {
+  function makeLoft(rings, segs = 18) {
+    const verts = [], indices = [];
+    const nRings = rings.length;
+    for (let r = 0; r < nRings; r++) {
+      const cur = rings[r];
+      const prev = rings[Math.max(0, r - 1)];
+      const next = rings[Math.min(nRings - 1, r + 1)];
+      const dy = next.y - prev.y || 0.01;
+      const dr = ((next.rx + next.rz) - (prev.rx + prev.rz)) * 0.5;
+      const ny = -dr / (Math.hypot(dy, dr) || 1);
+      const t = cur.t || W;
+      const ox = cur.ox || 0, oz = cur.oz || 0;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const len = Math.hypot(ca, ny, sa) || 1;
+        pushV(verts, ca * cur.rx + ox, cur.y, sa * cur.rz + oz, ca / len, ny / len, sa / len, t);
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < nRings - 1; r++) {
+      for (let i = 0; i < segs; i++) {
+        const a = r * stride + i, b = a + stride;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const bot = rings[0];
+    const bc = verts.length / 9;
+    pushV(verts, bot.ox || 0, bot.y, bot.oz || 0, 0, -1, 0, bot.t || W);
+    for (let i = 0; i < segs; i++) indices.push(bc, i, i + 1);
+    const top = rings[nRings - 1];
+    const tc = verts.length / 9;
+    const tBase = (nRings - 1) * stride;
+    pushV(verts, top.ox || 0, top.y, top.oz || 0, 0, 1, 0, top.t || W);
+    for (let i = 0; i < segs; i++) indices.push(tc, tBase + i + 1, tBase + i);
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  function makeLowerPantMesh() {
+    const gaiter = [0.78, 0.80, 0.84];
+    return mergeMeshes([
+      makeLoft([
+        { y: -0.28, rx: 0.106, rz: 0.114, t: gaiter }, // snow gaiter cuff flaring over boot
+        { y: -0.18, rx: 0.098, rz: 0.104 },
+        { y: -0.05, rx: 0.102, rz: 0.108 },
+        { y:  0.03, rx: 0.100, rz: 0.104 }
+      ], 16)
+    ]);
+  }
+
+  function makeBootMesh() {
     const dark = [0.24, 0.26, 0.30], buckle = [1.18, 1.20, 1.24];
     return mergeMeshes([
-      makeLimbMesh(0.068, 0.078, 0.078, 0.086, -0.34, 0.02, 14, W),
-      makeBevelBox(0, -0.362, -0.055, 0.118, 0.100, 0.255, 0.024, W),
-      makeBevelBox(0, -0.405, -0.055, 0.122, 0.022, 0.260, 0.006, dark),
-      makeBevelBox(0, -0.255, -0.076, 0.098, 0.024, 0.030, 0.006, buckle),
-      makeBevelBox(0, -0.315, -0.086, 0.100, 0.022, 0.030, 0.006, buckle),
-      makeBevelBox(0, -0.18,  -0.010, 0.132, 0.036, 0.155, 0.010, dark)
+      makeBevelBox(0, -0.03, -0.015, 0.112, 0.10, 0.145, 0.022, W),    // boot cuff
+      makeBevelBox(0, -0.088, -0.055, 0.116, 0.088, 0.245, 0.024, W),   // boot shell
+      makeBevelBox(0, -0.128, -0.055, 0.120, 0.022, 0.252, 0.006, dark),// lugged sole
+      makeBevelBox(0, -0.025, -0.075, 0.096, 0.020, 0.026, 0.005, buckle),
+      makeBevelBox(0, -0.068, -0.085, 0.098, 0.020, 0.026, 0.005, buckle)
+    ]);
+  }
+
+  function makeGloveMesh() {
+    const palm = [0.85, 0.87, 0.90];
+    return mergeMeshes([
+      makeBevelBox(0, -0.028, -0.006, 0.078, 0.076, 0.088, 0.018, W), // padded back & fingers
+      makeBevelBox(0, -0.038, -0.026, 0.066, 0.052, 0.045, 0.012, palm), // palm grip
+      makeBevelBox(0.038, -0.018, -0.022, 0.030, 0.046, 0.034, 0.010, palm) // thumb
     ]);
   }
 
@@ -540,104 +598,172 @@ const AlpineSkier = (() => {
     const poleCol    = [0.76, 0.80, 0.85];
     const lampCol    = [0.95, 0.96, 0.98];
 
-    const beltMetal = [1.22, 1.24, 1.28], darkTrim = [0.22, 0.24, 0.28], panelShade = [0.82, 0.84, 0.88];
+    const beltMetal = [1.22, 1.24, 1.28], darkTrim = [0.22, 0.24, 0.28], panelShade = [0.84, 0.86, 0.90];
     const root     = createNode('pelvis',    mergeMeshes([
-      makeLimbMesh(0.175, 0.125, 0.188, 0.130, -0.09, 0.11, 16, W),
-      makeTorus(0.156, 0.022, 18, 8, darkTrim),
-      makeBevelBox(0, 0.078, -0.135, 0.068, 0.042, 0.022, 0.006, beltMetal)
+      makeLoft([
+        { y: -0.09, rx: 0.195, rz: 0.140 },
+        { y:  0.00, rx: 0.205, rz: 0.145, oz: 0.006 },
+        { y:  0.10, rx: 0.188, rz: 0.132 }
+      ], 18),
+      makeTorus(0.158, 0.020, 18, 8, darkTrim),
+      makeBevelBox(0, 0.075, -0.136, 0.068, 0.042, 0.020, 0.006, beltMetal)
     ]), pantsCol, 0.14);
+
     const torso    = createNode('torso',     mergeMeshes([
-      makeLimbMesh(0.178, 0.118, 0.218, 0.136, 0.0, 0.50, 16, W),
-      makeDomeMesh(0.088, 0.065, 0.055, 0.44, 6, 10, panelShade), // shoulder contour
-      makeBevelBox(-0.14, 0.26, -0.01, 0.095, 0.36, 0.18, 0.025, panelShade), // sculpted side panel L
-      makeBevelBox( 0.14, 0.26, -0.01, 0.095, 0.36, 0.18, 0.025, panelShade)  // sculpted side panel R
+      makeLoft([
+        { y: -0.05, rx: 0.198, rz: 0.136 }, // jacket hem overlapping pants
+        { y:  0.04, rx: 0.178, rz: 0.120 }, // waist
+        { y:  0.20, rx: 0.196, rz: 0.128, oz: -0.008 }, // ribcage
+        { y:  0.37, rx: 0.228, rz: 0.138, oz: -0.012 }, // broad chest / lats
+        { y:  0.47, rx: 0.195, rz: 0.118 }, // trapezius / shoulders
+        { y:  0.51, rx: 0.112, rz: 0.094 }  // neck base
+      ], 18),
+      makeBevelBox(-0.145, 0.25, -0.01, 0.082, 0.34, 0.165, 0.024, panelShade),
+      makeBevelBox( 0.145, 0.25, -0.01, 0.082, 0.34, 0.165, 0.024, panelShade)
     ]), jacketCol, 0.18);
+
     const collar   = createNode('collar',    mergeMeshes([
-      makeLimbMesh(0.212, 0.132, 0.150, 0.110, 0.41, 0.54, 16, W),
-      makeTorus(0.138, 0.024, 16, 8, W),
-      makeBevelBox(0, 0.25, -0.130, 0.028, 0.43, 0.018, 0.006, beltMetal), // waterproof zip
-      makeBevelBox(-0.105, 0.33, -0.124, 0.072, 0.060, 0.016, 0.005, W),  // chest pocket L
-      makeBevelBox( 0.105, 0.33, -0.124, 0.072, 0.060, 0.016, 0.005, W)   // chest pocket R
+      makeLoft([
+        { y: 0.43, rx: 0.165, rz: 0.115 },
+        { y: 0.53, rx: 0.135, rz: 0.105 }
+      ], 16),
+      makeBevelBox(0, 0.24, -0.132, 0.026, 0.44, 0.016, 0.005, beltMetal), // waterproof zip
+      makeBevelBox(-0.105, 0.33, -0.128, 0.072, 0.058, 0.015, 0.005, W),
+      makeBevelBox( 0.105, 0.33, -0.128, 0.072, 0.058, 0.015, 0.005, W)
     ]), trimCol, 0.22);
+
+    // Ergonomic flat-backed freeride backpack (wedge profile, NO egg/ball)
     const backpack = createNode('backpack',  mergeMeshes([
-      makeDomeMesh(0.155, 0.215, 0.105, 0.28, 10, 14, W),
-      makeBevelBox(0, 0.35, 0.09, 0.22, 0.032, 0.036, 0.008, darkTrim),
-      makeBevelBox(0, 0.19, 0.09, 0.24, 0.032, 0.036, 0.008, darkTrim),
-      makeBevelBox(0, 0.28, 0.16, 0.14, 0.14, 0.03, 0.010, panelShade)
+      makeBevelBox(0, 0.27, 0.095, 0.26, 0.38, 0.115, 0.036, W),
+      makeBevelBox(0, 0.36, 0.145, 0.22, 0.16, 0.045, 0.020, panelShade),
+      makeBevelBox(0, 0.35, 0.155, 0.24, 0.026, 0.024, 0.006, darkTrim),
+      makeBevelBox(0, 0.19, 0.155, 0.24, 0.026, 0.024, 0.006, darkTrim),
+      makeBevelBox(-0.11, 0.28, -0.02, 0.042, 0.36, 0.18, 0.012, darkTrim), // shoulder strap L
+      makeBevelBox( 0.11, 0.28, -0.02, 0.042, 0.36, 0.18, 0.012, darkTrim)  // shoulder strap R
     ]), packCol, 0.18);
+
+    // Sculpted ski helmet shell + ear pads + vents (sits on human head/face, NOT a bowling ball)
     const head     = createNode('head',      mergeMeshes([
-      makeDomeMesh(0.140, 0.150, 0.150, 0.13, 12, 18, W),
-      makeBevelBox(0, 0.175, -0.125, 0.165, 0.020, 0.062, 0.007, panelShade),
-      makeBevelBox(-0.045, 0.268, -0.02, 0.026, 0.012, 0.10, 0.004, darkTrim), // vent L
-      makeBevelBox( 0.045, 0.268, -0.02, 0.026, 0.012, 0.10, 0.004, darkTrim)  // vent R
+      makeLoft([
+        { y: 0.09, rx: 0.128, rz: 0.138, oz: 0.010 },
+        { y: 0.16, rx: 0.138, rz: 0.148, oz: 0.004 },
+        { y: 0.23, rx: 0.128, rz: 0.136 },
+        { y: 0.28, rx: 0.072, rz: 0.078 }
+      ], 18),
+      makeBevelBox(-0.132, 0.105, 0.015, 0.028, 0.088, 0.072, 0.012, darkTrim), // ear pad L
+      makeBevelBox( 0.132, 0.105, 0.015, 0.028, 0.088, 0.072, 0.012, darkTrim), // ear pad R
+      makeBevelBox(0, 0.182, -0.126, 0.165, 0.018, 0.056, 0.006, panelShade),   // helmet brow
+      makeBevelBox(-0.045, 0.268, -0.01, 0.024, 0.010, 0.095, 0.004, darkTrim),
+      makeBevelBox( 0.045, 0.268, -0.01, 0.024, 0.010, 0.095, 0.004, darkTrim)
     ]), helmetCol, 0.58);
+
+    // Human neck + jawline + lower face under the helmet
+    const face     = createNode('face',      mergeMeshes([
+      makeLoft([
+        { y: -0.03, rx: 0.068, rz: 0.068 }, // neck
+        { y:  0.04, rx: 0.078, rz: 0.088, oz: -0.012 }, // jaw / chin
+        { y:  0.12, rx: 0.104, rz: 0.114, oz: -0.008 }, // cheeks / nose
+        { y:  0.17, rx: 0.102, rz: 0.110 }
+      ], 16),
+      makeBevelBox(0, 0.01, 0.0, 0.165, 0.075, 0.185, 0.025, darkTrim) // neck gaiter collar
+    ]), [0.84, 0.68, 0.56], 0.16);
+
     const goggles  = createNode('goggles',   mergeMeshes([
-      makeDomeMesh(0.118, 0.056, 0.060, 0.135, 8, 14, [1.18, 1.18, 1.22]), // reflective lens
-      translateMesh(rotMeshX(makeTorus(0.142, 0.018, 18, 8, darkTrim), 0.0), 0, 0.135, 0.105) // wrap strap
+      makeBevelBox(0, 0.135, -0.015, 0.195, 0.062, 0.048, 0.018, [1.18, 1.18, 1.22]),
+      translateMesh(makeTorus(0.136, 0.016, 18, 8, darkTrim), 0, 0.135, 0.108)
     ]), goggleCol, 0.96);
+
     const headlamp = createNode('headlamp',  mergeMeshes([
-      makeBevelBox(0, 0.205, -0.142, 0.068, 0.040, 0.036, 0.010, darkTrim),
-      makeDomeMesh(0.021, 0.021, 0.015, 0.205, 8, 10, [1.4, 1.4, 1.4])
+      makeBevelBox(0, 0.208, -0.142, 0.064, 0.036, 0.032, 0.010, darkTrim),
+      makeDomeMesh(0.018, 0.018, 0.012, 0.208, 8, 10, [1.4, 1.4, 1.4])
     ]), lampCol, 0.92);
 
-    const cuffT = [0.28, 0.30, 0.34], palmT = [0.82, 0.84, 0.88];
-    const mkArm = () => mergeMeshes([
-      makeLimbMesh(0.062, 0.062, 0.075, 0.075, -0.27, 0.02, 14, W),
-      makeDomeMesh(0.074, 0.055, 0.074, 0.01, 6, 12, panelShade)
-    ]);
+    // Sculpted jacket sleeves (upper arm + forearm) + separate padded gloves
+    const mkArm = () => makeLoft([
+      { y: -0.26, rx: 0.064, rz: 0.066 },
+      { y: -0.12, rx: 0.072, rz: 0.074 },
+      { y:  0.00, rx: 0.082, rz: 0.084 },
+      { y:  0.04, rx: 0.068, rz: 0.070 }
+    ], 14);
     const mkFore = () => mergeMeshes([
-      makeLimbMesh(0.046, 0.046, 0.058, 0.058, -0.22, 0.02, 14, W),
-      makeCapsule(0.056, 0.058, -0.21, -0.16, 12, cuffT), // glove gauntlet cuff
-      makeDomeMesh(0.048, 0.052, 0.054, -0.25, 8, 12, palmT) // padded ski glove
+      makeLoft([
+        { y: -0.20, rx: 0.056, rz: 0.058 },
+        { y: -0.10, rx: 0.062, rz: 0.064 },
+        { y:  0.02, rx: 0.064, rz: 0.066 }
+      ], 14),
+      makeBevelBox(0, -0.19, 0, 0.112, 0.028, 0.116, 0.008, darkTrim) // wrist cuff strap
     ]);
     const lUpperArm = createNode('lUpperArm', mkArm(), jacketCol, 0.18);
-    const lForearm  = createNode('lForearm',  mkFore(), gloveCol, 0.26);
+    const lForearm  = createNode('lForearm',  mkFore(), jacketCol, 0.18);
+    const lGlove    = createNode('lGlove',    makeGloveMesh(), gloveCol, 0.26);
     const lPole     = createNode('lPole',     makePoleMesh(), poleCol, 0.82);
 
     const rUpperArm = createNode('rUpperArm', mkArm(), jacketCol, 0.18);
-    const rForearm  = createNode('rForearm',  mkFore(), gloveCol, 0.26);
+    const rForearm  = createNode('rForearm',  mkFore(), jacketCol, 0.18);
+    const rGlove    = createNode('rGlove',    makeGloveMesh(), gloveCol, 0.26);
     const rPole     = createNode('rPole',     makePoleMesh(), poleCol, 0.82);
 
-    const lThigh = createNode('lThigh', makeLimbMesh(0.076, 0.082, 0.094, 0.098, -0.39, 0.02, 14, W), pantsCol, 0.14);
-    const lShin  = createNode('lShin',  makeBootShinMesh(), bootCol, 0.46);
+    // Baggy insulated ski/snowboard pants (thigh + lower pant) + separate alpine ski boots
+    const mkThigh = (side) => mergeMeshes([
+      makeLoft([
+        { y: -0.39, rx: 0.098, rz: 0.102 },
+        { y: -0.20, rx: 0.112, rz: 0.116 },
+        { y: -0.04, rx: 0.124, rz: 0.126 },
+        { y:  0.04, rx: 0.116, rz: 0.118 }
+      ], 16),
+      makeBevelBox(side * 0.102, -0.18, 0.0, 0.036, 0.135, 0.105, 0.012, panelShade), // cargo pocket
+      makeBevelBox(0, -0.36, -0.088, 0.118, 0.088, 0.032, 0.012, panelShade) // articulated knee pad
+    ]);
+    const lThigh = createNode('lThigh', mkThigh(-1), pantsCol, 0.14);
+    const lShin  = createNode('lShin',  makeLowerPantMesh(), pantsCol, 0.14);
+    const lBoot  = createNode('lBoot',  makeBootMesh(), bootCol, 0.48);
     const lSki   = createNode('lSki',   makeSkiMesh(), skiCol, 0.65);
 
-    const rThigh = createNode('rThigh', makeLimbMesh(0.076, 0.082, 0.094, 0.098, -0.39, 0.02, 14, W), pantsCol, 0.14);
-    const rShin  = createNode('rShin',  makeBootShinMesh(), bootCol, 0.46);
+    const rThigh = createNode('rThigh', mkThigh(1), pantsCol, 0.14);
+    const rShin  = createNode('rShin',  makeLowerPantMesh(), pantsCol, 0.14);
+    const rBoot  = createNode('rBoot',  makeBootMesh(), bootCol, 0.48);
     const rSki   = createNode('rSki',   makeSkiMesh(), skiCol, 0.65);
 
     root.children.push(torso, lThigh, rThigh);
     torso.localPos = [0, 0.09, 0];
     torso.children.push(collar, backpack, head, lUpperArm, rUpperArm);
 
-    backpack.localPos = [0, 0, 0.11];
-    head.localPos = [0, 0.54, -0.01];
+    backpack.localPos = [0, 0, 0.10];
+    head.localPos = [0, 0.53, -0.01];
     goggles.localPos = [0, 0, -0.105];
-    head.children.push(goggles, headlamp);
+    head.children.push(face, goggles, headlamp);
 
-    lUpperArm.localPos = [-0.23, 0.45, 0];
+    lUpperArm.localPos = [-0.23, 0.44, 0];
     lUpperArm.children.push(lForearm);
-    lForearm.localPos = [0, -0.26, 0];
-    lForearm.children.push(lPole);
-    lPole.localPos = [0, -0.22, -0.03];
+    lForearm.localPos = [0, -0.25, 0];
+    lForearm.children.push(lGlove);
+    lGlove.localPos = [0, -0.21, 0];
+    lGlove.children.push(lPole);
+    lPole.localPos = [0, -0.03, -0.03];
 
-    rUpperArm.localPos = [0.23, 0.45, 0];
+    rUpperArm.localPos = [0.23, 0.44, 0];
     rUpperArm.children.push(rForearm);
-    rForearm.localPos = [0, -0.26, 0];
-    rForearm.children.push(rPole);
-    rPole.localPos = [0, -0.22, -0.03];
+    rForearm.localPos = [0, -0.25, 0];
+    rForearm.children.push(rGlove);
+    rGlove.localPos = [0, -0.21, 0];
+    rGlove.children.push(rPole);
+    rPole.localPos = [0, -0.03, -0.03];
 
-    lThigh.localPos = [-0.14, -0.04, 0];
+    lThigh.localPos = [-0.135, -0.04, 0];
     lThigh.children.push(lShin);
     lShin.localPos = [0, -0.38, 0];
-    lShin.children.push(lSki);
-    lSki.localPos = [0, -0.37, -0.03];
+    lShin.children.push(lBoot);
+    lBoot.localPos = [0, -0.27, 0];
+    lBoot.children.push(lSki);
+    lSki.localPos = [0, -0.10, -0.03];
 
-    rThigh.localPos = [0.14, -0.04, 0];
+    rThigh.localPos = [0.135, -0.04, 0];
     rThigh.children.push(rShin);
     rShin.localPos = [0, -0.38, 0];
-    rShin.children.push(rSki);
-    rSki.localPos = [0, -0.37, -0.03];
+    rShin.children.push(rBoot);
+    rBoot.localPos = [0, -0.27, 0];
+    rBoot.children.push(rSki);
+    rSki.localPos = [0, -0.10, -0.03];
 
     const lSkiAcc = createNode('lSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
@@ -806,7 +932,7 @@ const AlpineSkier = (() => {
     for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accParkPack, accRacePack, accCyberPack, accVikingPack, accNinjaPack]) {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
-    for (const n of [head, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
+    for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
 
     const allNodes = [];
     function upload(node) {
@@ -1102,6 +1228,7 @@ const AlpineSkier = (() => {
       ];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
+      face.hidden = false;
       goggles.hidden = false;
       headlamp.hidden = false;
 
@@ -1113,7 +1240,9 @@ const AlpineSkier = (() => {
 
       if (c) {
         torso.color = c.jacket; lUpperArm.color = c.jacket; rUpperArm.color = c.jacket;
+        lForearm.color = c.jacket; rForearm.color = c.jacket;
         root.color = c.pants; lThigh.color = c.pants; rThigh.color = c.pants;
+        lShin.color = c.pants; rShin.color = c.pants;
         head.color = c.helmet;
         goggles.color = lv >= 14 ? [0.95, 0.78, 0.26] : c.goggles;
 
@@ -1124,7 +1253,7 @@ const AlpineSkier = (() => {
         else if (m === 'pilote') { accPilotHead.hidden = false; accPilotPack.hidden = false; backpack.hidden = true; }
         else if (m === 'cyber') { accCyberHead.hidden = false; accCyberPack.hidden = false; backpack.hidden = true; goggles.hidden = true; }
         else if (m === 'samourai') { accKabuto.hidden = false; accKatanas.hidden = false; backpack.hidden = true; }
-        else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
+        else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; face.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
         else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; backpack.hidden = true; }
         else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; backpack.hidden = true; }
         else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; backpack.hidden = true; }
@@ -1159,6 +1288,7 @@ const AlpineSkier = (() => {
 
     function setTint(jacket, ski) {
       torso.color = jacket; lUpperArm.color = jacket; rUpperArm.color = jacket;
+      lForearm.color = jacket; rForearm.color = jacket;
       lSki.color = ski; rSki.color = ski;
       board.color = ski;
     }
