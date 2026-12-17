@@ -990,14 +990,19 @@ const AlpineShaders = (() => {
     void main() {
       if (uDoReproj == 0) {
         fragColor = texture(uColorTex, vUv);
+        gl_FragDepth = texture(uDepthTex, vUv).r;
         return;
       }
-      float d = texture(uDepthTex, vUv).r;
-      vec4 ndc = vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-      vec4 prev = uReprojMat * ndc;
-      vec2 pUv = (prev.xy / max(prev.w, 1e-5)) * 0.5 + 0.5;
-      pUv = clamp(pUv, vec2(0.001), vec2(0.999));
+      float d0 = texture(uDepthTex, vUv).r;
+      vec4 prev0 = uReprojMat * vec4(vUv * 2.0 - 1.0, d0 * 2.0 - 1.0, 1.0);
+      vec2 pUv0 = clamp((prev0.xy / max(prev0.w, 1e-5)) * 0.5 + 0.5, vec2(0.001), vec2(0.999));
+
+      float d1 = texture(uDepthTex, pUv0).r;
+      vec4 prev1 = uReprojMat * vec4(vUv * 2.0 - 1.0, d1 * 2.0 - 1.0, 1.0);
+      vec2 pUv = clamp((prev1.xy / max(prev1.w, 1e-5)) * 0.5 + 0.5, vec2(0.001), vec2(0.999));
+
       fragColor = texture(uColorTex, pUv);
+      gl_FragDepth = d1;
     }
   `.trimStart();
 

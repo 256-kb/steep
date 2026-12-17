@@ -367,10 +367,11 @@ const AlpineGame = (() => {
     function drawReprojPass(doReproj) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, cw, ch);
-      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.ALWAYS);
+      gl.depthMask(true);
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
-      gl.depthMask(false);
       gl.useProgram(progs.reproj);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, fgColorTex);
@@ -383,9 +384,10 @@ const AlpineGame = (() => {
       gl.bindVertexArray(fgVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
-      gl.depthMask(true);
-      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LESS);
       gl.enable(gl.CULL_FACE);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     }
 
     // Toroidal Clear & Continuous Ski Stamping Helpers
@@ -4136,28 +4138,6 @@ const AlpineGame = (() => {
       gl.bindVertexArray(null);
       gl.enable(gl.CULL_FACE);
 
-      // 2D. Sleek Articulated Skier
-      gl.useProgram(progs.skier);
-      gl.uniformMatrix4fv(U.skier.uViewProj, false, vpMat);
-      gl.uniformMatrix4fv(U.skier.uLightViewProj, false, lVpMat);
-      gl.uniform1i(U.skier.uShadowMap, 1);
-      gl.uniform3fv(U.skier.uCamPos, camPos);
-      gl.uniform3f(U.skier.uSunDir, sx, sy, sz);
-      gl.uniform3fv(U.skier.uSunColor, liveTheme.sunCol);
-      gl.uniform3fv(U.skier.uSkyAmbient, liveTheme.skyAmb);
-      gl.uniform3fv(U.skier.uGroundAmbient, liveTheme.groundAmb);
-      gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
-      gl.uniform1f(U.skier.uFogDensity, activeFog);
-      gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
-      gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
-      skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
-      for (const r of remotes.values()) {
-        if (!r.active) continue;
-        if (!r.hasSkin) r.model.setTint(r.col, r.ski);
-        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
-      }
-      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
-
       // 2D-sky. Early-Z Sky Dome (only shades pixels not covered by snow/mountains/trees!)
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(false);
@@ -4203,7 +4183,41 @@ const AlpineGame = (() => {
         gl.enable(gl.CULL_FACE);
       }
 
-      // 2E. Soft Powder Spray Particles (skipped completely in Turbo mode)
+        if (useFg) {
+          fgPrevVP.set(vpMat);
+          fgHasPrev = true;
+          fgPhase = 1;
+          drawReprojPass(false);
+        }
+      } else {
+        fgPhase = 0;
+        AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
+        drawReprojPass(true);
+      }
+
+      // 2D. Sleek Articulated Skier (rendered fresh EVERY frame — 0 ghosting, 0 latency!)
+      gl.useProgram(progs.skier);
+      gl.uniformMatrix4fv(U.skier.uViewProj, false, vpMat);
+      gl.uniformMatrix4fv(U.skier.uLightViewProj, false, lVpMat);
+      gl.uniform1i(U.skier.uShadowMap, 1);
+      gl.uniform3fv(U.skier.uCamPos, camPos);
+      gl.uniform3f(U.skier.uSunDir, sx, sy, sz);
+      gl.uniform3fv(U.skier.uSunColor, liveTheme.sunCol);
+      gl.uniform3fv(U.skier.uSkyAmbient, liveTheme.skyAmb);
+      gl.uniform3fv(U.skier.uGroundAmbient, liveTheme.groundAmb);
+      gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
+      gl.uniform1f(U.skier.uFogDensity, activeFog);
+      gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
+      skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
+      for (const r of remotes.values()) {
+        if (!r.active) continue;
+        if (!r.hasSkin) r.model.setTint(r.col, r.ski);
+        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
+      }
+      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
+
+      // 2E. Soft Powder Spray Particles (rendered fresh EVERY frame)
       if (activeMaxParticles > 0) {
         gl.disable(gl.CULL_FACE);
         gl.enable(gl.BLEND);
@@ -4228,17 +4242,6 @@ const AlpineGame = (() => {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
-      }
-        if (useFg) {
-          fgPrevVP.set(vpMat);
-          fgHasPrev = true;
-          fgPhase = 1;
-          drawReprojPass(false);
-        }
-      } else {
-        fgPhase = 0;
-        AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
-        drawReprojPass(true);
       }
 
       // Pseudos au-dessus des joueurs distants & bots IA
