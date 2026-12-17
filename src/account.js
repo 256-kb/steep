@@ -238,6 +238,33 @@ const AlpineAccount = (() => {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && currentToken() && pushTimer) push(true); });
   } catch (_) {}
 
+  async function adminCall(key, body) {
+    const base = httpBase();
+    if (!base) return { ok: false, error: 'offline' };
+    try {
+      const r = await fetch(base + '/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ key, ...(body || {}) })
+      });
+      const j = await r.json();
+      return j && typeof j === 'object' ? j : { ok: false, error: 'network' };
+    } catch (_) {
+      return { ok: false, error: 'network' };
+    }
+  }
+
+  function impersonate(res) {
+    if (!res || !res.ok || !res.token || !res.name) return false;
+    const lower = String(res.name).toLowerCase();
+    state.accounts[lower] = { name: res.name, token: res.token };
+    state.cur = lower;
+    persistState();
+    applyData(res);
+    reload();
+    return true;
+  }
+
   return {
     init,
     touch,
@@ -247,6 +274,8 @@ const AlpineAccount = (() => {
     switchTo,
     logout,
     forget,
+    adminCall,
+    impersonate,
     current: () => (state.cur && state.accounts[state.cur] ? state.accounts[state.cur].name : ''),
     list: () => Object.values(state.accounts).map((a) => a.name),
     isBusy: () => busy

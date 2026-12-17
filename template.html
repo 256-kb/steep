@@ -430,6 +430,61 @@
       </div>
     </div>
 
+    <!-- PANEL ADMIN CACHÉ (Ctrl+Alt+Shift+A ou 5 clics sur VERTIGE) -->
+    <div id="admin-modal" class="shop-modal hidden" role="dialog" aria-label="Administration">
+      <div class="shop-card adm-card">
+        <div class="shop-head">
+          <span class="settings-title">Administration</span>
+          <div class="shop-head-right">
+            <button type="button" class="mini-btn hidden" id="admin-lock">Verrouiller</button>
+            <button type="button" class="close-x" id="admin-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
+        </div>
+
+        <div id="admin-auth-view" class="adm-auth">
+          <p class="name-sub">Entre la clé administrateur configurée sur le Worker Cloudflare.</p>
+          <div class="name-form">
+            <input id="admin-key" class="mp-input name-input" type="password" maxlength="128" placeholder="Clé admin" autocomplete="off" spellcheck="false" />
+            <button type="button" class="mini-btn mp-primary" id="admin-unlock">Déverrouiller</button>
+          </div>
+          <div class="mp-status" id="admin-err"></div>
+        </div>
+
+        <div id="admin-panel-view" class="adm-body hidden">
+          <div class="adm-section">
+            <div class="adm-sec-title">Session actuelle (<span id="admin-me-label">Invité</span>)</div>
+            <div class="adm-row">
+              <input id="admin-pts-input" class="mp-input adm-num" type="number" min="0" max="999999999" placeholder="Points" />
+              <button type="button" class="mini-btn" id="admin-pts-set">Définir</button>
+              <button type="button" class="mini-btn" id="admin-pts-10k">+10 000</button>
+              <button type="button" class="mini-btn" id="admin-pts-100k">+100 000</button>
+            </div>
+            <div class="adm-row">
+              <button type="button" class="mini-btn mp-primary" id="admin-unlock-skins">Tous les skins</button>
+              <button type="button" class="mini-btn" id="admin-max-upg">Améliorations max</button>
+              <button type="button" class="mini-btn adm-danger" id="admin-reset-me">Réinitialiser</button>
+            </div>
+          </div>
+
+          <div class="adm-section">
+            <div class="adm-sec-head">
+              <span class="adm-sec-title">Comptes &amp; Classement</span>
+              <div class="adm-row">
+                <input id="admin-search" class="mp-input adm-search" type="text" placeholder="Filtrer pseudo / #UID" autocomplete="off" spellcheck="false" />
+                <button type="button" class="mini-btn" id="admin-refresh">Actualiser</button>
+              </div>
+            </div>
+            <div class="shop-tabs adm-tabs" id="admin-tabs">
+              <button type="button" class="pill active" data-atab="accounts">Comptes</button>
+              <button type="button" class="pill" data-atab="lb">Classement</button>
+            </div>
+            <div id="admin-list" class="adm-list"></div>
+          </div>
+          <div class="mp-status" id="admin-status"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">

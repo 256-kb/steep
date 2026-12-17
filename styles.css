@@ -2351,6 +2351,25 @@ body.touch-active .voice-btn {
   }
 }
 
+.adm-card { width: min(95vw, 680px); max-height: 90dvh; }
+.adm-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
+.adm-section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.adm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.adm-sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); }
+.adm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.adm-num { width: 125px; }
+.adm-search { width: 165px; }
+.adm-tabs { gap: 6px; }
+.adm-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.adm-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); flex-wrap: wrap; }
+.adm-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.adm-item-name { font-size: 13px; font-weight: 700; color: var(--ink); }
+.adm-item-meta { font-size: 11px; color: var(--ink-dim); }
+.adm-item-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.adm-danger { border-color: rgba(255, 95, 95, 0.4); color: #ffb3b3; }
+.adm-danger:hover { background: rgba(255, 80, 80, 0.25); border-color: rgba(255, 95, 95, 0.7); color: #fff; }
+
+
 
 
 

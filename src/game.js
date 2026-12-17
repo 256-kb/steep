@@ -2858,17 +2858,310 @@ const AlpineGame = (() => {
       }, 40);
     }
 
+    // ===== PANEL ADMIN CACHÉ =====
+    const ADM_KEY_STORAGE = 'vertige.adm.k';
+    const admEl = {
+      modal: document.getElementById('admin-modal'),
+      close: document.getElementById('admin-close'),
+      lock: document.getElementById('admin-lock'),
+      authView: document.getElementById('admin-auth-view'),
+      panelView: document.getElementById('admin-panel-view'),
+      keyInput: document.getElementById('admin-key'),
+      unlockBtn: document.getElementById('admin-unlock'),
+      err: document.getElementById('admin-err'),
+      meLabel: document.getElementById('admin-me-label'),
+      ptsInput: document.getElementById('admin-pts-input'),
+      ptsSet: document.getElementById('admin-pts-set'),
+      pts10k: document.getElementById('admin-pts-10k'),
+      pts100k: document.getElementById('admin-pts-100k'),
+      unlockSkins: document.getElementById('admin-unlock-skins'),
+      maxUpg: document.getElementById('admin-max-upg'),
+      resetMe: document.getElementById('admin-reset-me'),
+      search: document.getElementById('admin-search'),
+      refresh: document.getElementById('admin-refresh'),
+      tabs: document.getElementById('admin-tabs'),
+      list: document.getElementById('admin-list'),
+      status: document.getElementById('admin-status')
+    };
+    let admKey = '';
+    try { admKey = sessionStorage.getItem(ADM_KEY_STORAGE) || ''; } catch (_) {}
+    let admTab = 'accounts';
+    let admData = { accounts: [], lb: [] };
+
+    function admSetStatus(msg) {
+      if (admEl.status) admEl.status.textContent = msg || '';
+    }
+    function syncAfterAdmShopEdit() {
+      if (typeof renderShop === 'function') renderShop();
+      if (typeof updateBankHud === 'function') updateBankHud();
+      if (typeof rebuildSkier === 'function') rebuildSkier();
+      if (typeof AlpineSocial !== 'undefined') AlpineSocial.syncProfile();
+    }
+    function makeAllSkinsShop(baseShop) {
+      const s = baseShop && typeof baseShop === 'object' ? { ...baseShop } : { ...AlpineShop.getSave() };
+      s.ownedSkis = AlpineShop.SKI_SKINS.map(x => x.id);
+      s.ownedBoards = AlpineShop.BOARD_SKINS.map(x => x.id);
+      s.ownedChars = AlpineShop.CHAR_SKINS.map(x => x.id);
+      return s;
+    }
+    function renderAdmList() {
+      if (!admEl.list) return;
+      const q = (admEl.search ? admEl.search.value : '').trim().toLowerCase();
+      admEl.list.innerHTML = '';
+      const items = admTab === 'accounts' ? (admData.accounts || []) : (admData.lb || []);
+      const filtered = items.filter(it => {
+        if (!q) return true;
+        return String(it.name || '').toLowerCase().includes(q) || String(it.uid || '').toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'adm-item-meta';
+        empty.textContent = 'Aucun résultat.';
+        admEl.list.appendChild(empty);
+        return;
+      }
+      for (const it of filtered) {
+        const row = document.createElement('div');
+        row.className = 'adm-item';
+        const info = document.createElement('div');
+        info.className = 'adm-item-info';
+        const nm = document.createElement('div');
+        nm.className = 'adm-item-name';
+        nm.textContent = `${it.name || 'Skieur'} (#${it.uid || '?'})`;
+        const meta = document.createElement('div');
+        meta.className = 'adm-item-meta num';
+        meta.textContent = admTab === 'accounts'
+          ? `${(it.totalPts || 0).toLocaleString('fr-FR')} pts · ${it.skinsCount || 0} skins`
+          : `${(it.pts || 0).toLocaleString('fr-FR')} pts · Niv. ${it.plv || 1}${it.online ? ' · En ligne' : ''}`;
+        info.appendChild(nm);
+        info.appendChild(meta);
+
+        const acts = document.createElement('div');
+        acts.className = 'adm-item-acts';
+        if (admTab === 'accounts') {
+          const btnLogin = document.createElement('button');
+          btnLogin.type = 'button';
+          btnLogin.className = 'mini-btn mp-primary';
+          btnLogin.textContent = 'Se connecter';
+          btnLogin.addEventListener('click', async () => {
+            admSetStatus(`Connexion à ${it.name}…`);
+            const r = await AlpineAccount.adminCall(admKey, { action: 'impersonate', name: it.name });
+            if (!r || !r.ok) { admSetStatus('Erreur : ' + (r && r.error || 'échec')); return; }
+            AlpineAccount.impersonate(r);
+          });
+
+          const btn10k = document.createElement('button');
+          btn10k.type = 'button';
+          btn10k.className = 'mini-btn';
+          btn10k.textContent = '+10k pts';
+          btn10k.addEventListener('click', async () => {
+            const rImp = await AlpineAccount.adminCall(admKey, { action: 'impersonate', name: it.name });
+            if (!rImp || !rImp.ok) return;
+            const sh = (rImp.save && rImp.save.shop) ? { ...rImp.save.shop } : { ...AlpineShop.getSave(), ownedSkis: ['alpin'], ownedBoards: ['sb_freeride'], ownedChars: ['terracotta'] };
+            sh.bank = Math.max(0, Math.floor(Number(sh.bank) || 0)) + 10000;
+            sh.totalPts = Math.max(sh.bank, Math.floor(Number(sh.totalPts) || 0) + 10000);
+            const rUpd = await AlpineAccount.adminCall(admKey, { action: 'update_save', name: it.name, shop: sh });
+            if (rUpd && rUpd.ok) { admSetStatus(`+10 000 pts ajoutés à ${it.name}.`); refreshAdmList(); }
+          });
+
+          const btnSkins = document.createElement('button');
+          btnSkins.type = 'button';
+          btnSkins.className = 'mini-btn';
+          btnSkins.textContent = 'Tous skins';
+          btnSkins.addEventListener('click', async () => {
+            const rImp = await AlpineAccount.adminCall(admKey, { action: 'impersonate', name: it.name });
+            if (!rImp || !rImp.ok) return;
+            const sh = makeAllSkinsShop(rImp.save && rImp.save.shop);
+            const rUpd = await AlpineAccount.adminCall(admKey, { action: 'update_save', name: it.name, shop: sh });
+            if (rUpd && rUpd.ok) { admSetStatus(`Tous les skins débloqués pour ${it.name}.`); refreshAdmList(); }
+          });
+
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'mini-btn adm-danger';
+          btnDel.textContent = 'Suppr.';
+          btnDel.addEventListener('click', async () => {
+            if (!confirm(`Supprimer définitivement le compte "${it.name}" (#${it.uid}) ?`)) return;
+            const r = await AlpineAccount.adminCall(admKey, { action: 'delete_account', name: it.name });
+            if (r && r.ok) { admSetStatus(`Compte ${it.name} supprimé.`); refreshAdmList(); }
+            else admSetStatus('Erreur : ' + (r && r.error || 'échec'));
+          });
+
+          acts.append(btnLogin, btn10k, btnSkins, btnDel);
+        } else {
+          const btnDelLb = document.createElement('button');
+          btnDelLb.type = 'button';
+          btnDelLb.className = 'mini-btn adm-danger';
+          btnDelLb.textContent = 'Retirer du classement';
+          btnDelLb.addEventListener('click', async () => {
+            if (!confirm(`Retirer "${it.name}" (#${it.uid}) du classement ?`)) return;
+            const r = await AlpineAccount.adminCall(admKey, { action: 'delete_lb', uid: it.uid });
+            if (r && r.ok) { admSetStatus(`${it.name} retiré du classement.`); refreshAdmList(); }
+          });
+          acts.appendChild(btnDelLb);
+        }
+        row.append(info, acts);
+        admEl.list.appendChild(row);
+      }
+    }
+    async function refreshAdmList() {
+      if (!admKey) return;
+      admSetStatus('Chargement…');
+      const r = await AlpineAccount.adminCall(admKey, { action: 'list' });
+      if (!r || !r.ok) {
+        if (r && (r.error === 'bad_admin_key' || r.error === 'admin_not_configured')) {
+          admKey = '';
+          try { sessionStorage.removeItem(ADM_KEY_STORAGE); } catch (_) {}
+          showAdmView(false);
+          if (admEl.err) admEl.err.textContent = r.error === 'admin_not_configured'
+            ? 'Variable ADMIN_KEY absente sur le Worker Cloudflare.'
+            : 'Clé admin invalide.';
+        } else {
+          admSetStatus('Erreur réseau / serveur.');
+        }
+        return;
+      }
+      admData = { accounts: r.accounts || [], lb: r.lb || [] };
+      admSetStatus(`${admData.accounts.length} comptes · ${admData.lb.length} au classement · ${r.online || 0} en ligne`);
+      renderAdmList();
+    }
+    function showAdmView(unlocked) {
+      if (admEl.authView) admEl.authView.classList.toggle('hidden', unlocked);
+      if (admEl.panelView) admEl.panelView.classList.toggle('hidden', !unlocked);
+      if (admEl.lock) admEl.lock.classList.toggle('hidden', !unlocked);
+      if (unlocked && admEl.meLabel) {
+        const cur = typeof AlpineAccount !== 'undefined' ? AlpineAccount.current() : '';
+        admEl.meLabel.textContent = cur || `Invité (${AlpineSocial.getName()})`;
+      }
+    }
+    function openAdminModal() {
+      if (!admEl.modal) return;
+      if (admEl.err) admEl.err.textContent = '';
+      admSetStatus('');
+      admEl.modal.classList.remove('hidden');
+      if (admKey) {
+        showAdmView(true);
+        refreshAdmList();
+      } else {
+        showAdmView(false);
+        if (admEl.keyInput) { admEl.keyInput.value = ''; setTimeout(() => admEl.keyInput.focus(), 40); }
+      }
+    }
+    async function unlockAdmin() {
+      const k = admEl.keyInput ? admEl.keyInput.value : '';
+      if (!k) { if (admEl.err) admEl.err.textContent = 'Entre la clé admin.'; return; }
+      if (admEl.err) admEl.err.textContent = 'Vérification…';
+      const r = await AlpineAccount.adminCall(k, { action: 'ping' });
+      if (!r || !r.ok) {
+        if (admEl.err) {
+          if (r && r.error === 'admin_not_configured') admEl.err.textContent = 'ADMIN_KEY non configurée sur le Worker Cloudflare.';
+          else if (r && r.error === 'bad_admin_key') admEl.err.textContent = 'Clé admin incorrecte.';
+          else admEl.err.textContent = 'Serveur injoignable.';
+        }
+        return;
+      }
+      admKey = k;
+      try { sessionStorage.setItem(ADM_KEY_STORAGE, k); } catch (_) {}
+      if (admEl.err) admEl.err.textContent = '';
+      showAdmView(true);
+      refreshAdmList();
+    }
+
+    if (admEl.close) admEl.close.addEventListener('click', () => admEl.modal.classList.add('hidden'));
+    if (admEl.lock) admEl.lock.addEventListener('click', () => {
+      admKey = '';
+      try { sessionStorage.removeItem(ADM_KEY_STORAGE); } catch (_) {}
+      showAdmView(false);
+    });
+    if (admEl.unlockBtn) admEl.unlockBtn.addEventListener('click', unlockAdmin);
+    if (admEl.keyInput) admEl.keyInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') unlockAdmin();
+    });
+    if (admEl.search) admEl.search.addEventListener('input', renderAdmList);
+    if (admEl.refresh) admEl.refresh.addEventListener('click', refreshAdmList);
+    if (admEl.tabs) {
+      admEl.tabs.querySelectorAll('[data-atab]').forEach(b => {
+        b.addEventListener('click', () => {
+          admTab = b.dataset.atab || 'accounts';
+          admEl.tabs.querySelectorAll('[data-atab]').forEach(x => x.classList.toggle('active', x === b));
+          renderAdmList();
+        });
+      });
+    }
+    if (admEl.ptsSet) admEl.ptsSet.addEventListener('click', () => {
+      const v = Math.max(0, Math.min(999999999, Math.floor(Number(admEl.ptsInput && admEl.ptsInput.value) || 0)));
+      AlpineShop.adminMutate(s => { s.bank = v; s.totalPts = Math.max(s.totalPts || 0, v); });
+      syncAfterAdmShopEdit();
+      admSetStatus(`Points définis à ${v.toLocaleString('fr-FR')} pts.`);
+    });
+    if (admEl.pts10k) admEl.pts10k.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => { s.bank += 10000; s.totalPts += 10000; });
+      syncAfterAdmShopEdit();
+      admSetStatus('+10 000 pts ajoutés.');
+    });
+    if (admEl.pts100k) admEl.pts100k.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => { s.bank += 100000; s.totalPts += 100000; });
+      syncAfterAdmShopEdit();
+      admSetStatus('+100 000 pts ajoutés.');
+    });
+    if (admEl.unlockSkins) admEl.unlockSkins.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => {
+        s.ownedSkis = AlpineShop.SKI_SKINS.map(x => x.id);
+        s.ownedBoards = AlpineShop.BOARD_SKINS.map(x => x.id);
+        s.ownedChars = AlpineShop.CHAR_SKINS.map(x => x.id);
+      });
+      syncAfterAdmShopEdit();
+      admSetStatus('Tous les skins débloqués.');
+    });
+    if (admEl.maxUpg) admEl.maxUpg.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => {
+        if (!s.upg) s.upg = {};
+        for (const u of AlpineShop.UPGRADES) s.upg[u.id] = u.costs.length;
+      });
+      syncAfterAdmShopEdit();
+      admSetStatus('Toutes les améliorations au maximum.');
+    });
+    if (admEl.resetMe) admEl.resetMe.addEventListener('click', () => {
+      if (!confirm('Réinitialiser points, skins et améliorations de cette session ?')) return;
+      AlpineShop.adminMutate(s => {
+        s.bank = 0; s.totalPts = 0; s.xp = 0;
+        s.ownedSkis = ['alpin']; s.ownedBoards = ['sb_freeride']; s.ownedChars = ['terracotta'];
+        s.ski = 'alpin'; s.board = 'sb_freeride'; s.char = 'terracotta';
+        for (const k of Object.keys(s.upg || {})) s.upg[k] = 0;
+      });
+      syncAfterAdmShopEdit();
+      admSetStatus('Session réinitialisée.');
+    });
+    // 5 clics rapides sur le titre VERTIGE comme raccourci secours
+    const menuTitleEl = document.querySelector('.menu-title');
+    if (menuTitleEl) {
+      let titleClicks = 0, titleTimer = 0;
+      menuTitleEl.addEventListener('click', () => {
+        titleClicks++;
+        clearTimeout(titleTimer);
+        titleTimer = setTimeout(() => { titleClicks = 0; }, 1200);
+        if (titleClicks >= 5) { titleClicks = 0; openAdminModal(); }
+      });
+    }
+
     window.addEventListener('keydown', (e) => {
       if (e.key === '²' || e.code === 'Backquote') {
         e.preventDefault();
         e.stopImmediatePropagation();
         instantCloseGame();
       }
+      if (e.ctrlKey && e.altKey && e.shiftKey && ((e.key && e.key.toLowerCase() === 'a') || e.code === 'KeyA')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openAdminModal();
+      }
     }, true);
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         if (commEl.input && document.activeElement === commEl.input) return;
+        if (admEl.modal && !admEl.modal.classList.contains('hidden')) { admEl.modal.classList.add('hidden'); return; }
         if (!setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
         if (!shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
         if (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
@@ -2885,6 +3178,7 @@ const AlpineGame = (() => {
       keys.add(e.code);
 
       if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
+          (admEl.modal && !admEl.modal.classList.contains('hidden')) ||
           (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) ||
           (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) ||
           (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) ||

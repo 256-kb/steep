@@ -355,10 +355,23 @@ const AlpineShop = (() => {
     return null;
   }
 
+  function adminMutate(fn) {
+    if (typeof fn === 'function') fn(save);
+    if (!Number.isFinite(save.bank) || save.bank < 0) save.bank = 0;
+    save.bank = Math.floor(save.bank);
+    if (!Number.isFinite(save.totalPts) || save.totalPts < save.bank) save.totalPts = save.bank;
+    save.totalPts = Math.floor(save.totalPts);
+    if (!Number.isFinite(save.xp) || save.xp < 0) save.xp = 0;
+    save.xp = Math.floor(save.xp);
+    persist();
+    return save;
+  }
+
   return {
     RARITIES, CASES, DROP_POOL,
     SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
+    adminMutate,
     getRarity,
     getSkinItem,
     addPoints,

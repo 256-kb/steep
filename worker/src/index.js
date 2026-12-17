@@ -85,7 +85,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    if (/^\/(leaderboard|auth)\/?$/i.test(url.pathname)) {
+    if (/^\/(leaderboard|auth|admin)\/?$/i.test(url.pathname)) {
       const id = env.ROOMS.idFromName("__SOCIAL_HUB__");
       const stub = env.ROOMS.get(id);
       return stub.fetch(request);
@@ -421,10 +421,138 @@ export class SkiRoom extends DurableObject {
     return jsonResponse({ ok: false, error: "bad_action" }, 400);
   }
 
+  async handleAdmin(request) {
+    if (request.method !== "POST") return jsonResponse({ ok: false, error: "method" }, 405);
+    const expected = String(this.env?.ADMIN_KEY || "");
+    if (!expected) return jsonResponse({ ok: false, error: "admin_not_configured" }, 403);
+    let b;
+    try { b = await request.json(); } catch (_) { return jsonResponse({ ok: false, error: "bad_json" }, 400); }
+    if (!b || typeof b !== "object") return jsonResponse({ ok: false, error: "bad_json" }, 400);
+    if (String(b.key || "") !== expected) return jsonResponse({ ok: false, error: "bad_admin_key" }, 403);
+
+    const action = String(b.action || "");
+    const st = this.ctx.storage;
+
+    if (action === "ping") {
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === "list") {
+      const accMap = await st.list({ prefix: "acc:" });
+      const accounts = [];
+      for (const [, rec] of accMap.entries()) {
+        if (!rec || typeof rec !== "object") continue;
+        const shop = rec.save && rec.save.shop && typeof rec.save.shop === "object" ? rec.save.shop : {};
+        const skinsCount =
+          (Array.isArray(shop.ownedSkis) ? shop.ownedSkis.length : 0) +
+          (Array.isArray(shop.ownedBoards) ? shop.ownedBoards.length : 0) +
+          (Array.isArray(shop.ownedChars) ? shop.ownedChars.length : 0);
+        accounts.push({
+          name: rec.name || "",
+          uid: rec.uid || "",
+          ts: Number(rec.ts) || 0,
+          created: Number(rec.created) || 0,
+          bank: Number(shop.bank) || 0,
+          totalPts: Number(shop.totalPts) || 0,
+          xp: Number(shop.xp) || 0,
+          gear: shop.gear || "ski",
+          skinsCount
+        });
+      }
+      accounts.sort((a, b2) => b2.totalPts - a.totalPts || b2.ts - a.ts);
+      const lbMap = await this.loadLeaderboard();
+      const lb = this.buildLeaderboardPayload(lbMap, 500);
+      return jsonResponse({ ok: true, accounts, lb: lb.entries, online: lb.online });
+    }
+
+    if (action === "impersonate") {
+      const k = accKey(String(b.name || "").trim());
+      const rec = await st.get(k);
+      if (!rec) return jsonResponse({ ok: false, error: "not_found" }, 404);
+      const token = randHex(24);
+      await st.put("tok:" + token, k);
+      return jsonResponse({
+        ok: true,
+        token,
+        name: rec.name,
+        uid: rec.uid,
+        ts: rec.ts || 0,
+        save: rec.save || null
+      });
+    }
+
+    if (action === "update_save") {
+      const k = accKey(String(b.name || "").trim());
+      const rec = await st.get(k);
+      if (!rec) return jsonResponse({ ok: false, error: "not_found" }, 404);
+      const nextShop = b.shop && typeof b.shop === "object" ? b.shop : null;
+      if (!nextShop) return jsonResponse({ ok: false, error: "bad_save" }, 400);
+      const prevSave = rec.save && typeof rec.save === "object" ? rec.save : {};
+      const nextSave = { shop: nextShop, friends: Array.isArray(prevSave.friends) ? prevSave.friends : [] };
+      if (JSON.stringify(nextSave).length > 200000) return jsonResponse({ ok: false, error: "too_big" }, 413);
+      rec.save = nextSave;
+      rec.ts = Date.now();
+      await st.put(k, rec);
+      if (rec.uid) {
+        const lbMap = await this.loadLeaderboard();
+        const prevLb = lbMap.get(rec.uid);
+        const pts = Math.max(0, Math.min(999999999, Math.floor(Number(nextShop.totalPts) || 0)));
+        if (prevLb || pts > 0) {
+          lbMap.set(rec.uid, {
+            uid: rec.uid,
+            name: rec.name || (prevLb && prevLb.name) || "Skieur",
+            pts,
+            plv: prevLb ? prevLb.plv : 1,
+            ts: Date.now()
+          });
+          await st.put("leaderboard:v1", Array.from(lbMap.values()));
+          this.broadcastLeaderboard(lbMap, null, true);
+        }
+      }
+      return jsonResponse({ ok: true, ts: rec.ts });
+    }
+
+    if (action === "delete_account") {
+      const k = accKey(String(b.name || "").trim());
+      const rec = await st.get(k);
+      if (!rec) return jsonResponse({ ok: false, error: "not_found" }, 404);
+      await st.delete(k);
+      if (rec.uid) await st.delete("uid:" + rec.uid);
+      const toks = await st.list({ prefix: "tok:" });
+      for (const [tk, tv] of toks.entries()) {
+        if (tv === k) await st.delete(tk);
+      }
+      if (rec.uid) {
+        const lbMap = await this.loadLeaderboard();
+        if (lbMap.delete(rec.uid)) {
+          await st.put("leaderboard:v1", Array.from(lbMap.values()));
+          this.broadcastLeaderboard(lbMap, null, true);
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === "delete_lb") {
+      const uid = normCode(b.uid);
+      if (!uid) return jsonResponse({ ok: false, error: "bad_uid" }, 400);
+      const lbMap = await this.loadLeaderboard();
+      if (lbMap.delete(uid)) {
+        await st.put("leaderboard:v1", Array.from(lbMap.values()));
+        this.broadcastLeaderboard(lbMap, null, true);
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ ok: false, error: "bad_action" }, 400);
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (/^\/auth\/?$/i.test(url.pathname)) {
       return this.handleAuth(request);
+    }
+    if (/^\/admin\/?$/i.test(url.pathname)) {
+      return this.handleAdmin(request);
     }
     if (/^\/leaderboard\/?$/i.test(url.pathname)) {
       const map = await this.loadLeaderboard();
