@@ -37,6 +37,7 @@
 
         <nav class="menu-nav" aria-label="Navigation">
           <button type="button" class="nav-link" id="btn-shop">Boutique · 0 pts</button>
+          <button type="button" class="nav-link nav-lb-btn" id="btn-lb-nav">Classement</button>
           <button type="button" class="nav-link" id="btn-friends">Amis</button>
           <button type="button" class="nav-link" id="btn-settings">Réglages</button>
           <button type="button" class="nav-link" id="btn-sound">Son : Activé</button>
@@ -143,6 +144,20 @@
           <div class="mp-status" id="mp-status"></div>
         </div>
       </div>
+
+      <aside id="menu-leaderboard" class="menu-lb" aria-label="Classement mondial">
+        <div class="lb-head">
+          <div class="lb-title-wrap">
+            <span class="lb-title">Classement</span>
+            <span class="lb-meta num" id="lb-mini-meta">—</span>
+          </div>
+          <button type="button" class="lb-refresh" id="btn-lb-refresh" title="Actualiser le classement" aria-label="Actualiser le classement">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+        </div>
+        <div class="lb-list" id="lb-mini-list"></div>
+        <button type="button" class="lb-more" id="btn-lb-all">Voir tout le classement</button>
+      </aside>
 
       <footer class="menu-bottom">
         <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
@@ -350,6 +365,24 @@
           <button type="button" class="mini-btn" id="levels-close">Fermer</button>
         </div>
         <div class="levels-body" id="levels-body"></div>
+      </div>
+    </div>
+
+    <!-- CLASSEMENT MONDIAL -->
+    <div id="lb-modal" class="shop-modal hidden" role="dialog" aria-label="Classement mondial">
+      <div class="shop-card lb-modal-card">
+        <div class="shop-head">
+          <div class="lb-modal-title-wrap">
+            <span class="settings-title">Classement mondial</span>
+            <span class="lb-modal-sub" id="lb-full-meta">Points cumulés · temps réel</span>
+          </div>
+          <div class="lb-modal-actions">
+            <button type="button" class="mini-btn" id="lb-modal-refresh">Actualiser</button>
+            <button type="button" class="mini-btn" id="lb-close">Fermer</button>
+          </div>
+        </div>
+        <div class="lb-full-list" id="lb-full-list"></div>
+        <div class="lb-me-bar hidden" id="lb-me-bar"></div>
       </div>
     </div>
 

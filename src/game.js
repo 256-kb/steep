@@ -615,6 +615,20 @@ const AlpineGame = (() => {
       btnVoice: document.getElementById('btn-voice')
     };
 
+    let lastPtsSyncMs = 0;
+    function syncSocialProgress(force = false) {
+      const now = performance.now();
+      if (!force && now - lastPtsSyncMs < 4000) return;
+      lastPtsSyncMs = now;
+      AlpineSocial.updateStatus({
+        plv: AlpineShop.getLevelInfo().level,
+        pts: AlpineShop.getTotalPoints(),
+        state: mode === 'play' ? 'play' : 'menu',
+        room: AlpineNet.code(),
+        map: typeof mapIdx !== 'undefined' ? mapIdx : 3
+      });
+    }
+
     function setTheme(idx) {
       themeIdx = (idx + THEMES.length) % THEMES.length;
       el.btnThemeHud.textContent = `${THEMES[themeIdx].name} [T]`;
@@ -650,6 +664,7 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
+      if (typeof lbEl !== 'undefined' && lbEl.modal) lbEl.modal.classList.add('hidden');
       if (typeof lvlUi !== 'undefined') {
         if (lvlUi.modal) lvlUi.modal.classList.add('hidden');
         if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
@@ -665,7 +680,7 @@ const AlpineGame = (() => {
       el.touch.classList.toggle('hidden', !touchOn);
       el.hint.style.opacity = '1';
       syncCommUI();
-      AlpineSocial.updateStatus({ state: 'play', room: AlpineNet.code(), map: mapIdx, plv: AlpineShop.getLevelInfo().level });
+      syncSocialProgress(true);
       setTimeout(() => { if (mode === 'play') el.hint.style.opacity = '0.35'; }, 6000);
     }
 
@@ -680,7 +695,9 @@ const AlpineGame = (() => {
       el.touch.classList.add('hidden');
       el.menu.classList.remove('hidden');
       syncCommUI();
-      AlpineSocial.updateStatus({ state: 'menu', room: AlpineNet.code(), map: mapIdx, plv: AlpineShop.getLevelInfo().level });
+      syncSocialProgress(true);
+      if (typeof renderLeaderboard === 'function') renderLeaderboard();
+      AlpineSocial.requestLeaderboard();
     }
 
     let toastTimer = 0;
@@ -880,7 +897,12 @@ const AlpineGame = (() => {
           camFovKick = Math.min(0.11, camFovKick + 0.045);
         }
         if (AlpineNet.isActive()) AlpineNet.sendMeta();
-        AlpineSocial.updateStatus({ plv: res.level });
+      }
+      if ((pts > 0 || res.leveledUp) && typeof syncSocialProgress === 'function') {
+        syncSocialProgress(res.leveledUp);
+      }
+      if (mode === 'menu' && typeof renderLeaderboard === 'function') {
+        renderLeaderboard();
       }
       return res;
     }
@@ -1828,6 +1850,8 @@ const AlpineGame = (() => {
         return;
       }
       refreshProfileUI();
+      if (typeof syncSocialProgress === 'function') syncSocialProgress(true);
+      if (typeof renderLeaderboard === 'function') renderLeaderboard();
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
       socialEl.nameModal.classList.add('hidden');
       showToast(`Pseudo : ${saved}`);
@@ -2240,13 +2264,208 @@ const AlpineGame = (() => {
       });
     }
 
+    // ===== Classement mondial (Menu principal & Modal) =====
+    const lbEl = {
+      menuCard: document.getElementById('menu-leaderboard'),
+      miniMeta: document.getElementById('lb-mini-meta'),
+      miniList: document.getElementById('lb-mini-list'),
+      btnAll: document.getElementById('btn-lb-all'),
+      btnRefresh: document.getElementById('btn-lb-refresh'),
+      btnNav: document.getElementById('btn-lb-nav'),
+      modal: document.getElementById('lb-modal'),
+      fullMeta: document.getElementById('lb-full-meta'),
+      fullList: document.getElementById('lb-full-list'),
+      meBar: document.getElementById('lb-me-bar'),
+      btnModalRefresh: document.getElementById('lb-modal-refresh'),
+      btnClose: document.getElementById('lb-close')
+    };
+
+    function buildLeaderboardRow(entry, rank, isMe, showCode = false) {
+      const row = document.createElement('div');
+      row.className = 'lb-row' + (isMe ? ' is-me' : '');
+
+      const rEl = document.createElement('span');
+      rEl.className = 'lb-rank num' + (rank <= 3 ? ` r${rank}` : '');
+      rEl.textContent = String(rank);
+
+      const who = document.createElement('div');
+      who.className = 'lb-who';
+      if (entry.online) {
+        const dot = document.createElement('span');
+        dot.className = 'lb-dot';
+        dot.title = 'En ligne';
+        who.appendChild(dot);
+      }
+      const nameEl = document.createElement('span');
+      nameEl.className = 'lb-name';
+      nameEl.textContent = entry.name || 'Skieur';
+      who.appendChild(nameEl);
+
+      const lvlElNode = document.createElement('span');
+      lvlElNode.className = 'lb-lvl num';
+      lvlElNode.textContent = `Niv.${entry.plv || 1}`;
+      who.appendChild(lvlElNode);
+
+      if (showCode && entry.uid) {
+        const codeEl = document.createElement('span');
+        codeEl.className = 'lb-code num';
+        codeEl.textContent = `#${entry.uid}`;
+        who.appendChild(codeEl);
+      }
+
+      const ptsEl = document.createElement('span');
+      ptsEl.className = 'lb-pts num';
+      ptsEl.textContent = `${(entry.pts || 0).toLocaleString('fr-FR')} pts`;
+
+      row.appendChild(rEl);
+      row.appendChild(who);
+      row.appendChild(ptsEl);
+      return row;
+    }
+
+    function renderLeaderboard() {
+      const lb = AlpineSocial.getLeaderboard();
+      const prof = AlpineSocial.getProfile();
+      const myPts = AlpineShop.getTotalPoints();
+      const myLvl = AlpineShop.getLevelInfo().level;
+      const myUid = prof.uid;
+
+      const entries = (lb.entries || []).map((it) => ({ ...it }));
+      const existingIdx = entries.findIndex((it) => it.uid === myUid);
+      if (existingIdx >= 0) {
+        entries[existingIdx].name = prof.name || entries[existingIdx].name;
+        entries[existingIdx].pts = Math.max(entries[existingIdx].pts || 0, myPts);
+        entries[existingIdx].plv = Math.max(entries[existingIdx].plv || 1, myLvl);
+        entries[existingIdx].online = true;
+      } else if (myPts > 0 || prof.rawName || entries.length === 0) {
+        entries.push({
+          uid: myUid,
+          name: prof.name,
+          pts: myPts,
+          plv: myLvl,
+          online: true
+        });
+      }
+
+      entries.sort((a, b) => {
+        if (b.pts !== a.pts) return b.pts - a.pts;
+        if (b.plv !== a.plv) return b.plv - a.plv;
+        if (a.uid === myUid) return -1;
+        if (b.uid === myUid) return 1;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'fr');
+      });
+
+      const myIdx = entries.findIndex((it) => it.uid === myUid);
+      const totalCount = Math.max(lb.total || 0, entries.length);
+      const onlineCount = Math.max(lb.online || 0, entries.reduce((acc, it) => acc + (it.online ? 1 : 0), 0));
+
+      if (lbEl.miniMeta) {
+        if (!lb.loaded) lbEl.miniMeta.textContent = '…';
+        else if (!lb.synced) lbEl.miniMeta.textContent = 'Hors ligne';
+        else lbEl.miniMeta.textContent = `${totalCount} joueur${totalCount > 1 ? 's' : ''}`;
+      }
+      if (lbEl.miniList) {
+        lbEl.miniList.textContent = '';
+        if (entries.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'lb-empty';
+          empty.textContent = 'Aucun score enregistré';
+          lbEl.miniList.appendChild(empty);
+        } else {
+          const top = entries.slice(0, 8);
+          for (let i = 0; i < top.length; i++) {
+            lbEl.miniList.appendChild(buildLeaderboardRow(top[i], i + 1, top[i].uid === myUid, false));
+          }
+          if (myIdx >= 8) {
+            const sep = document.createElement('div');
+            sep.className = 'lb-sep';
+            lbEl.miniList.appendChild(sep);
+            lbEl.miniList.appendChild(buildLeaderboardRow(entries[myIdx], myIdx + 1, true, false));
+          }
+        }
+      }
+      if (lbEl.btnAll) {
+        lbEl.btnAll.textContent = totalCount > 0 ? `Voir tout (${totalCount})` : 'Voir tout le classement';
+      }
+
+      if (lbEl.modal && !lbEl.modal.classList.contains('hidden')) {
+        if (lbEl.fullMeta) {
+          lbEl.fullMeta.textContent = lb.synced
+            ? `${totalCount} joueur${totalCount > 1 ? 's' : ''} · ${onlineCount} en ligne · Points cumulés`
+            : 'Mode hors ligne · Points cumulés';
+        }
+        if (lbEl.fullList) {
+          lbEl.fullList.textContent = '';
+          if (entries.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'lb-empty';
+            empty.textContent = 'Aucun score enregistré';
+            lbEl.fullList.appendChild(empty);
+          } else {
+            for (let i = 0; i < entries.length; i++) {
+              lbEl.fullList.appendChild(buildLeaderboardRow(entries[i], i + 1, entries[i].uid === myUid, true));
+            }
+          }
+        }
+        if (lbEl.meBar) {
+          if (myIdx >= 0) {
+            lbEl.meBar.classList.remove('hidden');
+            lbEl.meBar.textContent = '';
+            const left = document.createElement('span');
+            left.className = 'num';
+            left.textContent = `Ton rang : #${myIdx + 1} / ${totalCount}`;
+            const right = document.createElement('strong');
+            right.className = 'num';
+            right.textContent = `${(entries[myIdx].pts || 0).toLocaleString('fr-FR')} pts`;
+            lbEl.meBar.appendChild(left);
+            lbEl.meBar.appendChild(right);
+          } else {
+            lbEl.meBar.classList.add('hidden');
+          }
+        }
+      }
+    }
+
+    function refreshLeaderboardData() {
+      if (lbEl.btnRefresh) {
+        lbEl.btnRefresh.classList.remove('spinning');
+        void lbEl.btnRefresh.offsetWidth;
+        lbEl.btnRefresh.classList.add('spinning');
+        setTimeout(() => { if (lbEl.btnRefresh) lbEl.btnRefresh.classList.remove('spinning'); }, 580);
+      }
+      AlpineSocial.requestLeaderboard();
+      AlpineSocial.fetchLeaderboard();
+    }
+
+    function openLbModal() {
+      if (!lbEl.modal) return;
+      lbEl.modal.classList.remove('hidden');
+      renderLeaderboard();
+      AlpineSocial.requestLeaderboard();
+    }
+
+    if (lbEl.btnAll) lbEl.btnAll.addEventListener('click', openLbModal);
+    if (lbEl.btnNav) lbEl.btnNav.addEventListener('click', openLbModal);
+    if (lbEl.btnClose) lbEl.btnClose.addEventListener('click', () => lbEl.modal.classList.add('hidden'));
+    if (lbEl.modal) {
+      lbEl.modal.addEventListener('click', (e) => {
+        if (e.target === lbEl.modal) lbEl.modal.classList.add('hidden');
+      });
+    }
+    if (lbEl.btnRefresh) lbEl.btnRefresh.addEventListener('click', refreshLeaderboardData);
+    if (lbEl.btnModalRefresh) lbEl.btnModalRefresh.addEventListener('click', refreshLeaderboardData);
+
     refreshProfileUI();
     refreshFriendsButton();
-    AlpineSocial.updateStatus({ plv: AlpineShop.getLevelInfo().level, state: 'menu', room: AlpineNet.code(), map: mapIdx });
+    syncSocialProgress(true);
+    renderLeaderboard();
     AlpineSocial.connect({
       onChange: () => {
         refreshFriendsButton();
         renderFriendsModal();
+      },
+      onLeaderboard: () => {
+        renderLeaderboard();
       },
       onLookup: (_q, results) => {
         lookupResults = results;
@@ -2479,9 +2698,11 @@ const AlpineGame = (() => {
 
       if (e.code === 'Escape' && !setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
       if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
+      if (e.code === 'Escape' && typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
       if (e.code === 'Escape' && socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
       if (e.code === 'Escape' && socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
       if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
+          (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) ||
           (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) ||
           (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden'))) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {

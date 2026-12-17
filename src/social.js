@@ -98,15 +98,72 @@ const AlpineSocial = (() => {
   let retryMs = 1500;
   let retryTimer = 0;
   let pingTimer = 0;
-  let liveState = { plv: 1, state: 'menu', room: '', map: 3 };
+  let liveState = { plv: 1, pts: 0, state: 'menu', room: '', map: 3 };
+  let leaderboard = { total: 0, online: 0, entries: [], loaded: false, synced: false };
+  let lbFetchInFlight = false;
   let cbs = {
     onChange: null,
     onInvite: null,
     onDM: null,
     onRequest: null,
     onLookup: null,
-    onNotice: null
+    onNotice: null,
+    onLeaderboard: null
   };
+
+  function getHttpBase() {
+    const base = typeof AlpineNet !== 'undefined' && AlpineNet.getRelayUrl ? AlpineNet.getRelayUrl() : '';
+    if (!base) return '';
+    if (base.startsWith('wss://')) return 'https://' + base.slice(6);
+    if (base.startsWith('ws://')) return 'http://' + base.slice(5);
+    return base;
+  }
+
+  function applyLeaderboardPayload(m) {
+    const raw = Array.isArray(m && m.entries) ? m.entries : [];
+    const entries = raw.map((it) => {
+      const uid = normCode(it && it.uid);
+      if (uid.length < 4) return null;
+      return {
+        uid,
+        name: cleanName(it && it.name) || 'Skieur',
+        pts: Math.max(0, Math.min(999999999, Math.floor(Number(it && it.pts) || 0))),
+        plv: Math.max(1, Math.min(999, (Number(it && it.plv) | 0) || 1)),
+        online: Boolean(it && it.online)
+      };
+    }).filter(Boolean);
+    leaderboard = {
+      total: Math.max(entries.length, Number(m && m.total) | 0 || 0),
+      online: Math.max(0, Number(m && m.online) | 0 || 0),
+      entries,
+      loaded: true,
+      synced: true
+    };
+    if (cbs.onLeaderboard) cbs.onLeaderboard(leaderboard);
+  }
+
+  async function fetchLeaderboard() {
+    const httpBase = getHttpBase();
+    if (!httpBase || typeof fetch !== 'function' || lbFetchInFlight) return leaderboard;
+    lbFetchInFlight = true;
+    try {
+      const res = await fetch(`${httpBase}/leaderboard`, { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        if (d && Array.isArray(d.entries)) {
+          applyLeaderboardPayload(d);
+          return leaderboard;
+        }
+      }
+    } catch (_) {} finally {
+      lbFetchInFlight = false;
+    }
+    if (!leaderboard.loaded) {
+      leaderboard = { ...leaderboard, loaded: true };
+      if (cbs.onLeaderboard) cbs.onLeaderboard(leaderboard);
+    }
+    return leaderboard;
+  }
 
   function save() {
     persist(data);
@@ -151,6 +208,7 @@ const AlpineSocial = (() => {
       uid: data.uid,
       name: data.name || 'Skieur',
       plv: liveState.plv,
+      pts: liveState.pts,
       state: liveState.state,
       room: liveState.room,
       map: liveState.map,
@@ -309,6 +367,8 @@ const AlpineSocial = (() => {
         if (cbs.onNotice) {
           cbs.onNotice(m.sent ? 'Invitation envoyée !' : 'Cet ami est hors ligne.');
         }
+      } else if (m.t === 'leaderboard') {
+        applyLeaderboardPayload(m);
       }
     };
 
@@ -337,7 +397,14 @@ const AlpineSocial = (() => {
 
   function connect(callbacks = {}) {
     cbs = { ...cbs, ...callbacks };
+    fetchLeaderboard();
     openSocket();
+  }
+
+  function requestLeaderboard() {
+    const sent = sendRaw({ t: 'lb_get' });
+    if (!sent) fetchLeaderboard();
+    return sent;
   }
 
   function setName(raw) {
@@ -346,7 +413,7 @@ const AlpineSocial = (() => {
     data.name = clean;
     try { localStorage.setItem('poudreuse.name', clean); } catch (_) {}
     save();
-    sendRaw({ t: 'status', name: clean, plv: liveState.plv, state: liveState.state, room: liveState.room, map: liveState.map });
+    sendRaw({ t: 'status', name: clean, plv: liveState.plv, pts: liveState.pts, state: liveState.state, room: liveState.room, map: liveState.map });
     return clean;
   }
 
@@ -356,6 +423,7 @@ const AlpineSocial = (() => {
       t: 'status',
       name: data.name || 'Skieur',
       plv: liveState.plv,
+      pts: liveState.pts,
       state: liveState.state,
       room: liveState.room,
       map: liveState.map
@@ -490,6 +558,9 @@ const AlpineSocial = (() => {
     markRead,
     getOnlineCount,
     getTotalUnread,
+    fetchLeaderboard,
+    requestLeaderboard,
+    getLeaderboard: () => leaderboard,
     isConnected: () => connected,
     needsName: () => !data.name,
     getProfile: () => ({ uid: data.uid, name: data.name || 'Skieur', rawName: data.name })

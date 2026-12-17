@@ -116,6 +116,7 @@ const AlpineShop = (() => {
 
   const DEFAULT_SAVE = () => ({
     bank: 0,
+    totalPts: 0,
     xp: 0,
     gear: 'ski',
     ski: 'alpin',
@@ -162,6 +163,12 @@ const AlpineShop = (() => {
       } else {
         base.xp = base.bank;
       }
+      if (typeof d.totalPts === 'number' && Number.isFinite(d.totalPts) && d.totalPts >= 0) {
+        base.totalPts = Math.floor(d.totalPts);
+      } else {
+        base.totalPts = Math.max(base.bank, base.xp);
+      }
+      if (base.totalPts < base.bank) base.totalPts = base.bank;
     } catch (_) {}
     return base;
   }
@@ -196,6 +203,7 @@ const AlpineShop = (() => {
     const n = Math.max(0, Math.round(pts));
     if (!n) return save.bank;
     save.bank += n;
+    save.totalPts = Math.max(0, save.totalPts || 0) + n;
     persist();
     return save.bank;
   }
@@ -213,6 +221,7 @@ const AlpineShop = (() => {
     if (after.level > before.level) {
       for (let l = before.level + 1; l <= after.level; l++) bonusPts += 200 * l;
       save.bank += bonusPts;
+      save.totalPts = Math.max(0, save.totalPts || 0) + bonusPts;
     }
     persist();
     return {
@@ -347,6 +356,7 @@ const AlpineShop = (() => {
     addXp,
     getLevelInfo,
     getTotalLevel,
+    getTotalPoints: () => Math.max(save.totalPts || 0, save.bank || 0),
     openCase,
     equipItem,
     buyUpgrade,

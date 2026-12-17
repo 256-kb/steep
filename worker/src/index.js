@@ -42,6 +42,12 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (/^\/leaderboard\/?$/i.test(url.pathname)) {
+      const id = env.ROOMS.idFromName("__SOCIAL_HUB__");
+      const stub = env.ROOMS.get(id);
+      return stub.fetch(request);
+    }
+
     if (/^\/social\/?$/i.test(url.pathname)) {
       if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
         return new Response("Expected WebSocket upgrade", {
@@ -67,7 +73,8 @@ export default {
           service: "poudreuse-relay",
           protocol: "wss",
           usage: "wss://<host>/room/<CODE>",
-          social: "wss://<host>/social"
+          social: "wss://<host>/social",
+          leaderboard: "https://<host>/leaderboard"
         }, 200);
       }
       return jsonResponse({ error: "not_found" }, 404);
@@ -106,6 +113,8 @@ export default {
 export class SkiRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this._lbMap = null;
+    this._lbLastBroadcast = 0;
     if (
       typeof WebSocketRequestResponsePair !== "undefined" &&
       typeof this.ctx.setWebSocketAutoResponse === "function"
@@ -116,7 +125,144 @@ export class SkiRoom extends DurableObject {
     }
   }
 
+  async loadLeaderboard() {
+    if (this._lbMap) return this._lbMap;
+    const map = new Map();
+    if (this.ctx.storage && typeof this.ctx.storage.get === "function") {
+      try {
+        const stored = await this.ctx.storage.get("leaderboard:v1");
+        if (Array.isArray(stored)) {
+          for (const it of stored) {
+            const uid = normCode(it && it.uid);
+            if (uid.length < 4) continue;
+            const pts = Math.max(0, Math.min(999999999, Math.floor(Number(it && it.pts) || 0)));
+            const plv = Math.max(1, Math.min(999, (Number(it && it.plv) | 0) || 1));
+            const name = cleanName(it && it.name);
+            const ts = Number(it && it.ts) || 0;
+            map.set(uid, { uid, name, pts, plv, ts });
+          }
+        }
+      } catch (_) {}
+    }
+    this._lbMap = map;
+    return map;
+  }
+
+  getOnlineSocialUids() {
+    const online = new Set();
+    for (const sock of this.ctx.getWebSockets()) {
+      const att = sock.deserializeAttachment();
+      if (att && att.kind === "social" && !att.closed && att.uid) {
+        online.add(att.uid);
+      }
+    }
+    return online;
+  }
+
+  buildLeaderboardPayload(map, limit = 250) {
+    const onlineSet = this.getOnlineSocialUids();
+    const sorted = Array.from(map.values()).sort((a, b) => {
+      if (b.pts !== a.pts) return b.pts - a.pts;
+      if (b.plv !== a.plv) return b.plv - a.plv;
+      return (a.ts || 0) - (b.ts || 0);
+    });
+    const entries = sorted.slice(0, limit).map((e) => ({
+      uid: e.uid,
+      name: e.name,
+      pts: e.pts,
+      plv: e.plv,
+      online: onlineSet.has(e.uid)
+    }));
+    return {
+      total: sorted.length,
+      online: onlineSet.size,
+      entries
+    };
+  }
+
+  async upsertLeaderboard(uid, name, pts, plv) {
+    uid = normCode(uid);
+    if (uid.length < 4) return { changed: false, map: await this.loadLeaderboard() };
+    const cleanedName = cleanName(name);
+    const cleanPts = Math.max(0, Math.min(999999999, Math.floor(Number(pts) || 0)));
+    const cleanPlv = Math.max(1, Math.min(999, (Number(plv) | 0) || 1));
+
+    const map = await this.loadLeaderboard();
+    const prev = map.get(uid);
+    if (!prev && cleanPts <= 0 && cleanedName === "Skieur") {
+      return { changed: false, map };
+    }
+
+    const nextPts = prev ? Math.max(prev.pts, cleanPts) : cleanPts;
+    const nextPlv = prev ? Math.max(prev.plv, cleanPlv) : cleanPlv;
+    const nextName = (cleanedName !== "Skieur" || !prev) ? cleanedName : prev.name;
+
+    if (prev && prev.pts === nextPts && prev.plv === nextPlv && prev.name === nextName) {
+      return { changed: false, map };
+    }
+
+    map.set(uid, {
+      uid,
+      name: nextName,
+      pts: nextPts,
+      plv: nextPlv,
+      ts: prev ? prev.ts : Date.now()
+    });
+
+    let arr = Array.from(map.values()).sort((a, b) => {
+      if (b.pts !== a.pts) return b.pts - a.pts;
+      if (b.plv !== a.plv) return b.plv - a.plv;
+      return (a.ts || 0) - (b.ts || 0);
+    });
+    if (map.size > 300) {
+      arr = arr.slice(0, 250);
+      map.clear();
+      for (const e of arr) map.set(e.uid, e);
+    }
+
+    if (this.ctx.storage && typeof this.ctx.storage.put === "function") {
+      try {
+        await this.ctx.storage.put("leaderboard:v1", arr);
+      } catch (_) {}
+    }
+    return { changed: true, map };
+  }
+
+  sendLeaderboardTo(ws, map) {
+    try {
+      ws.send(JSON.stringify({ t: "leaderboard", ...this.buildLeaderboardPayload(map, 250) }));
+    } catch (_) {}
+  }
+
+  broadcastLeaderboard(map, excludeWs = null, force = false) {
+    const now = Date.now();
+    if (!force && now - this._lbLastBroadcast < 2000) return;
+    this._lbLastBroadcast = now;
+    const msg = JSON.stringify({ t: "leaderboard", ...this.buildLeaderboardPayload(map, 250) });
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock === excludeWs) continue;
+      const att = sock.deserializeAttachment();
+      if (att && att.kind === "social" && !att.closed) {
+        try { sock.send(msg); } catch (_) {}
+      }
+    }
+  }
+
   async fetch(request) {
+    const url = new URL(request.url);
+    if (/^\/leaderboard\/?$/i.test(url.pathname)) {
+      const map = await this.loadLeaderboard();
+      const payload = this.buildLeaderboardPayload(map, 250);
+      return new Response(JSON.stringify({ ok: true, ...payload }), {
+        status: 200,
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
+      });
+    }
+
     if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket upgrade", {
         status: 426,
@@ -127,7 +273,6 @@ export class SkiRoom extends DurableObject {
       });
     }
 
-    const url = new URL(request.url);
     if (/^\/social\/?$/i.test(url.pathname)) {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -137,6 +282,7 @@ export class SkiRoom extends DurableObject {
         uid: "",
         name: "Skieur",
         plv: 1,
+        pts: 0,
         state: "menu",
         room: "",
         map: 3,
@@ -304,6 +450,7 @@ export class SkiRoom extends DurableObject {
       if (uid.length < 4 || uid.length > 12) return;
       const name = cleanName(m.name);
       const plv = Math.max(1, Math.min(999, Number(m.plv) | 0 || 1));
+      const pts = Math.max(0, Math.min(999999999, Math.floor(Number(m.pts) || 0)));
       const state = m.state === "play" ? "play" : "menu";
       const room = normCode(m.room);
       const map = Math.max(0, Math.min(10, Number(m.map) | 0));
@@ -319,27 +466,40 @@ export class SkiRoom extends DurableObject {
         } catch (_) {}
       }
 
-      const nextAtt = { kind: "social", uid, name, plv, state, room, map, friends, closed: false };
+      const nextAtt = { kind: "social", uid, name, plv, pts, state, room, map, friends, closed: false };
       ws.serializeAttachment(nextAtt);
       this.sendPresenceList(ws, friends);
       this.notifyFriendsOf(nextAtt, true, ws);
       await this.flushOffline(ws, uid);
+      const { changed, map: lbMap } = await this.upsertLeaderboard(uid, name, pts, plv);
+      this.sendLeaderboardTo(ws, lbMap);
+      if (changed || lbMap.has(uid)) this.broadcastLeaderboard(lbMap, ws);
       return;
     }
 
     if (!att.uid) return;
 
     if (m.t === "status") {
+      const rawPts = m.pts !== undefined ? Math.floor(Number(m.pts) || 0) : (att.pts || 0);
       const nextAtt = {
         ...att,
         name: m.name ? cleanName(m.name) : att.name,
         plv: m.plv !== undefined ? Math.max(1, Math.min(999, Number(m.plv) | 0 || 1)) : att.plv,
+        pts: Math.max(0, Math.min(999999999, rawPts)),
         state: m.state === "play" ? "play" : "menu",
         room: m.room !== undefined ? normCode(m.room) : att.room,
         map: m.map !== undefined ? Math.max(0, Math.min(10, Number(m.map) | 0)) : att.map
       };
       ws.serializeAttachment(nextAtt);
       this.notifyFriendsOf(nextAtt, true, ws);
+      const { changed, map: lbMap } = await this.upsertLeaderboard(nextAtt.uid, nextAtt.name, nextAtt.pts, nextAtt.plv);
+      if (changed) {
+        this.sendLeaderboardTo(ws, lbMap);
+        this.broadcastLeaderboard(lbMap, ws);
+      }
+    } else if (m.t === "lb_get") {
+      const lbMap = await this.loadLeaderboard();
+      this.sendLeaderboardTo(ws, lbMap);
     } else if (m.t === "friends_sync") {
       const friends = this.normFriendList(m.friends).filter((x) => x !== att.uid);
       const nextAtt = { ...att, friends };
@@ -476,6 +636,9 @@ export class SkiRoom extends DurableObject {
     if (att.kind === "social") {
       if (att.uid && !this.findSocialSocket(att.uid, ws)) {
         this.notifyFriendsOf(att, false, ws);
+        if (this._lbMap && this._lbMap.has(att.uid)) {
+          this.broadcastLeaderboard(this._lbMap, ws);
+        }
       }
       return;
     }
