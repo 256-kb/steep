@@ -87,6 +87,7 @@
         </div>
 
         <div id="race-panel" class="mp-panel hidden">
+          <button type="button" class="close-x panel-close-x" id="race-panel-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           <div class="race-row">
             <span class="race-lbl">Mode</span>
             <div class="set-opts" data-race="enabled">
@@ -124,6 +125,7 @@
         </div>
 
         <div id="mp-panel" class="mp-panel hidden">
+          <button type="button" class="close-x panel-close-x" id="mp-panel-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           <input id="mp-name" class="mp-input" type="text" maxlength="14" placeholder="Ton pseudo" autocomplete="off" spellcheck="false" />
           <div id="mp-setup" class="mp-setup">
             <button type="button" class="mini-btn mp-primary" id="mp-create">Créer une session</button>
@@ -177,7 +179,7 @@
           <div class="shop-head-right">
             <span class="shop-lvl num" id="shop-lvl">Niv. 1</span>
             <span class="shop-bank num" id="shop-bank">0 pts</span>
-            <button type="button" class="mini-btn" id="shop-close">Fermer</button>
+            <button type="button" class="close-x" id="shop-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
         <div class="shop-body" id="shop-body"></div>
@@ -190,7 +192,7 @@
       <div class="shop-card">
         <div class="shop-head">
           <span class="settings-title">Réglages</span>
-          <button type="button" class="mini-btn" id="settings-close">Fermer</button>
+          <button type="button" class="close-x" id="settings-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="settings-list">
           <div class="set-row">
@@ -281,7 +283,7 @@
       <div class="shop-card name-card">
         <div class="shop-head">
           <span class="settings-title" id="name-modal-title">Bienvenue sur VERTIGE</span>
-          <button type="button" class="mini-btn hidden" id="name-close">Fermer</button>
+          <button type="button" class="close-x hidden" id="name-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <p class="name-sub" id="name-modal-sub">Choisis ton pseudo de skieur. Tes amis pourront t'ajouter avec ton code.</p>
         <div class="name-form">
@@ -323,7 +325,7 @@
           </div>
           <div class="shop-head-right">
             <button type="button" class="mini-btn num" id="friends-my-code" title="Copier mon code ami">#------</button>
-            <button type="button" class="mini-btn" id="friends-close">Fermer</button>
+            <button type="button" class="close-x" id="friends-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
 
@@ -358,7 +360,10 @@
       <div class="shop-card race-card">
         <div class="shop-head">
           <span class="settings-title" id="race-finish-title">1er !</span>
-          <span class="shop-bank num" id="race-finish-time">0:00.00</span>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="race-finish-time">0:00.00</span>
+            <button type="button" class="close-x" id="race-finish-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
         </div>
         <div class="race-reward" id="race-finish-reward"></div>
         <div class="race-standings" id="race-standings"></div>
@@ -377,7 +382,7 @@
             <span class="settings-title">Défis · 20 Niveaux</span>
             <span class="levels-summary num" id="levels-summary">0 / 20 complétés</span>
           </div>
-          <button type="button" class="mini-btn" id="levels-close">Fermer</button>
+          <button type="button" class="close-x" id="levels-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="levels-body" id="levels-body"></div>
       </div>
@@ -393,7 +398,7 @@
           </div>
           <div class="lb-modal-actions">
             <button type="button" class="mini-btn" id="lb-modal-refresh">Actualiser</button>
-            <button type="button" class="mini-btn" id="lb-close">Fermer</button>
+            <button type="button" class="close-x" id="lb-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
         <div class="lb-full-list" id="lb-full-list"></div>
@@ -406,7 +411,10 @@
       <div class="shop-card race-card">
         <div class="shop-head">
           <span class="settings-title" id="lvl-fin-title">Niveau 1</span>
-          <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+            <button type="button" class="close-x" id="lvl-fin-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
         </div>
         <div class="lvl-fin-time-wrap">
           <span class="lvl-fin-time num" id="lvl-fin-time">0:00.00</span>

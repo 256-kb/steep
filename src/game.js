@@ -1398,6 +1398,8 @@ const AlpineGame = (() => {
     if (lvlUi.btnRetry) lvlUi.btnRetry.addEventListener('click', () => { if (levelRun.idx >= 0) startLevel(levelRun.idx); });
     if (lvlUi.btnNext) lvlUi.btnNext.addEventListener('click', () => { if (levelRun.idx >= 0 && levelRun.idx + 1 < AlpineTerrain.LEVELS.length) startLevel(levelRun.idx + 1); });
     if (lvlUi.btnList) lvlUi.btnList.addEventListener('click', () => { backToMenu(); renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
+    const lvlFinClose = document.getElementById('lvl-fin-close');
+    if (lvlFinClose) lvlFinClose.addEventListener('click', backToMenu);
 
     // ===== Multijoueur WebSocket =====
     const PLAYER_COLORS = [
@@ -2713,6 +2715,12 @@ const AlpineGame = (() => {
     });
     raceEl.retry.addEventListener('click', startSki);
     raceEl.menu.addEventListener('click', backToMenu);
+    const raceFinishClose = document.getElementById('race-finish-close');
+    if (raceFinishClose) raceFinishClose.addEventListener('click', backToMenu);
+    const racePanelClose = document.getElementById('race-panel-close');
+    if (racePanelClose) racePanelClose.addEventListener('click', () => raceEl.panel.classList.add('hidden'));
+    const mpPanelClose = document.getElementById('mp-panel-close');
+    if (mpPanelClose) mpPanelClose.addEventListener('click', () => mpEl.panel.classList.add('hidden'));
     syncRaceUI();
 
     function renderRaceScoreboard() {
@@ -2859,19 +2867,30 @@ const AlpineGame = (() => {
     }, true);
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (commEl.input && document.activeElement === commEl.input) return;
+        if (!setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
+        if (!shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
+        if (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
+        if (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) { lvlUi.modal.classList.add('hidden'); return; }
+        if (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
+        if (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
+        if (raceEl.finish && !raceEl.finish.classList.contains('hidden')) { backToMenu(); return; }
+        if (lvlUi.fin && !lvlUi.fin.classList.contains('hidden')) { backToMenu(); return; }
+        if (mode === 'menu' && raceEl.panel && !raceEl.panel.classList.contains('hidden')) { raceEl.panel.classList.add('hidden'); return; }
+        if (mode === 'menu' && mpEl.panel && !mpEl.panel.classList.contains('hidden')) { mpEl.panel.classList.add('hidden'); return; }
+      }
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
-      if (e.code === 'Escape' && !setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
       if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
           (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) ||
+          (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) ||
           (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) ||
-          (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden'))) return;
+          (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden')) ||
+          (raceEl.finish && !raceEl.finish.classList.contains('hidden')) ||
+          (lvlUi.fin && !lvlUi.fin.classList.contains('hidden'))) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;

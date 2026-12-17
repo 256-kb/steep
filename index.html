@@ -349,6 +349,33 @@ html, body {
   color: var(--ink);
   border-color: var(--border-active);
 }
+.close-x {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.close-x:hover {
+  background: var(--glass-hover);
+  border-color: var(--border-active);
+}
+.close-x:active { transform: scale(0.92); }
+.panel-close-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+}
 
 .menu-keys {
   letter-spacing: 0.04em;
@@ -619,12 +646,13 @@ body.touch-active .menu-keys {
 }
 .btn-multi-toggle { padding: 8px 18px; }
 .mp-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   align-items: center;
   margin-top: 6px;
-  padding: 14px 18px;
+  padding: 14px 36px 14px 18px;
   background: rgba(10, 15, 24, 0.56);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -2415,6 +2443,7 @@ body.touch-active .voice-btn {
         </div>
 
         <div id="race-panel" class="mp-panel hidden">
+          <button type="button" class="close-x panel-close-x" id="race-panel-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           <div class="race-row">
             <span class="race-lbl">Mode</span>
             <div class="set-opts" data-race="enabled">
@@ -2452,6 +2481,7 @@ body.touch-active .voice-btn {
         </div>
 
         <div id="mp-panel" class="mp-panel hidden">
+          <button type="button" class="close-x panel-close-x" id="mp-panel-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           <input id="mp-name" class="mp-input" type="text" maxlength="14" placeholder="Ton pseudo" autocomplete="off" spellcheck="false" />
           <div id="mp-setup" class="mp-setup">
             <button type="button" class="mini-btn mp-primary" id="mp-create">Créer une session</button>
@@ -2505,7 +2535,7 @@ body.touch-active .voice-btn {
           <div class="shop-head-right">
             <span class="shop-lvl num" id="shop-lvl">Niv. 1</span>
             <span class="shop-bank num" id="shop-bank">0 pts</span>
-            <button type="button" class="mini-btn" id="shop-close">Fermer</button>
+            <button type="button" class="close-x" id="shop-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
         <div class="shop-body" id="shop-body"></div>
@@ -2518,7 +2548,7 @@ body.touch-active .voice-btn {
       <div class="shop-card">
         <div class="shop-head">
           <span class="settings-title">Réglages</span>
-          <button type="button" class="mini-btn" id="settings-close">Fermer</button>
+          <button type="button" class="close-x" id="settings-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="settings-list">
           <div class="set-row">
@@ -2609,7 +2639,7 @@ body.touch-active .voice-btn {
       <div class="shop-card name-card">
         <div class="shop-head">
           <span class="settings-title" id="name-modal-title">Bienvenue sur VERTIGE</span>
-          <button type="button" class="mini-btn hidden" id="name-close">Fermer</button>
+          <button type="button" class="close-x hidden" id="name-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <p class="name-sub" id="name-modal-sub">Choisis ton pseudo de skieur. Tes amis pourront t'ajouter avec ton code.</p>
         <div class="name-form">
@@ -2651,7 +2681,7 @@ body.touch-active .voice-btn {
           </div>
           <div class="shop-head-right">
             <button type="button" class="mini-btn num" id="friends-my-code" title="Copier mon code ami">#------</button>
-            <button type="button" class="mini-btn" id="friends-close">Fermer</button>
+            <button type="button" class="close-x" id="friends-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
 
@@ -2686,7 +2716,10 @@ body.touch-active .voice-btn {
       <div class="shop-card race-card">
         <div class="shop-head">
           <span class="settings-title" id="race-finish-title">1er !</span>
-          <span class="shop-bank num" id="race-finish-time">0:00.00</span>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="race-finish-time">0:00.00</span>
+            <button type="button" class="close-x" id="race-finish-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
         </div>
         <div class="race-reward" id="race-finish-reward"></div>
         <div class="race-standings" id="race-standings"></div>
@@ -2705,7 +2738,7 @@ body.touch-active .voice-btn {
             <span class="settings-title">Défis · 20 Niveaux</span>
             <span class="levels-summary num" id="levels-summary">0 / 20 complétés</span>
           </div>
-          <button type="button" class="mini-btn" id="levels-close">Fermer</button>
+          <button type="button" class="close-x" id="levels-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="levels-body" id="levels-body"></div>
       </div>
@@ -2721,7 +2754,7 @@ body.touch-active .voice-btn {
           </div>
           <div class="lb-modal-actions">
             <button type="button" class="mini-btn" id="lb-modal-refresh">Actualiser</button>
-            <button type="button" class="mini-btn" id="lb-close">Fermer</button>
+            <button type="button" class="close-x" id="lb-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
         <div class="lb-full-list" id="lb-full-list"></div>
@@ -2734,7 +2767,10 @@ body.touch-active .voice-btn {
       <div class="shop-card race-card">
         <div class="shop-head">
           <span class="settings-title" id="lvl-fin-title">Niveau 1</span>
-          <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+          <div class="shop-head-right">
+            <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+            <button type="button" class="close-x" id="lvl-fin-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          </div>
         </div>
         <div class="lvl-fin-time-wrap">
           <span class="lvl-fin-time num" id="lvl-fin-time">0:00.00</span>
@@ -11304,6 +11340,8 @@ const AlpineGame = (() => {
     if (lvlUi.btnRetry) lvlUi.btnRetry.addEventListener('click', () => { if (levelRun.idx >= 0) startLevel(levelRun.idx); });
     if (lvlUi.btnNext) lvlUi.btnNext.addEventListener('click', () => { if (levelRun.idx >= 0 && levelRun.idx + 1 < AlpineTerrain.LEVELS.length) startLevel(levelRun.idx + 1); });
     if (lvlUi.btnList) lvlUi.btnList.addEventListener('click', () => { backToMenu(); renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
+    const lvlFinClose = document.getElementById('lvl-fin-close');
+    if (lvlFinClose) lvlFinClose.addEventListener('click', backToMenu);
 
     // ===== Multijoueur WebSocket =====
     const PLAYER_COLORS = [
@@ -12619,6 +12657,12 @@ const AlpineGame = (() => {
     });
     raceEl.retry.addEventListener('click', startSki);
     raceEl.menu.addEventListener('click', backToMenu);
+    const raceFinishClose = document.getElementById('race-finish-close');
+    if (raceFinishClose) raceFinishClose.addEventListener('click', backToMenu);
+    const racePanelClose = document.getElementById('race-panel-close');
+    if (racePanelClose) racePanelClose.addEventListener('click', () => raceEl.panel.classList.add('hidden'));
+    const mpPanelClose = document.getElementById('mp-panel-close');
+    if (mpPanelClose) mpPanelClose.addEventListener('click', () => mpEl.panel.classList.add('hidden'));
     syncRaceUI();
 
     function renderRaceScoreboard() {
@@ -12765,19 +12809,30 @@ const AlpineGame = (() => {
     }, true);
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (commEl.input && document.activeElement === commEl.input) return;
+        if (!setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
+        if (!shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
+        if (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
+        if (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) { lvlUi.modal.classList.add('hidden'); return; }
+        if (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
+        if (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
+        if (raceEl.finish && !raceEl.finish.classList.contains('hidden')) { backToMenu(); return; }
+        if (lvlUi.fin && !lvlUi.fin.classList.contains('hidden')) { backToMenu(); return; }
+        if (mode === 'menu' && raceEl.panel && !raceEl.panel.classList.contains('hidden')) { raceEl.panel.classList.add('hidden'); return; }
+        if (mode === 'menu' && mpEl.panel && !mpEl.panel.classList.contains('hidden')) { mpEl.panel.classList.add('hidden'); return; }
+      }
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       keys.add(e.code);
 
-      if (e.code === 'Escape' && !setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && !shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) { activeDmUid = ''; socialEl.friendsModal.classList.add('hidden'); return; }
-      if (e.code === 'Escape' && socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden') && !AlpineSocial.needsName()) { socialEl.nameModal.classList.add('hidden'); return; }
       if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
           (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) ||
+          (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) ||
           (socialEl.friendsModal && !socialEl.friendsModal.classList.contains('hidden')) ||
-          (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden'))) return;
+          (socialEl.nameModal && !socialEl.nameModal.classList.contains('hidden')) ||
+          (raceEl.finish && !raceEl.finish.classList.contains('hidden')) ||
+          (lvlUi.fin && !lvlUi.fin.classList.contains('hidden'))) return;
       if (mode === 'menu' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
         startSki();
         return;
