@@ -2673,7 +2673,8 @@ const AlpineGame = (() => {
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
         props.treesLod.active = 0;
         activeWaterLakes = 0;
-        const TREE_LOD_SQ = 185 * 185;
+        const treeLodDist = touchOn ? 130 : 185;
+        const TREE_LOD_SQ = treeLodDist * treeLodDist;
         for (let i = 0; i < cells.length; i++) {
           const cell = cells[i];
           const isFarTree = (cell._distSq || 0) > TREE_LOD_SQ;
@@ -2746,6 +2747,8 @@ const AlpineGame = (() => {
 
     let lastTime = performance.now();
     let globalTime = 0, fpsAcc = 0, fpsFrames = 0, frameCount = 0;
+    const hlPos = new Float32Array(3);
+    const hlDir = new Float32Array(3);
 
     function updateSnowParticles(dt, snowRate, whiteout, night, maxP) {
       if (maxP <= 0) return;
@@ -2778,6 +2781,7 @@ const AlpineGame = (() => {
 
     function frame(now) {
       requestAnimationFrame(frame);
+      if (document.hidden) { lastTime = now; return; }
       frameCount++;
       const rawDt = (now - lastTime) * 0.001;
       lastTime = now;
@@ -2789,9 +2793,10 @@ const AlpineGame = (() => {
       if (fpsAcc >= 0.5) {
         const fps = Math.round(fpsFrames / fpsAcc);
         el.fps.textContent = `${fps} fps`;
-        if (mode === 'play' && qualityIdx === 0) {
-          if (fps < 50 && renderScale > 0.62) { renderScale = Math.max(0.62, renderScale - 0.08); resizeCanvas(); }
-          else if (fps >= 58 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.05); resizeCanvas(); }
+        if (mode === 'play' && (qualityIdx === 0 || (touchOn && qualityIdx === 2))) {
+          const floorScale = qualityIdx === 2 ? 0.80 : 0.68;
+          if (fps < 52 && renderScale > floorScale) { renderScale = Math.max(floorScale, renderScale - 0.06); resizeCanvas(); }
+          else if (fps >= 58 && renderScale < 1.0) { renderScale = Math.min(1.0, renderScale + 0.04); resizeCanvas(); }
         }
         fpsAcc = 0; fpsFrames = 0;
       }
@@ -3026,9 +3031,10 @@ const AlpineGame = (() => {
 
       const rd = RENDER_DISTS[settings.renderDist] || RENDER_DISTS[1];
       const pMult = PARTICLE_MULT[settings.particles] ?? 1.0;
-      const activeMaxParticles = Math.min(MAX_PARTICLES, Math.round(q.maxParticles * pMult));
+      const mobilePMult = touchOn ? 0.65 : 1.0;
+      const activeMaxParticles = Math.min(MAX_PARTICLES, Math.round(q.maxParticles * pMult * mobilePMult));
       const activeFog = liveTheme.fogDensity * rd.fogScale;
-      updateSnowParticles(dt, q.snowRate * pMult, liveTheme.whiteout, liveTheme.night, activeMaxParticles);
+      updateSnowParticles(dt, q.snowRate * pMult * mobilePMult, liveTheme.whiteout, liveTheme.night, activeMaxParticles);
 
       // Snap follower grid anchor to FINE_STEP increments so fine inner snow vertices stay world-locked!
       const anchorX = Math.round(st.x / AlpineTerrain.FINE_STEP) * AlpineTerrain.FINE_STEP;
@@ -3107,8 +3113,6 @@ const AlpineGame = (() => {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, deformTex);
 
-      const hlPos = [0, 0, 0];
-      const hlDir = [0, 0, -1];
       skierModel.getHeadlampWorld(hlPos, hlDir);
 
       // 2B. Continuous Deformable Powder Terrain
@@ -3140,10 +3144,12 @@ const AlpineGame = (() => {
 
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.43 km -> 8.55 km!)
-      gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
-      gl.bindVertexArray(distantGrid.vao);
-      gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      // Distant Horizons 3D outer mountain range (1.43 km -> 8.55 km!) — skipped in Turbo
+      if (qualityIdx !== 3) {
+        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+        gl.bindVertexArray(distantGrid.vao);
+        gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      }
       gl.bindVertexArray(null);
 
       // 2C. Instanced Trees, Rocks & Chalets

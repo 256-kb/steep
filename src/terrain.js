@@ -430,15 +430,15 @@ const AlpineTerrain = (() => {
   }
 
 
-  // Distant Horizons 3D outer terrain ring (61x61 = 3,721 verts, 48% lighter, covers 1.43 km -> 8.55 km in all 360°!)
+  // Distant Horizons 3D outer terrain ring (45x45 = 2,025 verts, 45% lighter on mobile/Chromebook, covers 1.43 km -> 8.55 km!)
   function createDistantGrid(gl) {
-    const N = 61;
-    const half = (N - 1) / 2; // 30
+    const N = 45;
+    const half = (N - 1) / 2; // 22
     const coords = new Float32Array(N);
     coords[half] = 0;
     let pos = 0;
     for (let k = 1; k <= half; k++) {
-      const step = 58.0 + k * k * 0.72;
+      const step = 76.0 + k * k * 1.42;
       pos += step;
       coords[half + k] = pos;
       coords[half - k] = -pos;

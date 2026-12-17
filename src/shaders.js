@@ -293,10 +293,15 @@ const AlpineShaders = (() => {
       float horizonT = pow(1.0 - clamp(elev, 0.0, 1.0), 2.1);
       vec3 sky = mix(uZenithColor, uHorizonColor, horizonT);
 
-      // Sun / Moon disc & gentle atmospheric scatter
-      float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+      // Sun / Moon disc & gentle atmospheric scatter (fast squaring instead of pow)
+      float sunDot = max(dot(dir, uSunDir), 0.0);
       float sunDisc = smoothstep(0.9990, 0.9997, sunDot) * (1.0 - uWhiteoutFactor * 0.9);
-      float sunHalo = pow(sunDot, 10.0) * 0.38 + pow(sunDot, 90.0) * 0.45;
+      float s2 = sunDot * sunDot;
+      float s4 = s2 * s2;
+      float s8 = s4 * s4;
+      float s16 = s8 * s8;
+      float s64 = s16 * s16 * s16 * s16;
+      float sunHalo = (s8 * s2) * 0.38 + (s64 * s16 * s8) * 0.45;
       sky += uSunColor * (sunHalo * (1.0 - uNightFactor * 0.75) * (1.0 - uWhiteoutFactor * 0.7) + sunDisc * 2.1);
 
       vec2 horiz = normalize(dir.xz + vec2(1e-5, 0.0));
@@ -313,14 +318,15 @@ const AlpineShaders = (() => {
         }
 
         float wave = sin(horiz.x * 2.8 + uTime * 0.18) * 0.07 + cos(horiz.y * 4.5 - uTime * 0.12) * 0.05;
-        float band = exp(-pow((elev - (0.31 + wave)) * 7.5, 2.0));
+        float b = (elev - (0.31 + wave)) * 7.5;
+        float band = exp(-b * b);
         float cur = 0.55 + 0.45 * sin(horiz.x * 14.0 + horiz.y * 10.0 + uTime * 0.5 + noise2Sky(horiz * 4.5) * 3.5);
         vec3 aur = mix(vec3(0.10, 0.84, 0.56), vec3(0.20, 0.68, 0.92), 0.5 + 0.5 * sin(horiz.x * 2.0 + uTime * 0.15));
         sky += aur * band * cur * 0.52 * uNightFactor * (1.0 - uWhiteoutFactor * 0.8);
       }
 
-      // Soft sunlit alpine clouds high above the peaks
-      if (elev > 0.03 && uWhiteoutFactor < 0.85) {
+      // Soft sunlit alpine clouds high above the peaks (skipped at night & whiteout)
+      if (elev > 0.03 && uWhiteoutFactor < 0.85 && uNightFactor < 0.85) {
         vec2 cUv = dir.xz / (elev + 0.18) * 1.15 + vec2(uTime * 0.004, -uTime * 0.002);
         float c1 = noise2Sky(cUv * 1.4);
         float c2 = noise2Sky(cUv * 3.1 + vec2(4.2, 1.9));
@@ -470,13 +476,14 @@ const AlpineShaders = (() => {
 
     void main() {
       vec3 N = normalize(vBaseNormal);
-      vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 L = normalize(uSunDir);
+      vec3 toCam = uCamPos - vWorldPos;
+      float distCam = length(toCam);
+      vec3 V = toCam / max(distCam, 0.001);
+      vec3 L = uSunDir;
 
       // Distance-faded micro-detail with fast early-outs (zero wasted noise on distant snow!)
       vec2 uv = vWorldPos.xz;
-      float distCam = length(uCamPos - vWorldPos);
-      float detailFade = 1.0 - smoothstep(28.0, 130.0, distCam);
+      float detailFade = 1.0 - smoothstep(28.0, 125.0, distCam);
       float n1 = 0.5, n2 = 0.5;
       if (detailFade > 0.02) {
         n1 = mix(0.5, snoise(uv * 0.22), detailFade);
@@ -545,19 +552,23 @@ const AlpineShaders = (() => {
       float troughAO = 1.0 - clamp(dCenter * 0.24, 0.0, 0.26);
 
       vec3 H = normalize(L + V);
-      float spec = pow(max(dot(snowDetailN, H), 0.0), 36.0) * mix(0.28, 0.06, rockMask) * shadow;
+      float ndh = max(dot(snowDetailN, H), 0.0);
+      float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
+      float spec = (ndh16 * ndh16 * ndh4) * mix(0.28, 0.06, rockMask) * shadow;
       float glint = 0.0;
-      if (distCam < 32.0 && rockMask < 0.8 && shadow > 0.1) {
-        float glintFade = (1.0 - smoothstep(8.0, 32.0, distCam)) * (1.0 - rockMask) * shadow;
-        glint = pow(snoise(uv * 5.2 + V.xz * 2.0), 10.0) * 0.65 * glintFade;
+      if (distCam < 30.0 && rockMask < 0.8 && shadow > 0.1) {
+        float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
+        float g = snoise(uv * 5.2 + V.xz * 2.0);
+        float g2 = g * g; float g4 = g2 * g2;
+        glint = (g4 * g4 * g2) * 0.65 * glintFade;
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
 
-      if (uHeadlampOn > 0.01) {
+      if (uHeadlampOn > 0.01 && distCam < 72.0) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
         float distH = length(toFrag);
         vec3 dirH = toFrag / max(distH, 0.001);
-        float spot = smoothstep(0.75, 0.96, dot(dirH, normalize(uHeadlampDir)));
+        float spot = smoothstep(0.75, 0.96, dot(dirH, uHeadlampDir));
         float atten = 1.0 / (1.0 + 0.011 * distH + 0.0013 * distH * distH);
         float ndotH = max(dot(snowDetailN, -dirH), 0.0);
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9 * uHeadlampOn;
