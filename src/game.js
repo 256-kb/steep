@@ -3741,7 +3741,7 @@ const AlpineGame = (() => {
       fpsFrames++;
       if (fpsAcc >= 0.5) {
         const fps = Math.round(fpsFrames / fpsAcc);
-        el.fps.textContent = `${fps} fps`;
+        el.fps.textContent = settings.frameGen ? `${fps} fps · FG` : `${fps} fps`;
         if (mode === 'play' && (qualityIdx === 0 || (touchOn && qualityIdx === 2))) {
           const floorScale = qualityIdx === 2 ? 0.80 : 0.68;
           if (fps < 52 && renderScale > floorScale) { renderScale = Math.max(floorScale, renderScale - 0.06); resizeCanvas(); }
