@@ -12096,7 +12096,7 @@ const AlpineGame = (() => {
       const netOn = AlpineNet.isActive();
       const chatOn = !!Number(settings.chatOn);
       const vMode = Number(settings.voiceMode);
-      const show = netOn && mode === 'play' && (chatOn || vMode > 0);
+      const show = netOn && (chatOn || vMode > 0);
       commEl.box.classList.toggle('hidden', !show);
       if (commEl.log) commEl.log.classList.toggle('hidden', !chatOn);
       if (commEl.form) commEl.form.classList.toggle('hidden', !chatOn);
