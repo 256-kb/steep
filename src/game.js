@@ -3885,7 +3885,11 @@ const AlpineGame = (() => {
       skierModel.updatePose(st, dt);
       skierModel.updateWorldMatrices(skierBasis);
 
-      if (mode === 'play') {
+      const useFg = !!settings.frameGen;
+      if (!useFg) { fgHasPrev = false; fgPhase = 0; }
+      const doReprojFrame = useFg && fgHasPrev && fgPhase === 1 && fgW === cw && fgH === ch;
+
+      if (mode === 'play' && !doReprojFrame) {
         updateToroidWindow(st.x, st.z);
         stampSkis(st);
         for (const r of remotes.values()) {
@@ -4017,6 +4021,9 @@ const AlpineGame = (() => {
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
 
+      const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
+
+      if (!doReprojFrame) {
       const propRadius = qualityIdx === 3 ? Math.min(rd.radius, 340) : rd.radius;
       const cfX = camLook[0] - camPos[0], cfZ = camLook[2] - camPos[2];
       const cfLen = Math.hypot(cfX, cfZ) || 1;
@@ -4028,12 +4035,6 @@ const AlpineGame = (() => {
         cfZ / cfLen
       );
 
-      const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
-      const useFg = !!settings.frameGen;
-      if (!useFg) { fgHasPrev = false; fgPhase = 0; }
-      const doReprojFrame = useFg && fgHasPrev && fgPhase === 1 && fgW === cw && fgH === ch;
-
-      if (!doReprojFrame) {
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
       ensureShadowMap(q.shadowSize);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
@@ -4327,11 +4328,11 @@ const AlpineGame = (() => {
       if (!shopEl.modal.classList.contains('hidden')) {
         updateShop3DPreviews(globalTime);
       }
-      if (settings.fpsUncapped) {
+      if (settings.fpsUncapped && !doReprojFrame) {
         if (fgSync) gl.deleteSync(fgSync);
         fgSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
-      } else if (fgSync) {
+      } else if (fgSync && (!settings.fpsUncapped || doReprojFrame)) {
         gl.deleteSync(fgSync);
         fgSync = null;
       }
