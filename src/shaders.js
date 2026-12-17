@@ -418,7 +418,7 @@ const AlpineShaders = (() => {
       if (powderMask > 0.005) {
         vec2 defUv = fract(xz / 96.0);
         vec2 def = texture(uSnowDeformTex, defUv).rg;
-        yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+        yOffset = (-def.r * 0.52 + def.g * 0.20 * (1.0 - def.r)) * powderMask;
       }
       vec3 wp = vec3(xz.x, h + yOffset, xz.y);
 

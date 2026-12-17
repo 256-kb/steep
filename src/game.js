@@ -2876,6 +2876,8 @@ const AlpineGame = (() => {
       pts100k: document.getElementById('admin-pts-100k'),
       unlockSkins: document.getElementById('admin-unlock-skins'),
       maxUpg: document.getElementById('admin-max-upg'),
+      zeroUpg: document.getElementById('admin-zero-upg'),
+      upgs: document.getElementById('admin-upgs'),
       resetMe: document.getElementById('admin-reset-me'),
       search: document.getElementById('admin-search'),
       refresh: document.getElementById('admin-refresh'),
@@ -2891,11 +2893,57 @@ const AlpineGame = (() => {
     function admSetStatus(msg) {
       if (admEl.status) admEl.status.textContent = msg || '';
     }
+    function renderAdmUpgs() {
+      if (!admEl.upgs) return;
+      const sv = AlpineShop.getSave();
+      admEl.upgs.innerHTML = '';
+      for (const u of AlpineShop.UPGRADES) {
+        const maxLv = u.costs.length;
+        const lv = Math.max(0, Math.min(maxLv, (sv.upg && sv.upg[u.id]) || 0));
+        const row = document.createElement('div');
+        row.className = 'adm-upg-row';
+        const left = document.createElement('div');
+        const lbl = document.createElement('span');
+        lbl.className = 'adm-upg-lbl';
+        lbl.textContent = u.name;
+        const lvx = document.createElement('span');
+        lvx.className = 'adm-upg-lvl num';
+        lvx.textContent = `Niv. ${lv}/${maxLv}`;
+        left.append(lbl, lvx);
+
+        const acts = document.createElement('div');
+        acts.className = 'adm-row';
+        const mkBtn = (txt, nextLv, cls = 'mini-btn') => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = cls;
+          b.textContent = txt;
+          b.addEventListener('click', () => {
+            AlpineShop.adminMutate(s => {
+              if (!s.upg) s.upg = {};
+              s.upg[u.id] = Math.max(0, Math.min(maxLv, nextLv));
+            });
+            syncAfterAdmShopEdit();
+            admSetStatus(`${u.name} : Niv. ${Math.max(0, Math.min(maxLv, nextLv))}/${maxLv}`);
+          });
+          return b;
+        };
+        acts.append(
+          mkBtn('−', lv - 1),
+          mkBtn('+', lv + 1),
+          mkBtn('0', 0, 'mini-btn adm-danger'),
+          mkBtn('Max', maxLv)
+        );
+        row.append(left, acts);
+        admEl.upgs.appendChild(row);
+      }
+    }
     function syncAfterAdmShopEdit(syncLb = false) {
       if (typeof renderShop === 'function') renderShop();
       if (typeof updateBankHud === 'function') updateBankHud();
       if (typeof rebuildSkier === 'function') rebuildSkier();
       if (typeof AlpineSocial !== 'undefined') AlpineSocial.syncProfile();
+      renderAdmUpgs();
       if (syncLb && admKey && typeof AlpineSocial !== 'undefined') {
         AlpineAccount.adminCall(admKey, {
           action: 'set_lb',
@@ -3076,6 +3124,7 @@ const AlpineGame = (() => {
         const cur = typeof AlpineAccount !== 'undefined' ? AlpineAccount.current() : '';
         admEl.meLabel.textContent = cur || `Invité (${AlpineSocial.getName()})`;
       }
+      if (unlocked) renderAdmUpgs();
     }
     function openAdminModal() {
       if (!admEl.modal) return;
@@ -3164,6 +3213,14 @@ const AlpineGame = (() => {
       });
       syncAfterAdmShopEdit();
       admSetStatus('Toutes les améliorations au maximum.');
+    });
+    if (admEl.zeroUpg) admEl.zeroUpg.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => {
+        if (!s.upg) s.upg = {};
+        for (const u of AlpineShop.UPGRADES) s.upg[u.id] = 0;
+      });
+      syncAfterAdmShopEdit();
+      admSetStatus('Toutes les améliorations remises à 0.');
     });
     if (admEl.resetMe) admEl.resetMe.addEventListener('click', () => {
       if (!confirm('Réinitialiser points, skins et améliorations de cette session ?')) return;

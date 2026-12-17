@@ -631,13 +631,13 @@ const AlpineSkier = (() => {
     lThigh.children.push(lShin);
     lShin.localPos = [0, -0.38, 0];
     lShin.children.push(lSki);
-    lSki.localPos = [0, -0.40, -0.03];
+    lSki.localPos = [0, -0.37, -0.03];
 
     rThigh.localPos = [0.14, -0.04, 0];
     rThigh.children.push(rShin);
     rShin.localPos = [0, -0.38, 0];
     rShin.children.push(rSki);
-    rSki.localPos = [0, -0.40, -0.03];
+    rSki.localPos = [0, -0.37, -0.03];
 
     const lSkiAcc = createNode('lSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
@@ -906,7 +906,7 @@ const AlpineSkier = (() => {
       anim.airStyle   = AlpineMath.damp(anim.airStyle, targetAirStyle, 9, dt);
       anim.grindBlend = AlpineMath.damp(anim.grindBlend, targetGrind, 14, dt);
 
-      const pelvisY = 0.84 - anim.knee * 0.24 - state.snowSink * 0.65 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
+      const pelvisY = 0.89 - anim.knee * 0.24 - state.snowSink * 0.18 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
       root.localPos = [0, pelvisY, 0];
       const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
@@ -923,7 +923,7 @@ const AlpineSkier = (() => {
           state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14)
         ];
         // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
-        board.localPos = [0, -(pelvisY - 0.02 + state.snowSink * 0.65), 0];
+        board.localPos = [0, -(pelvisY - 0.055 + state.snowSink * 0.18), 0];
         board.localRot = [0, -stanceYaw, -anim.edge * 0.58 * fCos];
 
         // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)

@@ -24,8 +24,8 @@ const AlpinePhysics = (() => {
       rx /= rl; ry /= rl; rz /= rl;
     }
 
-    // Sink physical root into deformed snow trough (-state.snowSink * 0.38)
-    const py = state.y - state.snowSink * 0.32;
+    // Keep skier resting visibly in the carved snow trough without clipping under terrain
+    const py = state.y - state.snowSink * 0.08;
     AlpineMath.mat4FromBasis(outMat, rx, ry, rz, ux, uy, uz, fx, fy, fz, state.x, py, state.z);
     if (!state.grounded) {
       if (state.airSpin !== 0) AlpineMath.mat4RotateY(outMat, outMat, -state.airSpin);

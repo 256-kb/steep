@@ -2369,21 +2369,32 @@ body.touch-active .voice-btn {
   }
 }
 
-.adm-card { width: min(95vw, 680px); max-height: 90dvh; }
-.adm-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
-.adm-section { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.adm-card { width: min(97vw, 1360px); height: min(94dvh, 900px); max-height: 94dvh; }
+.adm-body { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow: hidden; }
+.adm-grid { display: grid; grid-template-columns: 380px 1fr; gap: 14px; flex: 1; min-height: 0; }
+.adm-col-left { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
+.adm-col-right { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+@media (max-width: 860px) {
+  .adm-grid { grid-template-columns: 1fr; overflow-y: auto; }
+  .adm-col-right { min-height: 280px; }
+}
+.adm-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
 .adm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .adm-sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); }
 .adm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .adm-num { width: 125px; }
-.adm-search { width: 165px; }
+.adm-search { width: 200px; }
 .adm-tabs { gap: 6px; }
-.adm-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
-.adm-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); flex-wrap: wrap; }
+.adm-list { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.adm-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); flex-wrap: wrap; }
 .adm-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .adm-item-name { font-size: 13px; font-weight: 700; color: var(--ink); }
 .adm-item-meta { font-size: 11px; color: var(--ink-dim); }
 .adm-item-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.adm-upgs { display: flex; flex-direction: column; gap: 6px; }
+.adm-upg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); }
+.adm-upg-lbl { font-size: 12px; font-weight: 600; color: var(--ink); }
+.adm-upg-lvl { font-size: 11px; color: var(--ink-dim); margin-left: 4px; }
 .adm-danger { border-color: rgba(255, 95, 95, 0.4); color: #ffb3b3; }
 .adm-danger:hover { background: rgba(255, 80, 80, 0.25); border-color: rgba(255, 95, 95, 0.7); color: #fff; }
 
@@ -2826,34 +2837,48 @@ body.touch-active .voice-btn {
         </div>
 
         <div id="admin-panel-view" class="adm-body hidden">
-          <div class="adm-section">
-            <div class="adm-sec-title">Session actuelle (<span id="admin-me-label">Invité</span>)</div>
-            <div class="adm-row">
-              <input id="admin-pts-input" class="mp-input adm-num" type="number" min="0" max="999999999" placeholder="Points" />
-              <button type="button" class="mini-btn" id="admin-pts-set">Définir</button>
-              <button type="button" class="mini-btn" id="admin-pts-10k">+10 000</button>
-              <button type="button" class="mini-btn" id="admin-pts-100k">+100 000</button>
-            </div>
-            <div class="adm-row">
-              <button type="button" class="mini-btn mp-primary" id="admin-unlock-skins">Tous les skins</button>
-              <button type="button" class="mini-btn" id="admin-max-upg">Améliorations max</button>
-              <button type="button" class="mini-btn adm-danger" id="admin-reset-me">Réinitialiser</button>
-            </div>
-          </div>
+          <div class="adm-grid">
+            <div class="adm-col-left">
+              <div class="adm-section">
+                <div class="adm-sec-title">Session actuelle (<span id="admin-me-label">Invité</span>)</div>
+                <div class="adm-row">
+                  <input id="admin-pts-input" class="mp-input adm-num" type="number" min="0" max="999999999" placeholder="Points" />
+                  <button type="button" class="mini-btn" id="admin-pts-set">Définir</button>
+                  <button type="button" class="mini-btn" id="admin-pts-10k">+10 000</button>
+                  <button type="button" class="mini-btn" id="admin-pts-100k">+100 000</button>
+                </div>
+                <div class="adm-row">
+                  <button type="button" class="mini-btn mp-primary" id="admin-unlock-skins">Tous les skins</button>
+                  <button type="button" class="mini-btn adm-danger" id="admin-reset-me">Réinitialiser</button>
+                </div>
+              </div>
 
-          <div class="adm-section">
-            <div class="adm-sec-head">
-              <span class="adm-sec-title">Comptes &amp; Classement</span>
-              <div class="adm-row">
-                <input id="admin-search" class="mp-input adm-search" type="text" placeholder="Filtrer pseudo / #UID" autocomplete="off" spellcheck="false" />
-                <button type="button" class="mini-btn" id="admin-refresh">Actualiser</button>
+              <div class="adm-section">
+                <div class="adm-sec-head">
+                  <span class="adm-sec-title">Améliorations</span>
+                  <div class="adm-row">
+                    <button type="button" class="mini-btn" id="admin-max-upg">Tout max</button>
+                    <button type="button" class="mini-btn adm-danger" id="admin-zero-upg">Tout à 0</button>
+                  </div>
+                </div>
+                <div id="admin-upgs" class="adm-upgs"></div>
               </div>
             </div>
-            <div class="shop-tabs adm-tabs" id="admin-tabs">
-              <button type="button" class="pill active" data-atab="accounts">Comptes</button>
-              <button type="button" class="pill" data-atab="lb">Classement</button>
+
+            <div class="adm-section adm-col-right">
+              <div class="adm-sec-head">
+                <span class="adm-sec-title">Comptes &amp; Classement</span>
+                <div class="adm-row">
+                  <input id="admin-search" class="mp-input adm-search" type="text" placeholder="Filtrer pseudo / #UID" autocomplete="off" spellcheck="false" />
+                  <button type="button" class="mini-btn" id="admin-refresh">Actualiser</button>
+                </div>
+              </div>
+              <div class="shop-tabs adm-tabs" id="admin-tabs">
+                <button type="button" class="pill active" data-atab="accounts">Comptes</button>
+                <button type="button" class="pill" data-atab="lb">Classement</button>
+              </div>
+              <div id="admin-list" class="adm-list"></div>
             </div>
-            <div id="admin-list" class="adm-list"></div>
           </div>
           <div class="mp-status" id="admin-status"></div>
         </div>
@@ -3636,7 +3661,7 @@ const AlpineShaders = (() => {
       if (powderMask > 0.005) {
         vec2 defUv = fract(xz / 96.0);
         vec2 def = texture(uSnowDeformTex, defUv).rg;
-        yOffset = (-def.r * 0.36 + def.g * 0.14 * (1.0 - def.r)) * powderMask;
+        yOffset = (-def.r * 0.52 + def.g * 0.20 * (1.0 - def.r)) * powderMask;
       }
       vec3 wp = vec3(xz.x, h + yOffset, xz.y);
 
@@ -5491,13 +5516,13 @@ const AlpineSkier = (() => {
     lThigh.children.push(lShin);
     lShin.localPos = [0, -0.38, 0];
     lShin.children.push(lSki);
-    lSki.localPos = [0, -0.40, -0.03];
+    lSki.localPos = [0, -0.37, -0.03];
 
     rThigh.localPos = [0.14, -0.04, 0];
     rThigh.children.push(rShin);
     rShin.localPos = [0, -0.38, 0];
     rShin.children.push(rSki);
-    rSki.localPos = [0, -0.40, -0.03];
+    rSki.localPos = [0, -0.37, -0.03];
 
     const lSkiAcc = createNode('lSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
@@ -5766,7 +5791,7 @@ const AlpineSkier = (() => {
       anim.airStyle   = AlpineMath.damp(anim.airStyle, targetAirStyle, 9, dt);
       anim.grindBlend = AlpineMath.damp(anim.grindBlend, targetGrind, 14, dt);
 
-      const pelvisY = 0.84 - anim.knee * 0.24 - state.snowSink * 0.65 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
+      const pelvisY = 0.89 - anim.knee * 0.24 - state.snowSink * 0.18 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
       root.localPos = [0, pelvisY, 0];
       const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
@@ -5783,7 +5808,7 @@ const AlpineSkier = (() => {
           state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14)
         ];
         // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
-        board.localPos = [0, -(pelvisY - 0.02 + state.snowSink * 0.65), 0];
+        board.localPos = [0, -(pelvisY - 0.055 + state.snowSink * 0.18), 0];
         board.localRot = [0, -stanceYaw, -anim.edge * 0.58 * fCos];
 
         // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)
@@ -7337,8 +7362,8 @@ const AlpinePhysics = (() => {
       rx /= rl; ry /= rl; rz /= rl;
     }
 
-    // Sink physical root into deformed snow trough (-state.snowSink * 0.38)
-    const py = state.y - state.snowSink * 0.32;
+    // Keep skier resting visibly in the carved snow trough without clipping under terrain
+    const py = state.y - state.snowSink * 0.08;
     AlpineMath.mat4FromBasis(outMat, rx, ry, rz, ux, uy, uz, fx, fy, fz, state.x, py, state.z);
     if (!state.grounded) {
       if (state.airSpin !== 0) AlpineMath.mat4RotateY(outMat, outMat, -state.airSpin);
@@ -13257,6 +13282,8 @@ const AlpineGame = (() => {
       pts100k: document.getElementById('admin-pts-100k'),
       unlockSkins: document.getElementById('admin-unlock-skins'),
       maxUpg: document.getElementById('admin-max-upg'),
+      zeroUpg: document.getElementById('admin-zero-upg'),
+      upgs: document.getElementById('admin-upgs'),
       resetMe: document.getElementById('admin-reset-me'),
       search: document.getElementById('admin-search'),
       refresh: document.getElementById('admin-refresh'),
@@ -13272,11 +13299,57 @@ const AlpineGame = (() => {
     function admSetStatus(msg) {
       if (admEl.status) admEl.status.textContent = msg || '';
     }
+    function renderAdmUpgs() {
+      if (!admEl.upgs) return;
+      const sv = AlpineShop.getSave();
+      admEl.upgs.innerHTML = '';
+      for (const u of AlpineShop.UPGRADES) {
+        const maxLv = u.costs.length;
+        const lv = Math.max(0, Math.min(maxLv, (sv.upg && sv.upg[u.id]) || 0));
+        const row = document.createElement('div');
+        row.className = 'adm-upg-row';
+        const left = document.createElement('div');
+        const lbl = document.createElement('span');
+        lbl.className = 'adm-upg-lbl';
+        lbl.textContent = u.name;
+        const lvx = document.createElement('span');
+        lvx.className = 'adm-upg-lvl num';
+        lvx.textContent = `Niv. ${lv}/${maxLv}`;
+        left.append(lbl, lvx);
+
+        const acts = document.createElement('div');
+        acts.className = 'adm-row';
+        const mkBtn = (txt, nextLv, cls = 'mini-btn') => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = cls;
+          b.textContent = txt;
+          b.addEventListener('click', () => {
+            AlpineShop.adminMutate(s => {
+              if (!s.upg) s.upg = {};
+              s.upg[u.id] = Math.max(0, Math.min(maxLv, nextLv));
+            });
+            syncAfterAdmShopEdit();
+            admSetStatus(`${u.name} : Niv. ${Math.max(0, Math.min(maxLv, nextLv))}/${maxLv}`);
+          });
+          return b;
+        };
+        acts.append(
+          mkBtn('−', lv - 1),
+          mkBtn('+', lv + 1),
+          mkBtn('0', 0, 'mini-btn adm-danger'),
+          mkBtn('Max', maxLv)
+        );
+        row.append(left, acts);
+        admEl.upgs.appendChild(row);
+      }
+    }
     function syncAfterAdmShopEdit(syncLb = false) {
       if (typeof renderShop === 'function') renderShop();
       if (typeof updateBankHud === 'function') updateBankHud();
       if (typeof rebuildSkier === 'function') rebuildSkier();
       if (typeof AlpineSocial !== 'undefined') AlpineSocial.syncProfile();
+      renderAdmUpgs();
       if (syncLb && admKey && typeof AlpineSocial !== 'undefined') {
         AlpineAccount.adminCall(admKey, {
           action: 'set_lb',
@@ -13457,6 +13530,7 @@ const AlpineGame = (() => {
         const cur = typeof AlpineAccount !== 'undefined' ? AlpineAccount.current() : '';
         admEl.meLabel.textContent = cur || `Invité (${AlpineSocial.getName()})`;
       }
+      if (unlocked) renderAdmUpgs();
     }
     function openAdminModal() {
       if (!admEl.modal) return;
@@ -13545,6 +13619,14 @@ const AlpineGame = (() => {
       });
       syncAfterAdmShopEdit();
       admSetStatus('Toutes les améliorations au maximum.');
+    });
+    if (admEl.zeroUpg) admEl.zeroUpg.addEventListener('click', () => {
+      AlpineShop.adminMutate(s => {
+        if (!s.upg) s.upg = {};
+        for (const u of AlpineShop.UPGRADES) s.upg[u.id] = 0;
+      });
+      syncAfterAdmShopEdit();
+      admSetStatus('Toutes les améliorations remises à 0.');
     });
     if (admEl.resetMe) admEl.resetMe.addEventListener('click', () => {
       if (!confirm('Réinitialiser points, skins et améliorations de cette session ?')) return;
