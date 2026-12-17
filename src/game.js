@@ -2891,11 +2891,20 @@ const AlpineGame = (() => {
     function admSetStatus(msg) {
       if (admEl.status) admEl.status.textContent = msg || '';
     }
-    function syncAfterAdmShopEdit() {
+    function syncAfterAdmShopEdit(syncLb = false) {
       if (typeof renderShop === 'function') renderShop();
       if (typeof updateBankHud === 'function') updateBankHud();
       if (typeof rebuildSkier === 'function') rebuildSkier();
       if (typeof AlpineSocial !== 'undefined') AlpineSocial.syncProfile();
+      if (syncLb && admKey && typeof AlpineSocial !== 'undefined') {
+        AlpineAccount.adminCall(admKey, {
+          action: 'set_lb',
+          uid: AlpineSocial.getUid(),
+          name: AlpineSocial.getName(),
+          pts: AlpineShop.getTotalPoints(),
+          plv: AlpineShop.getLevelInfo().level
+        }).then(() => { if (admEl.modal && !admEl.modal.classList.contains('hidden')) refreshAdmList(); });
+      }
     }
     function makeAllSkinsShop(baseShop) {
       const s = baseShop && typeof baseShop === 'object' ? { ...baseShop } : { ...AlpineShop.getSave() };
@@ -2931,8 +2940,8 @@ const AlpineGame = (() => {
         const meta = document.createElement('div');
         meta.className = 'adm-item-meta num';
         meta.textContent = admTab === 'accounts'
-          ? `${(it.totalPts || 0).toLocaleString('fr-FR')} pts · ${it.skinsCount || 0} skins`
-          : `${(it.pts || 0).toLocaleString('fr-FR')} pts · Niv. ${it.plv || 1}${it.online ? ' · En ligne' : ''}`;
+          ? `${(it.totalPts || 0).toLocaleString('fr-FR')} pts · ${it.skinsCount || 0} skins · Compte créé`
+          : `${(it.pts || 0).toLocaleString('fr-FR')} pts · Niv. ${it.plv || 1} · ${it.hasAccount ? 'Compte créé' : 'Invité (sans compte)'}${it.online ? ' · En ligne' : ''}`;
         info.appendChild(nm);
         info.appendChild(meta);
 
@@ -2989,10 +2998,44 @@ const AlpineGame = (() => {
 
           acts.append(btnLogin, btn10k, btnSkins, btnDel);
         } else {
+          if (it.hasAccount && it.accName) {
+            const btnLoginLb = document.createElement('button');
+            btnLoginLb.type = 'button';
+            btnLoginLb.className = 'mini-btn mp-primary';
+            btnLoginLb.textContent = 'Se connecter';
+            btnLoginLb.addEventListener('click', async () => {
+              admSetStatus(`Connexion à ${it.accName}…`);
+              const r = await AlpineAccount.adminCall(admKey, { action: 'impersonate', name: it.accName });
+              if (!r || !r.ok) { admSetStatus('Erreur : ' + (r && r.error || 'échec')); return; }
+              AlpineAccount.impersonate(r);
+            });
+            acts.appendChild(btnLoginLb);
+          }
+
+          const btnSetLbPts = document.createElement('button');
+          btnSetLbPts.type = 'button';
+          btnSetLbPts.className = 'mini-btn';
+          btnSetLbPts.textContent = 'Définir pts';
+          btnSetLbPts.addEventListener('click', async () => {
+            const raw = prompt(`Nouveau score dans le classement pour "${it.name}" (#${it.uid}) :`, String(it.pts || 0));
+            if (raw === null) return;
+            const pts = Math.max(0, Math.min(999999999, Math.floor(Number(raw) || 0)));
+            const r = await AlpineAccount.adminCall(admKey, { action: 'set_lb', uid: it.uid, name: it.name, pts, plv: it.plv || 1 });
+            if (r && r.ok) {
+              if (typeof AlpineSocial !== 'undefined' && AlpineSocial.getUid() === it.uid) {
+                AlpineShop.adminMutate(s => { s.bank = pts; s.totalPts = pts; });
+                syncAfterAdmShopEdit(false);
+              }
+              admSetStatus(`Classement de ${it.name} défini à ${pts.toLocaleString('fr-FR')} pts.`);
+              refreshAdmList();
+            }
+          });
+          acts.appendChild(btnSetLbPts);
+
           const btnDelLb = document.createElement('button');
           btnDelLb.type = 'button';
           btnDelLb.className = 'mini-btn adm-danger';
-          btnDelLb.textContent = 'Retirer du classement';
+          btnDelLb.textContent = 'Retirer';
           btnDelLb.addEventListener('click', async () => {
             if (!confirm(`Retirer "${it.name}" (#${it.uid}) du classement ?`)) return;
             const r = await AlpineAccount.adminCall(admKey, { action: 'delete_lb', uid: it.uid });
@@ -3091,18 +3134,18 @@ const AlpineGame = (() => {
     }
     if (admEl.ptsSet) admEl.ptsSet.addEventListener('click', () => {
       const v = Math.max(0, Math.min(999999999, Math.floor(Number(admEl.ptsInput && admEl.ptsInput.value) || 0)));
-      AlpineShop.adminMutate(s => { s.bank = v; s.totalPts = Math.max(s.totalPts || 0, v); });
-      syncAfterAdmShopEdit();
-      admSetStatus(`Points définis à ${v.toLocaleString('fr-FR')} pts.`);
+      AlpineShop.adminMutate(s => { s.bank = v; s.totalPts = v; });
+      syncAfterAdmShopEdit(true);
+      admSetStatus(`Points et classement définis à ${v.toLocaleString('fr-FR')} pts.`);
     });
     if (admEl.pts10k) admEl.pts10k.addEventListener('click', () => {
       AlpineShop.adminMutate(s => { s.bank += 10000; s.totalPts += 10000; });
-      syncAfterAdmShopEdit();
+      syncAfterAdmShopEdit(true);
       admSetStatus('+10 000 pts ajoutés.');
     });
     if (admEl.pts100k) admEl.pts100k.addEventListener('click', () => {
       AlpineShop.adminMutate(s => { s.bank += 100000; s.totalPts += 100000; });
-      syncAfterAdmShopEdit();
+      syncAfterAdmShopEdit(true);
       admSetStatus('+100 000 pts ajoutés.');
     });
     if (admEl.unlockSkins) admEl.unlockSkins.addEventListener('click', () => {
@@ -3130,7 +3173,7 @@ const AlpineGame = (() => {
         s.ski = 'alpin'; s.board = 'sb_freeride'; s.char = 'terracotta';
         for (const k of Object.keys(s.upg || {})) s.upg[k] = 0;
       });
-      syncAfterAdmShopEdit();
+      syncAfterAdmShopEdit(true);
       admSetStatus('Session réinitialisée.');
     });
     // 5 clics rapides sur le titre VERTIGE comme raccourci secours

@@ -440,8 +440,10 @@ export class SkiRoom extends DurableObject {
     if (action === "list") {
       const accMap = await st.list({ prefix: "acc:" });
       const accounts = [];
+      const uidToAcc = new Map();
       for (const [, rec] of accMap.entries()) {
         if (!rec || typeof rec !== "object") continue;
+        if (rec.uid) uidToAcc.set(rec.uid, rec.name || "");
         const shop = rec.save && rec.save.shop && typeof rec.save.shop === "object" ? rec.save.shop : {};
         const skinsCount =
           (Array.isArray(shop.ownedSkis) ? shop.ownedSkis.length : 0) +
@@ -462,7 +464,12 @@ export class SkiRoom extends DurableObject {
       accounts.sort((a, b2) => b2.totalPts - a.totalPts || b2.ts - a.ts);
       const lbMap = await this.loadLeaderboard();
       const lb = this.buildLeaderboardPayload(lbMap, 500);
-      return jsonResponse({ ok: true, accounts, lb: lb.entries, online: lb.online });
+      const lbAnnotated = lb.entries.map((e) => ({
+        ...e,
+        hasAccount: uidToAcc.has(e.uid),
+        accName: uidToAcc.get(e.uid) || ""
+      }));
+      return jsonResponse({ ok: true, accounts, lb: lbAnnotated, online: lb.online });
     }
 
     if (action === "impersonate") {
@@ -541,6 +548,29 @@ export class SkiRoom extends DurableObject {
         this.broadcastLeaderboard(lbMap, null, true);
       }
       return jsonResponse({ ok: true });
+    }
+
+    if (action === "set_lb") {
+      const uid = normCode(b.uid);
+      if (!uid || uid.length < 4) return jsonResponse({ ok: false, error: "bad_uid" }, 400);
+      const pts = Math.max(0, Math.min(999999999, Math.floor(Number(b.pts) || 0)));
+      const lbMap = await this.loadLeaderboard();
+      const prev = lbMap.get(uid);
+      const plv = Math.max(1, Math.min(999, (Number(b.plv) | 0) || (prev && prev.plv) || 1));
+      const name = cleanName(b.name || (prev && prev.name) || "Skieur");
+      lbMap.set(uid, { uid, name, pts, plv, ts: Date.now() });
+      await st.put("leaderboard:v1", Array.from(lbMap.values()));
+      this.broadcastLeaderboard(lbMap, null, true);
+      const accK = await st.get("uid:" + uid);
+      if (accK) {
+        const rec = await st.get(accK);
+        if (rec && rec.save && rec.save.shop) {
+          rec.save.shop.totalPts = pts;
+          rec.ts = Date.now();
+          await st.put(accK, rec);
+        }
+      }
+      return jsonResponse({ ok: true, pts });
     }
 
     return jsonResponse({ ok: false, error: "bad_action" }, 400);
