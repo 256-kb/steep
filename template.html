@@ -77,6 +77,8 @@
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
           <div class="sub-actions">
+            <button type="button" class="mode-link" id="btn-levels">Défis (20)</button>
+            <span class="mode-sep" aria-hidden="true">·</span>
             <button type="button" class="mode-link" id="btn-race">Course (IA)</button>
             <span class="mode-sep" aria-hidden="true">·</span>
             <button type="button" class="mode-link" id="btn-mp">Jouer à plusieurs</button>
@@ -154,6 +156,7 @@
         <div class="shop-head">
           <div class="shop-tabs" id="shop-tabs">
             <button type="button" class="pill active" data-tab="skis">Skis</button>
+            <button type="button" class="pill" data-tab="boards">Snowboards</button>
             <button type="button" class="pill" data-tab="chars">Tenue</button>
             <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
           </div>
@@ -337,6 +340,41 @@
       </div>
     </div>
 
+    <!-- DÉFIS : 20 NIVEAUX CHRONOMÉTRÉS -->
+    <div id="levels-modal" class="shop-modal hidden" role="dialog" aria-label="Défis 20 Niveaux">
+      <div class="shop-card levels-card">
+        <div class="shop-head">
+          <div class="levels-head-left">
+            <span class="settings-title">Défis · 20 Niveaux</span>
+            <span class="levels-summary num" id="levels-summary">0 / 20 complétés</span>
+          </div>
+          <button type="button" class="mini-btn" id="levels-close">Fermer</button>
+        </div>
+        <div class="levels-body" id="levels-body"></div>
+      </div>
+    </div>
+
+    <!-- FIN DE NIVEAU CHRONOMÉTRÉ -->
+    <div id="level-finish" class="shop-modal hidden" role="dialog" aria-label="Résultat du niveau">
+      <div class="shop-card race-card">
+        <div class="shop-head">
+          <span class="settings-title" id="lvl-fin-title">Niveau 1</span>
+          <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+        </div>
+        <div class="lvl-fin-time-wrap">
+          <span class="lvl-fin-time num" id="lvl-fin-time">0:00.00</span>
+          <span class="lvl-fin-record hidden" id="lvl-fin-record">NOUVEAU RECORD !</span>
+        </div>
+        <div class="lvl-fin-targets num" id="lvl-fin-targets"></div>
+        <div class="race-reward" id="lvl-fin-reward"></div>
+        <div class="race-finish-actions">
+          <button type="button" class="mini-btn" id="btn-lvl-retry">Rejouer</button>
+          <button type="button" class="mini-btn mp-primary" id="btn-lvl-next">Niveau suivant →</button>
+          <button type="button" class="mini-btn" id="btn-lvl-list">Niveaux</button>
+        </div>
+      </div>
+    </div>
+
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
@@ -351,6 +389,17 @@
             <span class="hud-session hidden" id="hud-session"></span>
           </div>
           <div id="scoreboard" class="scoreboard hidden"></div>
+        </div>
+        <div id="level-hud" class="level-hud hidden">
+          <div class="lh-top">
+            <span class="lh-name" id="lh-name">Niv. 1</span>
+            <span class="lh-time num" id="lh-time">0:00.00</span>
+          </div>
+          <div class="lh-bar"><span class="lh-fill" id="lh-fill"></span></div>
+          <div class="lh-sub num">
+            <span id="lh-dist">0 / 950 m</span>
+            <span id="lh-target">🥇 0:30.00</span>
+          </div>
         </div>
         <div id="trick-toast" class="trick-toast"></div>
         <div id="race-countdown" class="race-countdown hidden">3</div>

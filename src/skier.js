@@ -229,6 +229,104 @@ const AlpineSkier = (() => {
     ]);
   }
 
+  function makeBoardMesh(shape = 'twin') {
+    const profiles = {
+      twin: [
+        { z:  0.84, y: 0.115, w: 0.115 }, { z:  0.68, y: 0.036, w: 0.155 }, { z:  0.42, y: 0.020, w: 0.148 },
+        { z:  0.00, y: 0.018, w: 0.132 }, { z: -0.42, y: 0.020, w: 0.148 }, { z: -0.68, y: 0.036, w: 0.155 },
+        { z: -0.84, y: 0.115, w: 0.115 }
+      ],
+      swallow: [
+        { z:  0.80, y: 0.085, w: 0.125 }, { z:  0.62, y: 0.030, w: 0.158 }, { z:  0.34, y: 0.020, w: 0.154 },
+        { z:  0.00, y: 0.018, w: 0.146 }, { z: -0.44, y: 0.022, w: 0.168 }, { z: -0.74, y: 0.056, w: 0.174 },
+        { z: -0.94, y: 0.155, w: 0.118 }
+      ],
+      carve: [
+        { z:  0.86, y: 0.045, w: 0.126 }, { z:  0.66, y: 0.022, w: 0.136 }, { z:  0.36, y: 0.020, w: 0.128 },
+        { z:  0.00, y: 0.018, w: 0.116 }, { z: -0.42, y: 0.020, w: 0.132 }, { z: -0.74, y: 0.038, w: 0.136 },
+        { z: -0.94, y: 0.105, w: 0.086 }
+      ],
+      winged: [
+        { z:  0.86, y: 0.110, w: 0.118 }, { z:  0.66, y: 0.034, w: 0.162 }, { z:  0.36, y: 0.020, w: 0.150 },
+        { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.40, y: 0.020, w: 0.156 }, { z: -0.72, y: 0.048, w: 0.160 },
+        { z: -0.92, y: 0.140, w: 0.104 }
+      ],
+      plasma: [
+        { z:  0.88, y: 0.125, w: 0.110 }, { z:  0.66, y: 0.038, w: 0.160 }, { z:  0.36, y: 0.020, w: 0.148 },
+        { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.42, y: 0.020, w: 0.154 }, { z: -0.74, y: 0.052, w: 0.158 },
+        { z: -0.94, y: 0.150, w: 0.095 }
+      ]
+    };
+    const segs = profiles[shape] || profiles.twin;
+    const verts = [], indices = [];
+    const th = 0.022;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const a = segs[i], b = segs[i + 1];
+      const faces = [
+        { n: [0, 1, 0], pts: [[-a.w, a.y, a.z], [a.w, a.y, a.z], [b.w, b.y, b.z], [-b.w, b.y, b.z]] },
+        { n: [0,-1, 0], pts: [[-b.w, b.y - th, b.z], [b.w, b.y - th, b.z], [a.w, a.y - th, a.z], [-a.w, a.y - th, a.z]] },
+        { n: [-1, 0, 0], pts: [[-b.w, b.y - th, b.z], [-a.w, a.y - th, a.z], [-a.w, a.y, a.z], [-b.w, b.y, b.z]] },
+        { n: [ 1, 0, 0], pts: [[a.w, a.y - th, a.z], [b.w, b.y - th, b.z], [b.w, b.y, b.z], [a.w, a.y, a.z]] }
+      ];
+      for (const f of faces) {
+        const base = verts.length / 6;
+        for (const pt of f.pts) verts.push(pt[0], pt[1], pt[2], f.n[0], f.n[1], f.n[2]);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  function makeBoardAccentMesh(shape) {
+    // Dual angled snowboard bindings (baseplates + ankle straps + highbacks)
+    const bindings = [
+      makeBoxMesh(0, 0.032, -0.25, 0.25, 0.020, 0.13), // front binding base
+      makeBoxMesh(-0.11, 0.105, -0.25, 0.026, 0.145, 0.11), // front highback
+      makeBoxMesh(0.01, 0.085, -0.25, 0.18, 0.030, 0.055), // front strap
+      makeBoxMesh(0, 0.032,  0.25, 0.25, 0.020, 0.13), // rear binding base
+      makeBoxMesh(-0.11, 0.105,  0.25, 0.026, 0.145, 0.11), // rear highback
+      makeBoxMesh(0.01, 0.085,  0.25, 0.18, 0.030, 0.055)  // rear strap
+    ];
+    if (shape === 'swallow') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(0, 0.034, -0.58, 0.24, 0.012, 0.20),
+        makeBoxMesh(-0.085, 0.042, 0.72, 0.06, 0.022, 0.22), // swallowtail left prong
+        makeBoxMesh( 0.085, 0.042, 0.72, 0.06, 0.022, 0.22)  // swallowtail right prong
+      ]);
+    }
+    if (shape === 'carve') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(0, 0.028, -0.05, 0.065, 0.014, 1.42), // carbon spine
+        makeBoxMesh(-0.125, 0.026, -0.05, 0.012, 0.012, 1.32),
+        makeBoxMesh( 0.125, 0.026, -0.05, 0.012, 0.012, 1.32)
+      ]);
+    }
+    if (shape === 'winged') {
+      return mergeMeshes([
+        ...bindings,
+        rotMeshZ(makeBoxMesh(-0.165, 0.055, 0.44, 0.018, 0.105, 0.42), 0.48),
+        rotMeshZ(makeBoxMesh( 0.165, 0.055, 0.44, 0.018, 0.105, 0.42), -0.48),
+        makeBoxMesh(0, 0.032, -0.58, 0.18, 0.018, 0.22)
+      ]);
+    }
+    if (shape === 'plasma') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(-0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
+        makeBoxMesh( 0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
+        makeBoxMesh(0, 0.040, -0.64, 0.16, 0.030, 0.20),
+        makeBoxMesh(0, 0.040,  0.60, 0.16, 0.030, 0.20)
+      ]);
+    }
+    return mergeMeshes([
+      ...bindings,
+      makeBoxMesh(0, 0.026, -0.56, 0.21, 0.010, 0.16),
+      makeBoxMesh(0, 0.026,  0.56, 0.21, 0.010, 0.16)
+    ]);
+  }
+
   function makePoleMesh() {
     return mergeMeshes([
       makeLimbMesh(0.010, 0.010, 0.012, 0.012, -1.04, 0.06, 6), // shaft
@@ -352,6 +450,13 @@ const AlpineSkier = (() => {
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     lSki.children.push(lSkiAcc);
     rSki.children.push(rSkiAcc);
+
+    const board = createNode('board', makeBoardMesh('twin'), [0.16, 0.21, 0.28], 0.70);
+    const boardAcc = createNode('boardAcc', makeBoardAccentMesh('twin'), [0.90, 0.36, 0.20], 0.80);
+    board.hidden = true;
+    boardAcc.hidden = true;
+    board.children.push(boardAcc);
+    root.children.push(board);
 
     // Rich 3D Character Accessories (toggled per character skin)
     // 1. Explorateur (knitted beanie cuff + pom-pom + expedition pack with rolled mat & ice-axe)
@@ -485,6 +590,12 @@ const AlpineSkier = (() => {
       skiMeshes[sh] = uploadMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = uploadMesh(makeSkiAccentMesh(sh));
     }
+    const boardMeshes = {};
+    const boardAccMeshes = {};
+    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+      boardMeshes[sh] = uploadMesh(makeBoardMesh(sh));
+      boardAccMeshes[sh] = uploadMesh(makeBoardAccentMesh(sh));
+    }
 
     const tempMat = AlpineMath.mat4Create();
     const baseMat = AlpineMath.mat4Create();
@@ -494,6 +605,7 @@ const AlpineSkier = (() => {
       lArmX: 0.30, rArmX: 0.30, lArmZ: -0.34, rArmZ: 0.34, lFore: 0.84, rFore: 0.84
     };
     let skiVisualScale = 1.0;
+    let isBoard = false;
 
     function updatePose(state, dt) {
       anim.idleTime += dt;
@@ -508,14 +620,14 @@ const AlpineSkier = (() => {
       const targetKnee = state.grinding
         ? 0.66
         : state.grounded
-          ? (state.tuck ? 0.86 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : 0.32 + state.compression * 0.52 + state.snowSink * 0.8 + (isIdle ? breath * 0.8 : 0)))
-          : (0.58 + targetAirStyle * 0.34);
+          ? (state.tuck ? 0.86 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : (isBoard ? 0.42 : 0.32) + state.compression * 0.52 + state.snowSink * 0.8 + (isIdle ? breath * 0.8 : 0)))
+          : (0.58 + targetAirStyle * 0.38);
 
       const targetLean = state.grinding
-        ? -0.26
+        ? -0.24
         : state.grounded
-          ? (state.tuck ? -0.82 : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.16 : -0.22 - state.carveAbs * 0.14)))
-          : (-0.28 - targetAirStyle * 0.18);
+          ? (state.tuck ? (isBoard ? -0.58 : -0.82) : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.16 : -0.20 - state.carveAbs * 0.14)))
+          : (-0.26 - targetAirStyle * 0.20);
 
       anim.knee       = AlpineMath.damp(anim.knee, targetKnee, 14, dt);
       anim.lean       = AlpineMath.damp(anim.lean, targetLean, 12, dt);
@@ -530,81 +642,132 @@ const AlpineSkier = (() => {
       const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
       const grindSway = anim.grindBlend * Math.sin(anim.idleTime * 9.5) * 0.08;
-      root.localRot = [
-        state.tumbling > 0 ? anim.tumble : 0,
-        fAng + (state.brake > 0.2 ? state.brakeYaw : 0),
-        state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway)
-      ];
-
-      // Legs: subtle freestyle scissor / grab tuck in mid-air
-      const thighFlex = anim.knee * 0.86;
-      const shinFlex  = -anim.knee * 1.56;
-      const airSpread = anim.airStyle * 0.12;
-      lThigh.localRot = [thighFlex + airSpread, anim.airStyle * 0.14, -0.02 - airSpread * 0.5];
-      rThigh.localRot = [thighFlex - airSpread * 0.5, -anim.airStyle * 0.14, 0.02 + airSpread * 0.5];
-      lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
-      rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
-
-      const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18;
-      const airCross = anim.airStyle * 0.18;
-      lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
-      rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
-
-      // Torso & head: idle look-around when waiting, glance over shoulder when riding switch
       const idleLook = isIdle ? Math.sin(anim.idleTime * 0.75) * 0.26 : 0;
-      torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
-      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
 
-      // Expressive arms: tuck / grind balance / airborne freestyle / jump charge / skiing rhythm
-      let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
-      if (state.grinding) {
-        const bal = Math.sin(anim.idleTime * 8.5) * 0.14;
-        tLArmX = 0.12; tRArmX = 0.12;
-        tLArmZ = -1.18 + bal; tRArmZ = 1.18 + bal;
-        tLFore = 0.24; tRFore = 0.24;
-        tPole  = -0.65;
-      } else if (state.tuck && state.grounded) {
-        tLArmX = 0.78; tRArmX = 0.78;
-        tLArmZ = -0.18; tRArmZ = 0.18;
-        tLFore = 1.18; tRFore = 1.18;
-        tPole  = -2.28;
-      } else if (!state.grounded) {
-        // Freestyle air balance & grab reach
-        tLArmX = 0.45 + anim.airStyle * 0.52;
-        tRArmX = 0.18 - anim.airStyle * 0.15;
-        tLArmZ = -0.52 - anim.airStyle * 0.38;
-        tRArmZ =  0.64 + anim.airStyle * 0.48;
-        tLFore = 0.96 + anim.airStyle * 0.28;
-        tRFore = 0.52;
-        tPole  = -0.85;
-      } else if (state.chargeJump > 0) {
-        tLArmX = -0.25 - state.chargeJump * 0.35;
-        tRArmX = -0.25 - state.chargeJump * 0.35;
-        tLArmZ = -0.45; tRArmZ = 0.45;
-        tLFore = 0.65; tRFore = 0.65;
+      if (isBoard) {
+        // Sideways snowboard stance (~74° across the board, nose pointing -Z)
+        const stanceYaw = 1.28;
+        const boardYaw = fAng + (state.brake > 0.2 ? state.brakeYaw : 0);
+        root.localRot = [
+          state.tumbling > 0 ? anim.tumble : 0,
+          boardYaw + stanceYaw,
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14)
+        ];
+        // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
+        board.localPos = [0, -(pelvisY - 0.02 + state.snowSink * 0.65), 0];
+        board.localRot = [0, -stanceYaw, -anim.edge * 0.58 * fCos];
+
+        // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)
+        const thighFlex = anim.knee * 0.80;
+        const shinFlex  = -anim.knee * 1.48;
+        lThigh.localRot = [thighFlex,  0.14, -0.24];
+        rThigh.localRot = [thighFlex, -0.14,  0.24];
+        lShin.localRot  = [shinFlex, 0,  0.22];
+        rShin.localRot  = [shinFlex, 0, -0.22];
+
+        // Torso leans onto toe/heel edge; head looks downhill over front shoulder
+        torso.localRot = [anim.lean * 0.65 + anim.edge * 0.42 * fCos, -0.32 + anim.twist * 0.7, -grindSway * 1.1];
+        head.localRot  = [-anim.lean * 0.40, -0.92 + (state.fakie ? 1.55 : 0) + idleLook, 0];
+
+        // Snowboard balance arms (no poles: wide balance, low tuck, Indy grab reach in air)
+        let tLArmX = 0.16, tRArmX = 0.16, tLArmZ = -0.82, tRArmZ = 0.74, tLFore = 0.35, tRFore = 0.35;
+        if (state.grinding) {
+          const bal = Math.sin(anim.idleTime * 8.5) * 0.16;
+          tLArmZ = -1.26 + bal; tRArmZ = 1.26 + bal; tLFore = 0.18; tRFore = 0.18;
+        } else if (state.tuck && state.grounded) {
+          tLArmX = 0.55; tRArmX = 0.55; tLArmZ = -0.32; tRArmZ = 0.32; tLFore = 0.95; tRFore = 0.95;
+        } else if (!state.grounded) {
+          // Stylish Indy / Method grab feel in mid-air
+          tLArmX = 0.65 + anim.airStyle * 0.55; tRArmX = -0.18;
+          tLArmZ = -0.35; tRArmZ = 1.15 + anim.airStyle * 0.25;
+          tLFore = 0.65; tRFore = 0.22;
+        } else {
+          const sway = Math.sin((state.runTime || anim.idleTime) * 3.4) * 0.08;
+          tLArmZ = -0.78 - state.carveAbs * 0.25 + sway;
+          tRArmZ =  0.72 + state.carveAbs * 0.25 + sway;
+        }
+        anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
+        anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
+        anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
+        anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
+        anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
+        anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+
+        lUpperArm.localRot = [anim.lArmX, 0.10, anim.lArmZ];
+        rUpperArm.localRot = [anim.rArmX, -0.10, anim.rArmZ];
+        lForearm.localRot  = [anim.lFore, 0, 0];
+        rForearm.localRot  = [anim.rFore, 0, 0];
       } else {
-        const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.03 : 0.065);
-        tLArmX = 0.30 + sway - state.steer * 0.12;
-        tRArmX = 0.30 - sway + state.steer * 0.12;
-        tLArmZ = -0.34 - state.carveAbs * 0.24;
-        tRArmZ =  0.34 + state.carveAbs * 0.24;
+        root.localRot = [
+          state.tumbling > 0 ? anim.tumble : 0,
+          fAng + (state.brake > 0.2 ? state.brakeYaw : 0),
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway)
+        ];
+
+        const thighFlex = anim.knee * 0.86;
+        const shinFlex  = -anim.knee * 1.56;
+        const airSpread = anim.airStyle * 0.12;
+        lThigh.localRot = [thighFlex + airSpread, anim.airStyle * 0.14, -0.02 - airSpread * 0.5];
+        rThigh.localRot = [thighFlex - airSpread * 0.5, -anim.airStyle * 0.14, 0.02 + airSpread * 0.5];
+        lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
+        rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
+
+        const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18;
+        const airCross = anim.airStyle * 0.18;
+        lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
+        rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
+
+        torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
+        head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
+
+        let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
+        if (state.grinding) {
+          const bal = Math.sin(anim.idleTime * 8.5) * 0.14;
+          tLArmX = 0.12; tRArmX = 0.12;
+          tLArmZ = -1.18 + bal; tRArmZ = 1.18 + bal;
+          tLFore = 0.24; tRFore = 0.24;
+          tPole  = -0.65;
+        } else if (state.tuck && state.grounded) {
+          tLArmX = 0.78; tRArmX = 0.78;
+          tLArmZ = -0.18; tRArmZ = 0.18;
+          tLFore = 1.18; tRFore = 1.18;
+          tPole  = -2.28;
+        } else if (!state.grounded) {
+          tLArmX = 0.45 + anim.airStyle * 0.52;
+          tRArmX = 0.18 - anim.airStyle * 0.15;
+          tLArmZ = -0.52 - anim.airStyle * 0.38;
+          tRArmZ =  0.64 + anim.airStyle * 0.48;
+          tLFore = 0.96 + anim.airStyle * 0.28;
+          tRFore = 0.52;
+          tPole  = -0.85;
+        } else if (state.chargeJump > 0) {
+          tLArmX = -0.25 - state.chargeJump * 0.35;
+          tRArmX = -0.25 - state.chargeJump * 0.35;
+          tLArmZ = -0.45; tRArmZ = 0.45;
+          tLFore = 0.65; tRFore = 0.65;
+        } else {
+          const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.03 : 0.065);
+          tLArmX = 0.30 + sway - state.steer * 0.12;
+          tRArmX = 0.30 - sway + state.steer * 0.12;
+          tLArmZ = -0.34 - state.carveAbs * 0.24;
+          tRArmZ =  0.34 + state.carveAbs * 0.24;
+        }
+
+        anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
+        anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
+        anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
+        anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
+        anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
+        anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+
+        lUpperArm.localRot = [anim.lArmX, 0.16, anim.lArmZ];
+        rUpperArm.localRot = [anim.rArmX, -0.16, anim.rArmZ];
+        lForearm.localRot  = [anim.lFore, 0, 0];
+        rForearm.localRot  = [anim.rFore, 0, 0];
+        lPole.localRot     = [tPole, 0, 0];
+        rPole.localRot     = [tPole, 0, 0];
       }
 
-      anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
-      anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
-      anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
-      anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
-      anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
-      anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
-
-      lUpperArm.localRot = [anim.lArmX, 0.16, anim.lArmZ];
-      rUpperArm.localRot = [anim.rArmX, -0.16, anim.rArmZ];
-      lForearm.localRot  = [anim.lFore, 0, 0];
-      rForearm.localRot  = [anim.rFore, 0, 0];
-      lPole.localRot     = [tPole, 0, 0];
-      rPole.localRot     = [tPole, 0, 0];
-
-      // Dynamic wind billow for King's royal cape
       if (!accCape.hidden) {
         const wind = AlpineMath.clamp(spd / 85, 0.06, 1.0) + (!state.grounded ? 0.32 : 0);
         const targetFlap = wind * 0.58 + Math.sin(anim.idleTime * (5 + wind * 11)) * (0.06 + wind * 0.12);
@@ -621,7 +784,7 @@ const AlpineSkier = (() => {
         if (node.localRot[1]) AlpineMath.mat4RotateY(tempMat, tempMat, node.localRot[1]);
         if (node.localRot[0]) AlpineMath.mat4RotateX(tempMat, tempMat, node.localRot[0]);
         if (node.localRot[2]) AlpineMath.mat4RotateZ(tempMat, tempMat, node.localRot[2]);
-        if ((node === lSki || node === rSki) && skiVisualScale !== 1.0) {
+        if ((node === lSki || node === rSki || node === board) && skiVisualScale !== 1.0) {
           tempMat[0] *= skiVisualScale; tempMat[5] *= skiVisualScale; tempMat[10] *= skiVisualScale;
         }
         AlpineMath.mat4Multiply(node.worldMatrix, parent, tempMat);
@@ -658,12 +821,20 @@ const AlpineSkier = (() => {
 
     function setAppearance(app) {
       if (!app) return;
-      const c = app.char, sk = app.ski, lv = app.level || 0;
+      const c = app.char, sk = app.ski, bd = app.board, lv = app.level || 0;
+      isBoard = app.gear === 'board';
+
       const allAcc = [accPom, accRoll, accPilotHead, accPilotPack, accKabuto, accKatanas, accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
       goggles.hidden = false;
       headlamp.hidden = false;
+
+      // Toggle skis + poles vs snowboard
+      lSki.hidden = isBoard; rSki.hidden = isBoard;
+      lSkiAcc.hidden = isBoard; rSkiAcc.hidden = isBoard;
+      lPole.hidden = isBoard; rPole.hidden = isBoard;
+      board.hidden = !isBoard; boardAcc.hidden = !isBoard;
 
       if (c) {
         torso.color = c.jacket; lUpperArm.color = c.jacket; rUpperArm.color = c.jacket;
@@ -691,6 +862,16 @@ const AlpineSkier = (() => {
         const sp = Math.min(1.0, (sk.spec || 0.65) + lv * 0.015);
         lSki.spec = sp; rSki.spec = sp;
       }
+      if (bd) {
+        const sh = bd.shape || 'twin';
+        const bm = boardMeshes[sh] || boardMeshes.twin;
+        const bam = boardAccMeshes[sh] || boardAccMeshes.twin;
+        board.vao = bm.vao; board.indexCount = bm.indexCount;
+        boardAcc.vao = bam.vao; boardAcc.indexCount = bam.indexCount;
+        board.color = bd.color;
+        boardAcc.color = bd.accent || trimCol;
+        board.spec = Math.min(1.0, (bd.spec || 0.70) + lv * 0.015);
+      }
       const pCol = lv >= 10 ? [0.94, 0.78, 0.28] : (lv >= 4 ? [0.90, 0.94, 0.99] : poleCol);
       lPole.color = pCol; rPole.color = pCol;
       skiVisualScale = 1.0 + Math.min(20, lv) * 0.008;
@@ -699,9 +880,15 @@ const AlpineSkier = (() => {
     function setTint(jacket, ski) {
       torso.color = jacket; lUpperArm.color = jacket; rUpperArm.color = jacket;
       lSki.color = ski; rSki.color = ski;
+      board.color = ski;
     }
 
     function getSkiContactWorld(isLeft) {
+      if (isBoard) {
+        const m = board.worldMatrix;
+        const ox = isLeft ? -0.09 : 0.09;
+        return [m[12] + m[0] * ox, m[13] + m[1] * ox, m[14] + m[2] * ox];
+      }
       const m = (isLeft ? lSki : rSki).worldMatrix;
       return [m[12], m[13], m[14]];
     }
@@ -728,7 +915,8 @@ const AlpineSkier = (() => {
       setTint,
       setAppearance,
       getSkiContactWorld,
-      getHeadlampWorld
+      getHeadlampWorld,
+      isSnowboard: () => isBoard
     };
   }
 

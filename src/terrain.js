@@ -7,13 +7,20 @@ const AlpineTerrain = (() => {
 
   function centerX(z) {
     if (map && map.openMountain) return 0.0;
-    return Math.sin(z * 0.0046) * 110.0 + Math.sin(z * 0.0105 + 0.8) * 38.0 + Math.cos(z * 0.0019) * 70.0;
+    const ph = (map && map.seedPhase) || 0.0;
+    const fq = (map && map.curveFreq) || 1.0;
+    const am = (map && map.curveAmp !== undefined) ? map.curveAmp : 1.0;
+    const zs = z * fq + ph;
+    return (Math.sin(zs * 0.0046) * 110.0 + Math.sin(zs * 0.0105 + 0.8) * 38.0 + Math.cos(zs * 0.0019) * 70.0) * am;
   }
 
   function pisteSplit(z) {
-    if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
-    const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
-    return t * 24.0;
+    const sm = (map && map.splitMult !== undefined) ? map.splitMult : 1.0;
+    if (!map || map.openMountain || map.valleyHalf < 18.0 || sm <= 0.01) return 0.0;
+    const ph = map.seedPhase || 0.0;
+    const fq = map.curveFreq || 1.0;
+    const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin((z * fq + ph) * 0.0108 + 0.5));
+    return t * 24.0 * sm;
   }
 
   function pisteHalfW() {
@@ -27,7 +34,7 @@ const AlpineTerrain = (() => {
     return Math.min(Math.abs(x - (cx - sp)), Math.abs(x - (cx + sp)));
   }
 
-  // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
+  // Cartes : paramètres partagés CPU/GPU (uMapA/B/C/D/E dans le shader)
   const MAPS = [
     { id: 'libre', name: 'Libre', desc: 'Vraie montagne 360° & station au sommet',
       openMountain: true, slope: 0.34, valleyHalf: 999, valleyW: 50, valleyH: 0, macro: 0, roll: 0, micro: 0, ridge: 0,
@@ -54,14 +61,83 @@ const AlpineTerrain = (() => {
       kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5, rampSkip: 0.0, rails: false,
       cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
+
+  // 20 niveaux chronométrés uniques (4 paliers : Vallée, Alpage, Haute Montagne, Sommets Extrêmes)
+  const LEVELS = [
+    // I. Vallée
+    { id: 'lvl01', num: 1,  tier: 'Vallée', name: 'Premier Virage',     tag: 'Piste large · Zénith',       theme: 0, dist: 950,  gold: 30, silver: 36, bronze: 45,
+      slope: 0.17, valleyHalf: 68, valleyW: 48, valleyH: 13, macro: 6,  roll: 0.8, micro: 0.55, ridge: 22, kick: 2.2, kickPeriod: 210, rampW: 7.5, rampSpread: 12, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.0,  rocks: 0.15, chalets: 0.12, maxSpeed: 37, lift: true,  seedPhase: 120,  curveFreq: 0.80, curveAmp: 0.65, splitMult: 0.0 },
+    { id: 'lvl02', num: 2,  tier: 'Vallée', name: 'Combe Dorée',        tag: 'Grandes courbes · Golden',   theme: 1, dist: 1100, gold: 32, silver: 38, bronze: 48,
+      slope: 0.22, valleyHalf: 56, valleyW: 44, valleyH: 15, macro: 14, roll: 1.4, micro: 0.95, ridge: 30, kick: 2.6, kickPeriod: 190, rampW: 7.5, rampSpread: 14, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.15, rocks: 0.35, chalets: 0.12, maxSpeed: 40, lift: true,  seedPhase: 430,  curveFreq: 0.88, curveAmp: 1.25, splitMult: 0.9 },
+    { id: 'lvl03', num: 3,  tier: 'Vallée', name: 'Slalom des Sapins',  tag: 'Virages S · Forêt dense',    theme: 0, dist: 1150, gold: 35, silver: 42, bronze: 52,
+      slope: 0.24, valleyHalf: 28, valleyW: 32, valleyH: 18, macro: 16, roll: 1.8, micro: 1.10, ridge: 34, kick: 2.0, kickPeriod: 240, rampW: 6.5, rampSpread: 8,  rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.95, rocks: 0.45, chalets: 0.05, maxSpeed: 40, lift: true,  seedPhase: 860,  curveFreq: 1.45, curveAmp: 1.05, splitMult: 0.0 },
+    { id: 'lvl04', num: 4,  tier: 'Vallée', name: 'Kicker Valley',      tag: 'Snowpark fluide · Golden',   theme: 1, dist: 1200, gold: 35, silver: 42, bronze: 52,
+      slope: 0.21, valleyHalf: 66, valleyW: 46, valleyH: 14, macro: 5,  roll: 0.7, micro: 0.45, ridge: 24, kick: 5.5, kickPeriod: 88,  rampW: 9.2, rampSpread: 16, rampSkip: 3, rails: true,  cliff: 0, cliffPeriod: 140, trees: 0.90, rocks: 0.15, chalets: 0.06, maxSpeed: 42, lift: true,  seedPhase: 1320, curveFreq: 0.75, curveAmp: 0.75, splitMult: 0.4 },
+    { id: 'lvl05', num: 5,  tier: 'Vallée', name: 'Crépuscule Express', tag: 'Super-G rapide · Crépuscule',theme: 2, dist: 1350, gold: 31, silver: 37, bronze: 46,
+      slope: 0.31, valleyHalf: 46, valleyW: 40, valleyH: 18, macro: 12, roll: 1.2, micro: 0.75, ridge: 36, kick: 2.8, kickPeriod: 220, rampW: 7.5, rampSpread: 10, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 0.95, rocks: 0.35, chalets: 0.08, maxSpeed: 48, lift: true,  seedPhase: 1790, curveFreq: 0.60, curveAmp: 0.24, splitMult: 0.0 },
+
+    // II. Alpage
+    { id: 'lvl06', num: 6,  tier: 'Alpage', name: 'Double Piste',       tag: 'Bifurcations · Zénith',      theme: 0, dist: 1300, gold: 34, silver: 41, bronze: 51,
+      slope: 0.28, valleyHalf: 52, valleyW: 42, valleyH: 19, macro: 19, roll: 2.0, micro: 1.25, ridge: 42, kick: 3.2, kickPeriod: 180, rampW: 7.4, rampSpread: 13, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.35, rocks: 0.75, chalets: 0.08, maxSpeed: 44, lift: true,  seedPhase: 2240, curveFreq: 1.05, curveAmp: 0.90, splitMult: 1.55 },
+    { id: 'lvl07', num: 7,  tier: 'Alpage', name: 'Rail City',          tag: 'Rails & kickers · Crépuscule',theme: 2, dist: 1250, gold: 35, silver: 42, bronze: 53,
+      slope: 0.23, valleyHalf: 64, valleyW: 46, valleyH: 15, macro: 4,  roll: 0.6, micro: 0.40, ridge: 26, kick: 6.2, kickPeriod: 75,  rampW: 9.6, rampSpread: 14, rampSkip: 2, rails: true,  cliff: 0, cliffPeriod: 140, trees: 0.85, rocks: 0.15, chalets: 0.04, maxSpeed: 42, lift: true,  seedPhase: 2710, curveFreq: 0.82, curveAmp: 0.60, splitMult: 0.0 },
+    { id: 'lvl08', num: 8,  tier: 'Alpage', name: 'Brouillard Blanc',   tag: 'Jour Blanc · Technique',     theme: 4, dist: 1200, gold: 34, silver: 41, bronze: 51,
+      slope: 0.30, valleyHalf: 34, valleyW: 34, valleyH: 20, macro: 22, roll: 2.3, micro: 1.35, ridge: 44, kick: 2.5, kickPeriod: 205, rampW: 6.8, rampSpread: 9,  rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.30, rocks: 0.85, chalets: 0.06, maxSpeed: 43, lift: true,  seedPhase: 3180, curveFreq: 1.25, curveAmp: 1.00, splitMult: 0.7 },
+    { id: 'lvl09', num: 9,  tier: 'Alpage', name: 'Canyon de Granit',   tag: 'Falaises & rochers · Golden',theme: 1, dist: 1450, gold: 36, silver: 43, bronze: 54,
+      slope: 0.39, valleyHalf: 22, valleyW: 24, valleyH: 34, macro: 24, roll: 2.6, micro: 1.40, ridge: 72, kick: 2.8, kickPeriod: 215, rampW: 6.2, rampSpread: 7,  rampSkip: 0, rails: false, cliff: 1.6, cliffPeriod: 140, trees: 0.70, rocks: 2.30, chalets: 0.02, maxSpeed: 46, lift: false, seedPhase: 3650, curveFreq: 1.12, curveAmp: 0.95, splitMult: 0.0 },
+    { id: 'lvl10', num: 10, tier: 'Alpage', name: 'Nocturne Bleue',     tag: 'Lampe frontale · Minuit',    theme: 3, dist: 1400, gold: 36, silver: 43, bronze: 54,
+      slope: 0.35, valleyHalf: 38, valleyW: 36, valleyH: 22, macro: 20, roll: 2.1, micro: 1.25, ridge: 46, kick: 3.4, kickPeriod: 175, rampW: 7.2, rampSpread: 11, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.45, rocks: 0.95, chalets: 0.10, maxSpeed: 45, lift: true,  seedPhase: 4120, curveFreq: 1.08, curveAmp: 1.05, splitMult: 0.8 },
+
+    // III. Haute Montagne
+    { id: 'lvl11', num: 11, tier: 'Haute Montagne', name: 'Mur de Poudreuse', tag: 'Pente raide · Neige profonde', theme: 0, dist: 1550, gold: 37, silver: 44, bronze: 55,
+      slope: 0.50, valleyHalf: 32, valleyW: 30, valleyH: 26, macro: 34, roll: 3.8, micro: 1.60, ridge: 58, kick: 3.0, kickPeriod: 205, rampW: 6.5, rampSpread: 9,  rampSkip: 0, rails: false, cliff: 1.8, cliffPeriod: 145, trees: 1.15, rocks: 1.35, chalets: 0.03, maxSpeed: 48, lift: true,  seedPhase: 4590, curveFreq: 0.95, curveAmp: 1.15, splitMult: 1.0 },
+    { id: 'lvl12', num: 12, tier: 'Haute Montagne', name: 'Forêt Interdite',  tag: 'Slalom serré · Crépuscule',    theme: 2, dist: 1450, gold: 38, silver: 46, bronze: 57,
+      slope: 0.45, valleyHalf: 18, valleyW: 24, valleyH: 25, macro: 26, roll: 2.8, micro: 1.45, ridge: 52, kick: 2.2, kickPeriod: 240, rampW: 5.8, rampSpread: 5,  rampSkip: 0, rails: false, cliff: 1.4, cliffPeriod: 150, trees: 2.30, rocks: 1.30, chalets: 0.02, maxSpeed: 46, lift: false, seedPhase: 5060, curveFreq: 1.55, curveAmp: 0.95, splitMult: 0.0 },
+    { id: 'lvl13', num: 13, tier: 'Haute Montagne', name: 'Big Air Arena',    tag: 'Méga-sauts & rails · Golden',  theme: 1, dist: 1600, gold: 38, silver: 45, bronze: 56,
+      slope: 0.36, valleyHalf: 58, valleyW: 44, valleyH: 18, macro: 9,  roll: 1.1, micro: 0.65, ridge: 34, kick: 7.0, kickPeriod: 96,  rampW: 9.8, rampSpread: 16, rampSkip: 3, rails: true,  cliff: 0,   cliffPeriod: 140, trees: 0.85, rocks: 0.35, chalets: 0.04, maxSpeed: 49, lift: true,  seedPhase: 5530, curveFreq: 0.78, curveAmp: 0.65, splitMult: 0.5 },
+    { id: 'lvl14', num: 14, tier: 'Haute Montagne', name: 'Blizzard Alpin',   tag: 'Raide · Jour Blanc',           theme: 4, dist: 1550, gold: 39, silver: 47, bronze: 58,
+      slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 28, macro: 30, roll: 3.4, micro: 1.55, ridge: 64, kick: 3.1, kickPeriod: 200, rampW: 6.2, rampSpread: 8,  rampSkip: 0, rails: false, cliff: 2.6, cliffPeriod: 125, trees: 1.40, rocks: 1.85, chalets: 0.02, maxSpeed: 48, lift: true,  seedPhase: 6010, curveFreq: 1.22, curveAmp: 1.05, splitMult: 0.8 },
+    { id: 'lvl15', num: 15, tier: 'Haute Montagne', name: 'Nuit Noire',       tag: 'Couloir nocturne · Minuit',    theme: 3, dist: 1650, gold: 40, silver: 48, bronze: 60,
+      slope: 0.60, valleyHalf: 19, valleyW: 22, valleyH: 32, macro: 28, roll: 3.1, micro: 1.45, ridge: 70, kick: 3.0, kickPeriod: 215, rampW: 5.8, rampSpread: 6,  rampSkip: 0, rails: false, cliff: 3.4, cliffPeriod: 120, trees: 1.15, rocks: 2.15, chalets: 0.02, maxSpeed: 50, lift: false, seedPhase: 6480, curveFreq: 1.18, curveAmp: 0.90, splitMult: 0.0 },
+
+    // IV. Sommets Extrêmes
+    { id: 'lvl16', num: 16, tier: 'Extrême', name: 'Face Nord',         tag: 'Vertigineux · Falaises',     theme: 0, dist: 1800, gold: 40, silver: 48, bronze: 60,
+      slope: 0.76, valleyHalf: 15, valleyW: 18, valleyH: 40, macro: 25, roll: 2.8, micro: 1.35, ridge: 84, kick: 3.2, kickPeriod: 225, rampW: 5.4, rampSpread: 5,  rampSkip: 0, rails: false, cliff: 5.2, cliffPeriod: 110, trees: 0.65, rocks: 2.60, chalets: 0, maxSpeed: 53, lift: false, seedPhase: 6950, curveFreq: 1.10, curveAmp: 0.85, splitMult: 0.0 },
+    { id: 'lvl17', num: 17, tier: 'Extrême', name: 'Aiguille d’Or',     tag: 'Vitesse folle · Golden',     theme: 1, dist: 1950, gold: 40, silver: 48, bronze: 60,
+      slope: 0.74, valleyHalf: 18, valleyW: 20, valleyH: 38, macro: 22, roll: 2.4, micro: 1.25, ridge: 80, kick: 4.6, kickPeriod: 150, rampW: 6.4, rampSpread: 7,  rampSkip: 0, rails: false, cliff: 4.2, cliffPeriod: 125, trees: 0.55, rocks: 2.20, chalets: 0, maxSpeed: 55, lift: false, seedPhase: 7420, curveFreq: 0.85, curveAmp: 0.55, splitMult: 0.0 },
+    { id: 'lvl18', num: 18, tier: 'Extrême', name: 'Couloir du Diable', tag: 'Ultra-étroit · Crépuscule',  theme: 2, dist: 1850, gold: 42, silver: 50, bronze: 63,
+      slope: 0.86, valleyHalf: 10, valleyW: 15, valleyH: 45, macro: 21, roll: 2.5, micro: 1.25, ridge: 90, kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5,rampSkip: 0, rails: false, cliff: 6.6, cliffPeriod: 100, trees: 0.40, rocks: 2.90, chalets: 0, maxSpeed: 54, lift: false, seedPhase: 7890, curveFreq: 1.35, curveAmp: 0.82, splitMult: 0.0 },
+    { id: 'lvl19', num: 19, tier: 'Extrême', name: 'Abysse de Minuit',  tag: 'Extrême nocturne · Minuit',  theme: 3, dist: 2000, gold: 43, silver: 52, bronze: 65,
+      slope: 0.88, valleyHalf: 11, valleyW: 15, valleyH: 46, macro: 20, roll: 2.4, micro: 1.20, ridge: 92, kick: 3.4, kickPeriod: 210, rampW: 5.2, rampSpread: 4,  rampSkip: 0, rails: false, cliff: 7.0, cliffPeriod: 96,  trees: 0.35, rocks: 2.85, chalets: 0, maxSpeed: 55, lift: false, seedPhase: 8360, curveFreq: 1.22, curveAmp: 0.78, splitMult: 0.0 },
+    { id: 'lvl20', num: 20, tier: 'Extrême', name: 'Sommet Vertige',    tag: 'Défi ultime · 2 400 m',      theme: 1, dist: 2400, gold: 49, silver: 59, bronze: 74,
+      slope: 0.92, valleyHalf: 13, valleyW: 16, valleyH: 48, macro: 24, roll: 2.8, micro: 1.30, ridge: 96, kick: 5.5, kickPeriod: 135, rampW: 6.4, rampSpread: 5.5,rampSkip: 0, rails: false, cliff: 6.8, cliffPeriod: 102, trees: 0.45, rocks: 2.80, chalets: 0, maxSpeed: 56, lift: false, seedPhase: 8830, curveFreq: 1.15, curveAmp: 0.92, splitMult: 0.0 }
+  ];
+
   let map = MAPS[3]; // Normal par défaut
   let mapIdx = 3;
+  let activeLevelIdx = -1;
   function setMap(i) {
+    activeLevelIdx = -1;
     mapIdx = ((i % MAPS.length) + MAPS.length) % MAPS.length;
     map = MAPS[mapIdx];
     cellCache.clear();
   }
-  function getMapIndex() { return mapIdx; }
+  function setLevel(i) {
+    activeLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, i | 0));
+    map = LEVELS[activeLevelIdx];
+    cellCache.clear();
+    return map;
+  }
+  function clearLevel() {
+    if (activeLevelIdx >= 0) {
+      activeLevelIdx = -1;
+      map = MAPS[mapIdx];
+      cellCache.clear();
+    }
+  }
+  function getActiveLevel() { return activeLevelIdx >= 0 ? LEVELS[activeLevelIdx] : null; }
+  function getActiveLevelIndex() { return activeLevelIdx; }
+  function getMapIndex() { return activeLevelIdx >= 0 ? (100 + activeLevelIdx) : mapIdx; }
   function getMap() { return map; }
   function liftOffsetX() { return map.openMountain ? 19 : (pisteHalfW() + (map.valleyHalf >= 18 ? 30 : 12)); }
 
@@ -262,6 +338,15 @@ const AlpineTerrain = (() => {
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
     gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
     gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, map.openMountain ? 1.0 : 0.0);
+    if (loc.uMapE) {
+      gl.uniform4f(
+        loc.uMapE,
+        map.seedPhase || 0.0,
+        map.curveFreq || 1.0,
+        map.curveAmp !== undefined ? map.curveAmp : 1.0,
+        map.splitMult !== undefined ? map.splitMult : 1.0
+      );
+    }
   }
 
   function getSample(x, z) {
@@ -809,7 +894,12 @@ const AlpineTerrain = (() => {
     getBaseHeight,
     getHeight,
     MAPS,
+    LEVELS,
     setMap,
+    setLevel,
+    clearLevel,
+    getActiveLevel,
+    getActiveLevelIndex,
     getMapIndex,
     getMap,
     getLiftPos,

@@ -110,10 +110,10 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
-      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
+      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
@@ -440,9 +440,10 @@ const AlpineGame = (() => {
       if (dL < 0.04 && dR < 0.04) return;
       if (dL > 8 || dR > 8) { trk.L = curL; trk.R = curR; return; }
 
+      const isSb = model.isSnowboard && model.isSnowboard();
       const depth = AlpineMath.clamp(0.45 + st.snowSink * 1.65 + st.compression * 0.45, 0.34, 0.98) * (st.powderDepth > 0.05 ? 1 : 0.3);
       const berm  = AlpineMath.clamp(0.38 + st.carveAbs * 0.52 + st.brake * 0.55 + st.compression * 0.35, 0.25, 1.0);
-      const halfW = 0.25 + st.carveAbs * 0.14 + st.brake * 0.22;
+      const halfW = (isSb ? 0.35 : 0.25) + st.carveAbs * 0.14 + st.brake * 0.22;
       const bias  = st.steer * 0.85;
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
@@ -629,7 +630,9 @@ const AlpineGame = (() => {
       node.classList.add(cls);
     }
 
-    function startSki() {
+    function startSki(preserveLevel = false) {
+      const keepLvl = preserveLevel === true;
+      if (!keepLvl && typeof stopLevelRun === 'function') stopLevelRun(true);
       AlpineAudio.init();
       AlpineVoice.unlockPlayback();
       mode = 'play';
@@ -647,11 +650,15 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
+      if (typeof lvlUi !== 'undefined') {
+        if (lvlUi.modal) lvlUi.modal.classList.add('hidden');
+        if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      }
       if (typeof socialEl !== 'undefined') {
         if (socialEl.nameModal) socialEl.nameModal.classList.add('hidden');
         if (socialEl.friendsModal) socialEl.friendsModal.classList.add('hidden');
       }
-      raceStart();
+      if (!keepLvl) raceStart();
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       pulseEl(el.hud, 'hud-enter');
@@ -666,6 +673,7 @@ const AlpineGame = (() => {
       mode = 'menu';
       AlpineVoice.setPTT(false);
       raceStop();
+      if (typeof stopLevelRun === 'function') stopLevelRun(true);
       physics.reset(true);
       resetSnowDeform(physics.state.x, physics.state.z);
       el.hud.classList.add('hidden');
@@ -884,14 +892,15 @@ const AlpineGame = (() => {
       document.querySelectorAll('#shop-tabs .pill').forEach(b => b.classList.toggle('active', b.dataset.tab === shopTab));
       shopEl.body.classList.toggle('upg-list', shopTab === 'upgrades');
 
-      if (shopTab === 'skis' || shopTab === 'chars') {
+      if (shopTab === 'skis' || shopTab === 'boards' || shopTab === 'chars') {
         const isSki = shopTab === 'skis';
-        const list = isSki ? AlpineShop.SKI_SKINS : AlpineShop.CHAR_SKINS;
-        const owned = isSki ? sv.ownedSkis : sv.ownedChars;
-        const cur = isSki ? sv.ski : sv.char;
+        const isBoard = shopTab === 'boards';
+        const list = isSki ? AlpineShop.SKI_SKINS : (isBoard ? AlpineShop.BOARD_SKINS : AlpineShop.CHAR_SKINS);
+        const owned = isSki ? sv.ownedSkis : (isBoard ? sv.ownedBoards : sv.ownedChars);
+        const cur = isSki ? sv.ski : (isBoard ? sv.board : sv.char);
         shopEl.body.innerHTML = list.map(it => {
           const isOwned = owned.includes(it.id);
-          const isEq = cur === it.id;
+          const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
           const canBuy = sv.bank >= it.price;
           const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : `${it.price.toLocaleString('fr-FR')} pts`);
           const cls = `shop-item${isEq ? ' equipped' : ''}${!isOwned && !canBuy ? ' locked' : ''}`;
@@ -904,7 +913,9 @@ const AlpineGame = (() => {
         }).join('');
         shopEl.body.querySelectorAll('.shop-item').forEach(btn => {
           btn.addEventListener('click', () => {
-            const res = isSki ? AlpineShop.buyOrEquipSki(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id);
+            const res = isSki
+              ? AlpineShop.buyOrEquipSki(btn.dataset.id)
+              : (isBoard ? AlpineShop.buyOrEquipBoard(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id));
             if (res.ok) {
               if (res.bought) AlpineAudio.playCheckpoint();
               applyLocalAppearance();
@@ -952,6 +963,7 @@ const AlpineGame = (() => {
     // ===== Cartes =====
     let mapIdx = 3;
     function applyMap(i, silent) {
+      if (typeof stopLevelRun === 'function') stopLevelRun(true);
       mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
       AlpineTerrain.setMap(mapIdx);
       document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
@@ -973,6 +985,170 @@ const AlpineGame = (() => {
     document.querySelectorAll('#menu-maps .pill').forEach(btn => {
       btn.addEventListener('click', () => applyMap(Number(btn.dataset.map)));
     });
+
+    // ===== Défis : 20 Niveaux Chronométrés =====
+    const LEVELS_KEY = 'vertige.levels.v1';
+    function loadLevelRecords() {
+      try {
+        const raw = localStorage.getItem(LEVELS_KEY);
+        if (raw) { const d = JSON.parse(raw); if (d && typeof d === 'object') return d; }
+      } catch (_) {}
+      return {};
+    }
+    const levelRecords = loadLevelRecords();
+    function saveLevelRecords() {
+      try { localStorage.setItem(LEVELS_KEY, JSON.stringify(levelRecords)); } catch (_) {}
+    }
+    function fmtChrono(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(s / 60);
+      const r = s - m * 60;
+      const whole = Math.floor(r);
+      const cs = Math.floor((r - whole) * 100);
+      return `${m}:${String(whole).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+    }
+    function medalFor(lvl, sec) {
+      if (sec <= lvl.gold)   return { tier: 3, icon: '🥇', label: 'Or',     pts: 1200 };
+      if (sec <= lvl.silver) return { tier: 2, icon: '🥈', label: 'Argent', pts: 700 };
+      if (sec <= lvl.bronze) return { tier: 1, icon: '🥉', label: 'Bronze', pts: 400 };
+      return { tier: 0, icon: '✓', label: 'Terminé', pts: 200 };
+    }
+
+    const lvlUi = {
+      btn: document.getElementById('btn-levels'),
+      modal: document.getElementById('levels-modal'),
+      close: document.getElementById('levels-close'),
+      body: document.getElementById('levels-body'),
+      summary: document.getElementById('levels-summary'),
+      hud: document.getElementById('level-hud'),
+      lhName: document.getElementById('lh-name'),
+      lhTime: document.getElementById('lh-time'),
+      lhFill: document.getElementById('lh-fill'),
+      lhDist: document.getElementById('lh-dist'),
+      lhTarget: document.getElementById('lh-target'),
+      fin: document.getElementById('level-finish'),
+      finTitle: document.getElementById('lvl-fin-title'),
+      finMedal: document.getElementById('lvl-fin-medal'),
+      finTime: document.getElementById('lvl-fin-time'),
+      finRec: document.getElementById('lvl-fin-record'),
+      finTargets: document.getElementById('lvl-fin-targets'),
+      finReward: document.getElementById('lvl-fin-reward'),
+      btnRetry: document.getElementById('btn-lvl-retry'),
+      btnNext: document.getElementById('btn-lvl-next'),
+      btnList: document.getElementById('btn-lvl-list')
+    };
+
+    const levelRun = { active: false, idx: -1, lvl: null, time: 0, startZ: 0, finished: false };
+
+    function renderLevelsModal() {
+      const levels = AlpineTerrain.LEVELS;
+      let completed = 0, medals = 0;
+      for (const lv of levels) {
+        const best = levelRecords[lv.id];
+        if (typeof best === 'number') {
+          completed++;
+          medals += medalFor(lv, best).tier;
+        }
+      }
+      if (lvlUi.summary) lvlUi.summary.textContent = `${completed} / ${levels.length} complétés · ${medals} / ${levels.length * 3} 🏅`;
+
+      const tiers = ['Vallée', 'Alpage', 'Haute Montagne', 'Extrême'];
+      lvlUi.body.innerHTML = tiers.map(tier => {
+        const items = levels.filter(l => l.tier === tier);
+        const cards = items.map(lv => {
+          const best = levelRecords[lv.id];
+          const hasBest = typeof best === 'number';
+          const med = hasBest ? medalFor(lv, best) : null;
+          return `<button type="button" class="lvl-card${hasBest ? ' done' : ''}" data-lvl="${lv.num - 1}">
+            <div class="lvl-card-top">
+              <span class="lvl-num num">NIVEAU ${String(lv.num).padStart(2, '0')}</span>
+              <span class="lvl-medal">${med ? med.icon : '—'}</span>
+            </div>
+            <div class="lvl-name">${lv.name}</div>
+            <div class="lvl-tag">${lv.tag}</div>
+            <div class="lvl-meta num">
+              <span>${lv.dist.toLocaleString('fr-FR')} m</span>
+              <span class="lvl-best">${hasBest ? fmtChrono(best) : `🥇 ${fmtChrono(lv.gold)}`}</span>
+            </div>
+          </button>`;
+        }).join('');
+        return `<div><div class="lvl-tier-title">${tier}</div><div class="lvl-grid">${cards}</div></div>`;
+      }).join('');
+
+      lvlUi.body.querySelectorAll('.lvl-card').forEach(card => {
+        card.addEventListener('click', () => startLevel(Number(card.dataset.lvl)));
+      });
+    }
+
+    function stopLevelRun(clearMap = false) {
+      levelRun.active = false;
+      levelRun.finished = false;
+      levelRun.lvl = null;
+      levelRun.idx = -1;
+      if (lvlUi.hud) lvlUi.hud.classList.add('hidden');
+      if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      if (clearMap) AlpineTerrain.clearLevel();
+    }
+
+    function startLevel(idx) {
+      const lvl = AlpineTerrain.setLevel(idx);
+      setTheme(lvl.theme);
+      if (typeof raceCfg !== 'undefined') raceCfg.enabled = 0;
+      if (lvlUi.modal) lvlUi.modal.classList.add('hidden');
+      if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      levelRun.active = true;
+      levelRun.idx = idx;
+      levelRun.lvl = lvl;
+      levelRun.time = 0;
+      levelRun.finished = false;
+      startSki(true);
+      levelRun.startZ = physics.state.z;
+      if (lvlUi.hud) {
+        lvlUi.lhName.textContent = `Niv. ${lvl.num} · ${lvl.name}`;
+        lvlUi.lhTime.textContent = '0:00.00';
+        lvlUi.lhFill.style.width = '0%';
+        lvlUi.lhDist.textContent = `0 / ${lvl.dist.toLocaleString('fr-FR')} m`;
+        lvlUi.lhTarget.textContent = `🥇 ${fmtChrono(lvl.gold)}`;
+        lvlUi.hud.classList.remove('hidden');
+      }
+      showToast(`Niveau ${lvl.num} · ${lvl.name}`, 'toast-cp');
+    }
+
+    function finishLevel() {
+      if (!levelRun.active || levelRun.finished) return;
+      levelRun.finished = true;
+      const lvl = levelRun.lvl;
+      const t = levelRun.time;
+      const prev = levelRecords[lvl.id];
+      const isRecord = typeof prev !== 'number' || t < prev;
+      if (isRecord) {
+        levelRecords[lvl.id] = Number(t.toFixed(2));
+        saveLevelRecords();
+      }
+      const med = medalFor(lvl, t);
+      const bonus = isRecord ? Math.round(med.pts * 0.5) : 0;
+      const totalPts = med.pts + bonus;
+      awardProgress(totalPts, totalPts);
+      AlpineAudio.playLevelUp();
+      const st = physics.state;
+      spawnBurst(st.x, st.y + 0.8, st.z, 24, 5.5, 2.8, 5.8);
+
+      lvlUi.finTitle.textContent = `Niveau ${lvl.num} · ${lvl.name}`;
+      lvlUi.finMedal.textContent = `${med.icon} ${med.label}`;
+      lvlUi.finTime.textContent = fmtChrono(t);
+      lvlUi.finRec.classList.toggle('hidden', !isRecord);
+      lvlUi.finTargets.innerHTML = `<span>🥇 ${fmtChrono(lvl.gold)}</span><span>🥈 ${fmtChrono(lvl.silver)}</span><span>🥉 ${fmtChrono(lvl.bronze)}</span>`;
+      lvlUi.finReward.textContent = `+${totalPts.toLocaleString('fr-FR')} pts${isRecord ? ' (Record !)' : ''}`;
+      lvlUi.btnNext.classList.toggle('hidden', levelRun.idx >= AlpineTerrain.LEVELS.length - 1);
+      lvlUi.fin.classList.remove('hidden');
+    }
+
+    if (lvlUi.btn) lvlUi.btn.addEventListener('click', () => { renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
+    if (lvlUi.close) lvlUi.close.addEventListener('click', () => lvlUi.modal.classList.add('hidden'));
+    if (lvlUi.modal) lvlUi.modal.addEventListener('click', (e) => { if (e.target === lvlUi.modal) lvlUi.modal.classList.add('hidden'); });
+    if (lvlUi.btnRetry) lvlUi.btnRetry.addEventListener('click', () => { if (levelRun.idx >= 0) startLevel(levelRun.idx); });
+    if (lvlUi.btnNext) lvlUi.btnNext.addEventListener('click', () => { if (levelRun.idx >= 0 && levelRun.idx + 1 < AlpineTerrain.LEVELS.length) startLevel(levelRun.idx + 1); });
+    if (lvlUi.btnList) lvlUi.btnList.addEventListener('click', () => { backToMenu(); renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
 
     // ===== Multijoueur WebSocket =====
     const PLAYER_COLORS = [
@@ -1280,6 +1456,8 @@ const AlpineGame = (() => {
             t: mpJoinedAt,
             ch: sv.char,
             sk: sv.ski,
+            gr: sv.gear,
+            bd: sv.board,
             lv: AlpineShop.getTotalLevel(),
             plv: AlpineShop.getLevelInfo().level
           };
@@ -1294,10 +1472,11 @@ const AlpineGame = (() => {
               const lv = Number(info.meta.lv) || 0;
               r.lv = lv;
               r.plv = Math.max(1, Number(info.meta.plv) || 1);
-              if (info.meta.ch || info.meta.sk) {
+              if (info.meta.ch || info.meta.sk || info.meta.bd) {
                 r.hasSkin = true;
-                r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
-                const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
+                const app = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv, info.meta.gr, info.meta.bd);
+                r.model.setAppearance(app);
+                const c = app.char.jacket;
                 r.col = c;
                 r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
               }
@@ -2115,6 +2294,7 @@ const AlpineGame = (() => {
       if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
       if (e.code === 'KeyC' && mode === 'play') toggleCam();
       if (e.code === 'KeyR' && mode === 'play') {
+        if (levelRun.active && levelRun.idx >= 0) { startLevel(levelRun.idx); return; }
         if (raceCfg.enabled) { startSki(); return; }
         physics.reset(false);
         resetSnowDeform(physics.state.x, physics.state.z);
@@ -2501,6 +2681,16 @@ const AlpineGame = (() => {
               const prog = botMgr.getProgress(st.x, st.z, raceState.startZ, !!AlpineTerrain.getMap().openMountain);
               if (prog >= raceCfg.dist) finishRace();
             }
+          }
+
+          if (levelRun.active && !levelRun.finished && levelRun.lvl) {
+            levelRun.time += dt;
+            const prog = Math.max(0, levelRun.startZ - st.z);
+            const pct = Math.min(100, (prog / levelRun.lvl.dist) * 100);
+            if (lvlUi.lhTime) lvlUi.lhTime.textContent = fmtChrono(levelRun.time);
+            if (lvlUi.lhFill) lvlUi.lhFill.style.width = `${pct.toFixed(1)}%`;
+            if (lvlUi.lhDist) lvlUi.lhDist.textContent = `${Math.min(levelRun.lvl.dist, Math.round(prog)).toLocaleString('fr-FR')} / ${levelRun.lvl.dist.toLocaleString('fr-FR')} m`;
+            if (prog >= levelRun.lvl.dist) finishLevel();
           }
         }
 

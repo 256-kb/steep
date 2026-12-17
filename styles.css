@@ -1597,8 +1597,193 @@ body.touch-active .voice-btn {
   animation: countdownPop 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
+/* ===== Défis : 20 Niveaux Chronométrés ===== */
+.levels-card {
+  max-width: min(94vw, 760px);
+  max-height: min(86vh, 680px);
+}
+.levels-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.levels-summary {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.levels-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.lvl-tier-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+.lvl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
+}
+.lvl-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease;
+}
+.lvl-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.lvl-card:active { transform: scale(0.97); }
+.lvl-card.done { border-color: rgba(145, 224, 175, 0.35); }
+.lvl-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.lvl-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.lvl-medal { font-size: 13px; line-height: 1; }
+.lvl-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.lvl-tag {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.lvl-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.lvl-best {
+  color: #bfe8ff;
+  font-weight: 600;
+}
+
+.lvl-fin-time-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+.lvl-fin-time {
+  font-size: 38px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+.lvl-fin-record {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 212, 82, 0.20);
+  border: 1px solid rgba(255, 212, 82, 0.65);
+  color: #ffe89e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+}
+.lvl-fin-targets {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.level-hud {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 210px;
+  padding: 7px 13px;
+  border-radius: 14px;
+  background: rgba(10, 15, 24, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 12;
+}
+.lh-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+}
+.lh-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  letter-spacing: 0.03em;
+}
+.lh-time {
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.lh-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.lh-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7cd4ff, #ffffff);
+  transition: width 0.1s linear;
+}
+.lh-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .level-hud { top: calc(6px + env(safe-area-inset-top, 0px)); min-width: 175px; padding: 4px 10px; gap: 2px; }
+  .lh-time { font-size: 14px; }
+  .lvl-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .lvl-card { padding: 7px 9px; }
+}
+
 /* Zéro backdrop-filter pendant la descente pour préserver les 60 FPS sur ChromeOS / iGPU */
-#hud *, #touch-ui * {
+#hud *, #touch-ui *, .level-hud {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

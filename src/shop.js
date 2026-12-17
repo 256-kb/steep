@@ -20,6 +20,15 @@ const AlpineShop = (() => {
     { id: 'roi',        name: 'Roi des Sommets', tag: 'Couronne & cape',      price: 90000, model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
   ];
 
+  const BOARD_SKINS = [
+    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',    price: 0,     shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
+    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',  price: 2500,  shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
+    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',  price: 6500,  shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
+    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', price: 14000, shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.64, hex: '#8f592e' },
+    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',    price: 30000, shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
+    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique', price: 60000, shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
+  ];
+
   // Migration douce si le joueur avait déjà acheté un ancien skin
   const SKI_ALIAS = { glacier: 'powder', sapin: 'bois' };
   const CHAR_ALIAS = { alpiniste: 'sherpa', fantome: 'astronaute', nocturne: 'pilote', soleil: 'samourai', prestige: 'roi' };
@@ -45,9 +54,12 @@ const AlpineShop = (() => {
   const DEFAULT_SAVE = () => ({
     bank: 0,
     xp: 0,
+    gear: 'ski',
     ski: 'alpin',
+    board: 'sb_freeride',
     char: 'terracotta',
     ownedSkis: ['alpin'],
+    ownedBoards: ['sb_freeride'],
     ownedChars: ['terracotta'],
     upg: { speed: 0, jump: 0, air: 0, carve: 0 }
   });
@@ -66,10 +78,14 @@ const AlpineShop = (() => {
       if (!raw) return base;
       const d = JSON.parse(raw);
       if (typeof d.bank === 'number' && d.bank >= 0) base.bank = Math.floor(d.bank);
+      if (d.gear === 'board' || d.gear === 'ski') base.gear = d.gear;
       if (Array.isArray(d.ownedSkis)) base.ownedSkis = [...new Set(['alpin', ...d.ownedSkis.map(x => mapId(x, SKI_ALIAS))])];
+      if (Array.isArray(d.ownedBoards)) base.ownedBoards = [...new Set(['sb_freeride', ...d.ownedBoards])];
       if (Array.isArray(d.ownedChars)) base.ownedChars = [...new Set(['terracotta', ...d.ownedChars.map(x => mapId(x, CHAR_ALIAS))])];
       const sk = typeof d.ski === 'string' ? mapId(d.ski, SKI_ALIAS) : 'alpin';
       if (base.ownedSkis.includes(sk)) base.ski = sk;
+      const bd = typeof d.board === 'string' ? d.board : 'sb_freeride';
+      if (base.ownedBoards.includes(bd)) base.board = bd;
       const ch = typeof d.char === 'string' ? mapId(d.char, CHAR_ALIAS) : 'terracotta';
       if (base.ownedChars.includes(ch)) base.char = ch;
       if (d.upg && typeof d.upg === 'object') {
@@ -83,6 +99,7 @@ const AlpineShop = (() => {
       } else {
         let legacyXp = base.bank;
         for (const id of base.ownedSkis) legacyXp += getSkiSkin(id).price;
+        for (const id of base.ownedBoards) legacyXp += getBoardSkin(id).price;
         for (const id of base.ownedChars) legacyXp += getCharSkin(id).price;
         for (const u of UPGRADES) {
           for (let i = 0; i < (base.upg[u.id] || 0); i++) legacyXp += u.costs[i] || 0;
@@ -157,16 +174,24 @@ const AlpineShop = (() => {
   }
 
   function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === mapId(id, SKI_ALIAS)) || SKI_SKINS[0]; }
+  function getBoardSkin(id) { return BOARD_SKINS.find(s => s.id === id) || BOARD_SKINS[0]; }
   function getCharSkin(id) { return CHAR_SKINS.find(s => s.id === mapId(id, CHAR_ALIAS)) || CHAR_SKINS[0]; }
 
   function getTotalLevel(upg = save.upg) {
     return (upg.speed || 0) + (upg.jump || 0) + (upg.air || 0) + (upg.carve || 0);
   }
 
+  function setGear(g) {
+    save.gear = g === 'board' ? 'board' : 'ski';
+    persist();
+    return save.gear;
+  }
+
   function buyOrEquipSki(id) {
     const item = getSkiSkin(id);
     if (save.ownedSkis.includes(item.id)) {
       save.ski = item.id;
+      save.gear = 'ski';
       persist();
       return { ok: true, bought: false };
     }
@@ -174,6 +199,24 @@ const AlpineShop = (() => {
     save.bank -= item.price;
     save.ownedSkis.push(item.id);
     save.ski = item.id;
+    save.gear = 'ski';
+    persist();
+    return { ok: true, bought: true };
+  }
+
+  function buyOrEquipBoard(id) {
+    const item = getBoardSkin(id);
+    if (save.ownedBoards.includes(item.id)) {
+      save.board = item.id;
+      save.gear = 'board';
+      persist();
+      return { ok: true, bought: false };
+    }
+    if (save.bank < item.price) return { ok: false };
+    save.bank -= item.price;
+    save.ownedBoards.push(item.id);
+    save.board = item.id;
+    save.gear = 'board';
     persist();
     return { ok: true, bought: true };
   }
@@ -219,18 +262,26 @@ const AlpineShop = (() => {
     };
   }
 
-  function getAppearance(charId = save.char, skiId = save.ski, level = getTotalLevel()) {
-    return { char: getCharSkin(charId), ski: getSkiSkin(skiId), level: Math.max(0, Math.min(20, level | 0)) };
+  function getAppearance(charId = save.char, skiId = save.ski, level = getTotalLevel(), gear = save.gear, boardId = save.board) {
+    return {
+      char: getCharSkin(charId),
+      ski: getSkiSkin(skiId),
+      board: getBoardSkin(boardId),
+      gear: gear === 'board' ? 'board' : 'ski',
+      level: Math.max(0, Math.min(20, level | 0))
+    };
   }
 
   return {
-    SKI_SKINS, CHAR_SKINS, UPGRADES, RANKS,
+    SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     addPoints,
     addXp,
     getLevelInfo,
     getTotalLevel,
+    setGear,
     buyOrEquipSki,
+    buyOrEquipBoard,
     buyOrEquipChar,
     buyUpgrade,
     getStats,

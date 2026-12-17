@@ -1615,8 +1615,193 @@ body.touch-active .voice-btn {
   animation: countdownPop 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
+/* ===== Défis : 20 Niveaux Chronométrés ===== */
+.levels-card {
+  max-width: min(94vw, 760px);
+  max-height: min(86vh, 680px);
+}
+.levels-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.levels-summary {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.levels-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.lvl-tier-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+.lvl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
+}
+.lvl-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease;
+}
+.lvl-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.lvl-card:active { transform: scale(0.97); }
+.lvl-card.done { border-color: rgba(145, 224, 175, 0.35); }
+.lvl-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.lvl-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.lvl-medal { font-size: 13px; line-height: 1; }
+.lvl-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.lvl-tag {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+.lvl-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.lvl-best {
+  color: #bfe8ff;
+  font-weight: 600;
+}
+
+.lvl-fin-time-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+.lvl-fin-time {
+  font-size: 38px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+.lvl-fin-record {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 212, 82, 0.20);
+  border: 1px solid rgba(255, 212, 82, 0.65);
+  color: #ffe89e;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+}
+.lvl-fin-targets {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.level-hud {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 210px;
+  padding: 7px 13px;
+  border-radius: 14px;
+  background: rgba(10, 15, 24, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 12;
+}
+.lh-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+}
+.lh-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  letter-spacing: 0.03em;
+}
+.lh-time {
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.lh-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.lh-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7cd4ff, #ffffff);
+  transition: width 0.1s linear;
+}
+.lh-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .level-hud { top: calc(6px + env(safe-area-inset-top, 0px)); min-width: 175px; padding: 4px 10px; gap: 2px; }
+  .lh-time { font-size: 14px; }
+  .lvl-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .lvl-card { padding: 7px 9px; }
+}
+
 /* Zéro backdrop-filter pendant la descente pour préserver les 60 FPS sur ChromeOS / iGPU */
-#hud *, #touch-ui * {
+#hud *, #touch-ui *, .level-hud {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -1693,6 +1878,8 @@ body.touch-active .voice-btn {
         <div class="play-actions">
           <button type="button" class="btn-ski" id="btn-play">Skier</button>
           <div class="sub-actions">
+            <button type="button" class="mode-link" id="btn-levels">Défis (20)</button>
+            <span class="mode-sep" aria-hidden="true">·</span>
             <button type="button" class="mode-link" id="btn-race">Course (IA)</button>
             <span class="mode-sep" aria-hidden="true">·</span>
             <button type="button" class="mode-link" id="btn-mp">Jouer à plusieurs</button>
@@ -1770,6 +1957,7 @@ body.touch-active .voice-btn {
         <div class="shop-head">
           <div class="shop-tabs" id="shop-tabs">
             <button type="button" class="pill active" data-tab="skis">Skis</button>
+            <button type="button" class="pill" data-tab="boards">Snowboards</button>
             <button type="button" class="pill" data-tab="chars">Tenue</button>
             <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
           </div>
@@ -1953,6 +2141,41 @@ body.touch-active .voice-btn {
       </div>
     </div>
 
+    <!-- DÉFIS : 20 NIVEAUX CHRONOMÉTRÉS -->
+    <div id="levels-modal" class="shop-modal hidden" role="dialog" aria-label="Défis 20 Niveaux">
+      <div class="shop-card levels-card">
+        <div class="shop-head">
+          <div class="levels-head-left">
+            <span class="settings-title">Défis · 20 Niveaux</span>
+            <span class="levels-summary num" id="levels-summary">0 / 20 complétés</span>
+          </div>
+          <button type="button" class="mini-btn" id="levels-close">Fermer</button>
+        </div>
+        <div class="levels-body" id="levels-body"></div>
+      </div>
+    </div>
+
+    <!-- FIN DE NIVEAU CHRONOMÉTRÉ -->
+    <div id="level-finish" class="shop-modal hidden" role="dialog" aria-label="Résultat du niveau">
+      <div class="shop-card race-card">
+        <div class="shop-head">
+          <span class="settings-title" id="lvl-fin-title">Niveau 1</span>
+          <span class="shop-bank num" id="lvl-fin-medal">🥇 Or</span>
+        </div>
+        <div class="lvl-fin-time-wrap">
+          <span class="lvl-fin-time num" id="lvl-fin-time">0:00.00</span>
+          <span class="lvl-fin-record hidden" id="lvl-fin-record">NOUVEAU RECORD !</span>
+        </div>
+        <div class="lvl-fin-targets num" id="lvl-fin-targets"></div>
+        <div class="race-reward" id="lvl-fin-reward"></div>
+        <div class="race-finish-actions">
+          <button type="button" class="mini-btn" id="btn-lvl-retry">Rejouer</button>
+          <button type="button" class="mini-btn mp-primary" id="btn-lvl-next">Niveau suivant →</button>
+          <button type="button" class="mini-btn" id="btn-lvl-list">Niveaux</button>
+        </div>
+      </div>
+    </div>
+
     <!-- HUD MINIMALISTE -->
     <section id="hud" class="hidden" aria-label="Informations de glisse">
       <div class="hud-top">
@@ -1967,6 +2190,17 @@ body.touch-active .voice-btn {
             <span class="hud-session hidden" id="hud-session"></span>
           </div>
           <div id="scoreboard" class="scoreboard hidden"></div>
+        </div>
+        <div id="level-hud" class="level-hud hidden">
+          <div class="lh-top">
+            <span class="lh-name" id="lh-name">Niv. 1</span>
+            <span class="lh-time num" id="lh-time">0:00.00</span>
+          </div>
+          <div class="lh-bar"><span class="lh-fill" id="lh-fill"></span></div>
+          <div class="lh-sub num">
+            <span id="lh-dist">0 / 950 m</span>
+            <span id="lh-target">🥇 0:30.00</span>
+          </div>
         </div>
         <div id="trick-toast" class="trick-toast"></div>
         <div id="race-countdown" class="race-countdown hidden">3</div>
@@ -2350,15 +2584,17 @@ const AlpineShaders = (() => {
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
+    uniform vec4 uMapE; // seedPhase, curveFreq, curveAmp, splitMult
 
     float centerX(float z) {
-      return sin(z * 0.0046) * 110.0 + sin(z * 0.0105 + 0.8) * 38.0 + cos(z * 0.0019) * 70.0;
+      float zs = z * uMapE.y + uMapE.x;
+      return (sin(zs * 0.0046) * 110.0 + sin(zs * 0.0105 + 0.8) * 38.0 + cos(zs * 0.0019) * 70.0) * uMapE.z;
     }
 
     float corridorSplit(float z) {
-      if (uMapA.y < 18.0) return 0.0;
-      float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
-      return s * 24.0;
+      if (uMapA.y < 18.0 || uMapE.w <= 0.01) return 0.0;
+      float s = smoothstep(0.22, 0.72, sin((z * uMapE.y + uMapE.x) * 0.0108 + 0.5));
+      return s * 24.0 * uMapE.w;
     }
 
     float corridorPisteMask(vec2 xz) {
@@ -4145,6 +4381,104 @@ const AlpineSkier = (() => {
     ]);
   }
 
+  function makeBoardMesh(shape = 'twin') {
+    const profiles = {
+      twin: [
+        { z:  0.84, y: 0.115, w: 0.115 }, { z:  0.68, y: 0.036, w: 0.155 }, { z:  0.42, y: 0.020, w: 0.148 },
+        { z:  0.00, y: 0.018, w: 0.132 }, { z: -0.42, y: 0.020, w: 0.148 }, { z: -0.68, y: 0.036, w: 0.155 },
+        { z: -0.84, y: 0.115, w: 0.115 }
+      ],
+      swallow: [
+        { z:  0.80, y: 0.085, w: 0.125 }, { z:  0.62, y: 0.030, w: 0.158 }, { z:  0.34, y: 0.020, w: 0.154 },
+        { z:  0.00, y: 0.018, w: 0.146 }, { z: -0.44, y: 0.022, w: 0.168 }, { z: -0.74, y: 0.056, w: 0.174 },
+        { z: -0.94, y: 0.155, w: 0.118 }
+      ],
+      carve: [
+        { z:  0.86, y: 0.045, w: 0.126 }, { z:  0.66, y: 0.022, w: 0.136 }, { z:  0.36, y: 0.020, w: 0.128 },
+        { z:  0.00, y: 0.018, w: 0.116 }, { z: -0.42, y: 0.020, w: 0.132 }, { z: -0.74, y: 0.038, w: 0.136 },
+        { z: -0.94, y: 0.105, w: 0.086 }
+      ],
+      winged: [
+        { z:  0.86, y: 0.110, w: 0.118 }, { z:  0.66, y: 0.034, w: 0.162 }, { z:  0.36, y: 0.020, w: 0.150 },
+        { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.40, y: 0.020, w: 0.156 }, { z: -0.72, y: 0.048, w: 0.160 },
+        { z: -0.92, y: 0.140, w: 0.104 }
+      ],
+      plasma: [
+        { z:  0.88, y: 0.125, w: 0.110 }, { z:  0.66, y: 0.038, w: 0.160 }, { z:  0.36, y: 0.020, w: 0.148 },
+        { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.42, y: 0.020, w: 0.154 }, { z: -0.74, y: 0.052, w: 0.158 },
+        { z: -0.94, y: 0.150, w: 0.095 }
+      ]
+    };
+    const segs = profiles[shape] || profiles.twin;
+    const verts = [], indices = [];
+    const th = 0.022;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const a = segs[i], b = segs[i + 1];
+      const faces = [
+        { n: [0, 1, 0], pts: [[-a.w, a.y, a.z], [a.w, a.y, a.z], [b.w, b.y, b.z], [-b.w, b.y, b.z]] },
+        { n: [0,-1, 0], pts: [[-b.w, b.y - th, b.z], [b.w, b.y - th, b.z], [a.w, a.y - th, a.z], [-a.w, a.y - th, a.z]] },
+        { n: [-1, 0, 0], pts: [[-b.w, b.y - th, b.z], [-a.w, a.y - th, a.z], [-a.w, a.y, a.z], [-b.w, b.y, b.z]] },
+        { n: [ 1, 0, 0], pts: [[a.w, a.y - th, a.z], [b.w, b.y - th, b.z], [b.w, b.y, b.z], [a.w, a.y, a.z]] }
+      ];
+      for (const f of faces) {
+        const base = verts.length / 6;
+        for (const pt of f.pts) verts.push(pt[0], pt[1], pt[2], f.n[0], f.n[1], f.n[2]);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  function makeBoardAccentMesh(shape) {
+    // Dual angled snowboard bindings (baseplates + ankle straps + highbacks)
+    const bindings = [
+      makeBoxMesh(0, 0.032, -0.25, 0.25, 0.020, 0.13), // front binding base
+      makeBoxMesh(-0.11, 0.105, -0.25, 0.026, 0.145, 0.11), // front highback
+      makeBoxMesh(0.01, 0.085, -0.25, 0.18, 0.030, 0.055), // front strap
+      makeBoxMesh(0, 0.032,  0.25, 0.25, 0.020, 0.13), // rear binding base
+      makeBoxMesh(-0.11, 0.105,  0.25, 0.026, 0.145, 0.11), // rear highback
+      makeBoxMesh(0.01, 0.085,  0.25, 0.18, 0.030, 0.055)  // rear strap
+    ];
+    if (shape === 'swallow') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(0, 0.034, -0.58, 0.24, 0.012, 0.20),
+        makeBoxMesh(-0.085, 0.042, 0.72, 0.06, 0.022, 0.22), // swallowtail left prong
+        makeBoxMesh( 0.085, 0.042, 0.72, 0.06, 0.022, 0.22)  // swallowtail right prong
+      ]);
+    }
+    if (shape === 'carve') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(0, 0.028, -0.05, 0.065, 0.014, 1.42), // carbon spine
+        makeBoxMesh(-0.125, 0.026, -0.05, 0.012, 0.012, 1.32),
+        makeBoxMesh( 0.125, 0.026, -0.05, 0.012, 0.012, 1.32)
+      ]);
+    }
+    if (shape === 'winged') {
+      return mergeMeshes([
+        ...bindings,
+        rotMeshZ(makeBoxMesh(-0.165, 0.055, 0.44, 0.018, 0.105, 0.42), 0.48),
+        rotMeshZ(makeBoxMesh( 0.165, 0.055, 0.44, 0.018, 0.105, 0.42), -0.48),
+        makeBoxMesh(0, 0.032, -0.58, 0.18, 0.018, 0.22)
+      ]);
+    }
+    if (shape === 'plasma') {
+      return mergeMeshes([
+        ...bindings,
+        makeBoxMesh(-0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
+        makeBoxMesh( 0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
+        makeBoxMesh(0, 0.040, -0.64, 0.16, 0.030, 0.20),
+        makeBoxMesh(0, 0.040,  0.60, 0.16, 0.030, 0.20)
+      ]);
+    }
+    return mergeMeshes([
+      ...bindings,
+      makeBoxMesh(0, 0.026, -0.56, 0.21, 0.010, 0.16),
+      makeBoxMesh(0, 0.026,  0.56, 0.21, 0.010, 0.16)
+    ]);
+  }
+
   function makePoleMesh() {
     return mergeMeshes([
       makeLimbMesh(0.010, 0.010, 0.012, 0.012, -1.04, 0.06, 6), // shaft
@@ -4268,6 +4602,13 @@ const AlpineSkier = (() => {
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     lSki.children.push(lSkiAcc);
     rSki.children.push(rSkiAcc);
+
+    const board = createNode('board', makeBoardMesh('twin'), [0.16, 0.21, 0.28], 0.70);
+    const boardAcc = createNode('boardAcc', makeBoardAccentMesh('twin'), [0.90, 0.36, 0.20], 0.80);
+    board.hidden = true;
+    boardAcc.hidden = true;
+    board.children.push(boardAcc);
+    root.children.push(board);
 
     // Rich 3D Character Accessories (toggled per character skin)
     // 1. Explorateur (knitted beanie cuff + pom-pom + expedition pack with rolled mat & ice-axe)
@@ -4401,6 +4742,12 @@ const AlpineSkier = (() => {
       skiMeshes[sh] = uploadMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = uploadMesh(makeSkiAccentMesh(sh));
     }
+    const boardMeshes = {};
+    const boardAccMeshes = {};
+    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+      boardMeshes[sh] = uploadMesh(makeBoardMesh(sh));
+      boardAccMeshes[sh] = uploadMesh(makeBoardAccentMesh(sh));
+    }
 
     const tempMat = AlpineMath.mat4Create();
     const baseMat = AlpineMath.mat4Create();
@@ -4410,6 +4757,7 @@ const AlpineSkier = (() => {
       lArmX: 0.30, rArmX: 0.30, lArmZ: -0.34, rArmZ: 0.34, lFore: 0.84, rFore: 0.84
     };
     let skiVisualScale = 1.0;
+    let isBoard = false;
 
     function updatePose(state, dt) {
       anim.idleTime += dt;
@@ -4424,14 +4772,14 @@ const AlpineSkier = (() => {
       const targetKnee = state.grinding
         ? 0.66
         : state.grounded
-          ? (state.tuck ? 0.86 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : 0.32 + state.compression * 0.52 + state.snowSink * 0.8 + (isIdle ? breath * 0.8 : 0)))
-          : (0.58 + targetAirStyle * 0.34);
+          ? (state.tuck ? 0.86 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : (isBoard ? 0.42 : 0.32) + state.compression * 0.52 + state.snowSink * 0.8 + (isIdle ? breath * 0.8 : 0)))
+          : (0.58 + targetAirStyle * 0.38);
 
       const targetLean = state.grinding
-        ? -0.26
+        ? -0.24
         : state.grounded
-          ? (state.tuck ? -0.82 : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.16 : -0.22 - state.carveAbs * 0.14)))
-          : (-0.28 - targetAirStyle * 0.18);
+          ? (state.tuck ? (isBoard ? -0.58 : -0.82) : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.16 : -0.20 - state.carveAbs * 0.14)))
+          : (-0.26 - targetAirStyle * 0.20);
 
       anim.knee       = AlpineMath.damp(anim.knee, targetKnee, 14, dt);
       anim.lean       = AlpineMath.damp(anim.lean, targetLean, 12, dt);
@@ -4446,81 +4794,132 @@ const AlpineSkier = (() => {
       const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
       const grindSway = anim.grindBlend * Math.sin(anim.idleTime * 9.5) * 0.08;
-      root.localRot = [
-        state.tumbling > 0 ? anim.tumble : 0,
-        fAng + (state.brake > 0.2 ? state.brakeYaw : 0),
-        state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway)
-      ];
-
-      // Legs: subtle freestyle scissor / grab tuck in mid-air
-      const thighFlex = anim.knee * 0.86;
-      const shinFlex  = -anim.knee * 1.56;
-      const airSpread = anim.airStyle * 0.12;
-      lThigh.localRot = [thighFlex + airSpread, anim.airStyle * 0.14, -0.02 - airSpread * 0.5];
-      rThigh.localRot = [thighFlex - airSpread * 0.5, -anim.airStyle * 0.14, 0.02 + airSpread * 0.5];
-      lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
-      rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
-
-      const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18;
-      const airCross = anim.airStyle * 0.18;
-      lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
-      rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
-
-      // Torso & head: idle look-around when waiting, glance over shoulder when riding switch
       const idleLook = isIdle ? Math.sin(anim.idleTime * 0.75) * 0.26 : 0;
-      torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
-      head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
 
-      // Expressive arms: tuck / grind balance / airborne freestyle / jump charge / skiing rhythm
-      let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
-      if (state.grinding) {
-        const bal = Math.sin(anim.idleTime * 8.5) * 0.14;
-        tLArmX = 0.12; tRArmX = 0.12;
-        tLArmZ = -1.18 + bal; tRArmZ = 1.18 + bal;
-        tLFore = 0.24; tRFore = 0.24;
-        tPole  = -0.65;
-      } else if (state.tuck && state.grounded) {
-        tLArmX = 0.78; tRArmX = 0.78;
-        tLArmZ = -0.18; tRArmZ = 0.18;
-        tLFore = 1.18; tRFore = 1.18;
-        tPole  = -2.28;
-      } else if (!state.grounded) {
-        // Freestyle air balance & grab reach
-        tLArmX = 0.45 + anim.airStyle * 0.52;
-        tRArmX = 0.18 - anim.airStyle * 0.15;
-        tLArmZ = -0.52 - anim.airStyle * 0.38;
-        tRArmZ =  0.64 + anim.airStyle * 0.48;
-        tLFore = 0.96 + anim.airStyle * 0.28;
-        tRFore = 0.52;
-        tPole  = -0.85;
-      } else if (state.chargeJump > 0) {
-        tLArmX = -0.25 - state.chargeJump * 0.35;
-        tRArmX = -0.25 - state.chargeJump * 0.35;
-        tLArmZ = -0.45; tRArmZ = 0.45;
-        tLFore = 0.65; tRFore = 0.65;
+      if (isBoard) {
+        // Sideways snowboard stance (~74° across the board, nose pointing -Z)
+        const stanceYaw = 1.28;
+        const boardYaw = fAng + (state.brake > 0.2 ? state.brakeYaw : 0);
+        root.localRot = [
+          state.tumbling > 0 ? anim.tumble : 0,
+          boardYaw + stanceYaw,
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14)
+        ];
+        // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
+        board.localPos = [0, -(pelvisY - 0.02 + state.snowSink * 0.65), 0];
+        board.localRot = [0, -stanceYaw, -anim.edge * 0.58 * fCos];
+
+        // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)
+        const thighFlex = anim.knee * 0.80;
+        const shinFlex  = -anim.knee * 1.48;
+        lThigh.localRot = [thighFlex,  0.14, -0.24];
+        rThigh.localRot = [thighFlex, -0.14,  0.24];
+        lShin.localRot  = [shinFlex, 0,  0.22];
+        rShin.localRot  = [shinFlex, 0, -0.22];
+
+        // Torso leans onto toe/heel edge; head looks downhill over front shoulder
+        torso.localRot = [anim.lean * 0.65 + anim.edge * 0.42 * fCos, -0.32 + anim.twist * 0.7, -grindSway * 1.1];
+        head.localRot  = [-anim.lean * 0.40, -0.92 + (state.fakie ? 1.55 : 0) + idleLook, 0];
+
+        // Snowboard balance arms (no poles: wide balance, low tuck, Indy grab reach in air)
+        let tLArmX = 0.16, tRArmX = 0.16, tLArmZ = -0.82, tRArmZ = 0.74, tLFore = 0.35, tRFore = 0.35;
+        if (state.grinding) {
+          const bal = Math.sin(anim.idleTime * 8.5) * 0.16;
+          tLArmZ = -1.26 + bal; tRArmZ = 1.26 + bal; tLFore = 0.18; tRFore = 0.18;
+        } else if (state.tuck && state.grounded) {
+          tLArmX = 0.55; tRArmX = 0.55; tLArmZ = -0.32; tRArmZ = 0.32; tLFore = 0.95; tRFore = 0.95;
+        } else if (!state.grounded) {
+          // Stylish Indy / Method grab feel in mid-air
+          tLArmX = 0.65 + anim.airStyle * 0.55; tRArmX = -0.18;
+          tLArmZ = -0.35; tRArmZ = 1.15 + anim.airStyle * 0.25;
+          tLFore = 0.65; tRFore = 0.22;
+        } else {
+          const sway = Math.sin((state.runTime || anim.idleTime) * 3.4) * 0.08;
+          tLArmZ = -0.78 - state.carveAbs * 0.25 + sway;
+          tRArmZ =  0.72 + state.carveAbs * 0.25 + sway;
+        }
+        anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
+        anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
+        anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
+        anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
+        anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
+        anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+
+        lUpperArm.localRot = [anim.lArmX, 0.10, anim.lArmZ];
+        rUpperArm.localRot = [anim.rArmX, -0.10, anim.rArmZ];
+        lForearm.localRot  = [anim.lFore, 0, 0];
+        rForearm.localRot  = [anim.rFore, 0, 0];
       } else {
-        const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.03 : 0.065);
-        tLArmX = 0.30 + sway - state.steer * 0.12;
-        tRArmX = 0.30 - sway + state.steer * 0.12;
-        tLArmZ = -0.34 - state.carveAbs * 0.24;
-        tRArmZ =  0.34 + state.carveAbs * 0.24;
+        root.localRot = [
+          state.tumbling > 0 ? anim.tumble : 0,
+          fAng + (state.brake > 0.2 ? state.brakeYaw : 0),
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway)
+        ];
+
+        const thighFlex = anim.knee * 0.86;
+        const shinFlex  = -anim.knee * 1.56;
+        const airSpread = anim.airStyle * 0.12;
+        lThigh.localRot = [thighFlex + airSpread, anim.airStyle * 0.14, -0.02 - airSpread * 0.5];
+        rThigh.localRot = [thighFlex - airSpread * 0.5, -anim.airStyle * 0.14, 0.02 + airSpread * 0.5];
+        lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
+        rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
+
+        const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18;
+        const airCross = anim.airStyle * 0.18;
+        lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
+        rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
+
+        torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
+        head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
+
+        let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
+        if (state.grinding) {
+          const bal = Math.sin(anim.idleTime * 8.5) * 0.14;
+          tLArmX = 0.12; tRArmX = 0.12;
+          tLArmZ = -1.18 + bal; tRArmZ = 1.18 + bal;
+          tLFore = 0.24; tRFore = 0.24;
+          tPole  = -0.65;
+        } else if (state.tuck && state.grounded) {
+          tLArmX = 0.78; tRArmX = 0.78;
+          tLArmZ = -0.18; tRArmZ = 0.18;
+          tLFore = 1.18; tRFore = 1.18;
+          tPole  = -2.28;
+        } else if (!state.grounded) {
+          tLArmX = 0.45 + anim.airStyle * 0.52;
+          tRArmX = 0.18 - anim.airStyle * 0.15;
+          tLArmZ = -0.52 - anim.airStyle * 0.38;
+          tRArmZ =  0.64 + anim.airStyle * 0.48;
+          tLFore = 0.96 + anim.airStyle * 0.28;
+          tRFore = 0.52;
+          tPole  = -0.85;
+        } else if (state.chargeJump > 0) {
+          tLArmX = -0.25 - state.chargeJump * 0.35;
+          tRArmX = -0.25 - state.chargeJump * 0.35;
+          tLArmZ = -0.45; tRArmZ = 0.45;
+          tLFore = 0.65; tRFore = 0.65;
+        } else {
+          const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.03 : 0.065);
+          tLArmX = 0.30 + sway - state.steer * 0.12;
+          tRArmX = 0.30 - sway + state.steer * 0.12;
+          tLArmZ = -0.34 - state.carveAbs * 0.24;
+          tRArmZ =  0.34 + state.carveAbs * 0.24;
+        }
+
+        anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
+        anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
+        anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
+        anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
+        anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
+        anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+
+        lUpperArm.localRot = [anim.lArmX, 0.16, anim.lArmZ];
+        rUpperArm.localRot = [anim.rArmX, -0.16, anim.rArmZ];
+        lForearm.localRot  = [anim.lFore, 0, 0];
+        rForearm.localRot  = [anim.rFore, 0, 0];
+        lPole.localRot     = [tPole, 0, 0];
+        rPole.localRot     = [tPole, 0, 0];
       }
 
-      anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
-      anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
-      anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
-      anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
-      anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
-      anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
-
-      lUpperArm.localRot = [anim.lArmX, 0.16, anim.lArmZ];
-      rUpperArm.localRot = [anim.rArmX, -0.16, anim.rArmZ];
-      lForearm.localRot  = [anim.lFore, 0, 0];
-      rForearm.localRot  = [anim.rFore, 0, 0];
-      lPole.localRot     = [tPole, 0, 0];
-      rPole.localRot     = [tPole, 0, 0];
-
-      // Dynamic wind billow for King's royal cape
       if (!accCape.hidden) {
         const wind = AlpineMath.clamp(spd / 85, 0.06, 1.0) + (!state.grounded ? 0.32 : 0);
         const targetFlap = wind * 0.58 + Math.sin(anim.idleTime * (5 + wind * 11)) * (0.06 + wind * 0.12);
@@ -4537,7 +4936,7 @@ const AlpineSkier = (() => {
         if (node.localRot[1]) AlpineMath.mat4RotateY(tempMat, tempMat, node.localRot[1]);
         if (node.localRot[0]) AlpineMath.mat4RotateX(tempMat, tempMat, node.localRot[0]);
         if (node.localRot[2]) AlpineMath.mat4RotateZ(tempMat, tempMat, node.localRot[2]);
-        if ((node === lSki || node === rSki) && skiVisualScale !== 1.0) {
+        if ((node === lSki || node === rSki || node === board) && skiVisualScale !== 1.0) {
           tempMat[0] *= skiVisualScale; tempMat[5] *= skiVisualScale; tempMat[10] *= skiVisualScale;
         }
         AlpineMath.mat4Multiply(node.worldMatrix, parent, tempMat);
@@ -4574,12 +4973,20 @@ const AlpineSkier = (() => {
 
     function setAppearance(app) {
       if (!app) return;
-      const c = app.char, sk = app.ski, lv = app.level || 0;
+      const c = app.char, sk = app.ski, bd = app.board, lv = app.level || 0;
+      isBoard = app.gear === 'board';
+
       const allAcc = [accPom, accRoll, accPilotHead, accPilotPack, accKabuto, accKatanas, accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
       goggles.hidden = false;
       headlamp.hidden = false;
+
+      // Toggle skis + poles vs snowboard
+      lSki.hidden = isBoard; rSki.hidden = isBoard;
+      lSkiAcc.hidden = isBoard; rSkiAcc.hidden = isBoard;
+      lPole.hidden = isBoard; rPole.hidden = isBoard;
+      board.hidden = !isBoard; boardAcc.hidden = !isBoard;
 
       if (c) {
         torso.color = c.jacket; lUpperArm.color = c.jacket; rUpperArm.color = c.jacket;
@@ -4607,6 +5014,16 @@ const AlpineSkier = (() => {
         const sp = Math.min(1.0, (sk.spec || 0.65) + lv * 0.015);
         lSki.spec = sp; rSki.spec = sp;
       }
+      if (bd) {
+        const sh = bd.shape || 'twin';
+        const bm = boardMeshes[sh] || boardMeshes.twin;
+        const bam = boardAccMeshes[sh] || boardAccMeshes.twin;
+        board.vao = bm.vao; board.indexCount = bm.indexCount;
+        boardAcc.vao = bam.vao; boardAcc.indexCount = bam.indexCount;
+        board.color = bd.color;
+        boardAcc.color = bd.accent || trimCol;
+        board.spec = Math.min(1.0, (bd.spec || 0.70) + lv * 0.015);
+      }
       const pCol = lv >= 10 ? [0.94, 0.78, 0.28] : (lv >= 4 ? [0.90, 0.94, 0.99] : poleCol);
       lPole.color = pCol; rPole.color = pCol;
       skiVisualScale = 1.0 + Math.min(20, lv) * 0.008;
@@ -4615,9 +5032,15 @@ const AlpineSkier = (() => {
     function setTint(jacket, ski) {
       torso.color = jacket; lUpperArm.color = jacket; rUpperArm.color = jacket;
       lSki.color = ski; rSki.color = ski;
+      board.color = ski;
     }
 
     function getSkiContactWorld(isLeft) {
+      if (isBoard) {
+        const m = board.worldMatrix;
+        const ox = isLeft ? -0.09 : 0.09;
+        return [m[12] + m[0] * ox, m[13] + m[1] * ox, m[14] + m[2] * ox];
+      }
       const m = (isLeft ? lSki : rSki).worldMatrix;
       return [m[12], m[13], m[14]];
     }
@@ -4644,7 +5067,8 @@ const AlpineSkier = (() => {
       setTint,
       setAppearance,
       getSkiContactWorld,
-      getHeadlampWorld
+      getHeadlampWorld,
+      isSnowboard: () => isBoard
     };
   }
 
@@ -4662,13 +5086,20 @@ const AlpineTerrain = (() => {
 
   function centerX(z) {
     if (map && map.openMountain) return 0.0;
-    return Math.sin(z * 0.0046) * 110.0 + Math.sin(z * 0.0105 + 0.8) * 38.0 + Math.cos(z * 0.0019) * 70.0;
+    const ph = (map && map.seedPhase) || 0.0;
+    const fq = (map && map.curveFreq) || 1.0;
+    const am = (map && map.curveAmp !== undefined) ? map.curveAmp : 1.0;
+    const zs = z * fq + ph;
+    return (Math.sin(zs * 0.0046) * 110.0 + Math.sin(zs * 0.0105 + 0.8) * 38.0 + Math.cos(zs * 0.0019) * 70.0) * am;
   }
 
   function pisteSplit(z) {
-    if (!map || map.openMountain || map.valleyHalf < 18.0) return 0.0;
-    const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin(z * 0.0108 + 0.5));
-    return t * 24.0;
+    const sm = (map && map.splitMult !== undefined) ? map.splitMult : 1.0;
+    if (!map || map.openMountain || map.valleyHalf < 18.0 || sm <= 0.01) return 0.0;
+    const ph = map.seedPhase || 0.0;
+    const fq = map.curveFreq || 1.0;
+    const t = AlpineMath.smoothstep(0.22, 0.72, Math.sin((z * fq + ph) * 0.0108 + 0.5));
+    return t * 24.0 * sm;
   }
 
   function pisteHalfW() {
@@ -4682,7 +5113,7 @@ const AlpineTerrain = (() => {
     return Math.min(Math.abs(x - (cx - sp)), Math.abs(x - (cx + sp)));
   }
 
-  // Cartes : paramètres partagés CPU/GPU (uMapA/B/C dans le shader)
+  // Cartes : paramètres partagés CPU/GPU (uMapA/B/C/D/E dans le shader)
   const MAPS = [
     { id: 'libre', name: 'Libre', desc: 'Vraie montagne 360° & station au sommet',
       openMountain: true, slope: 0.34, valleyHalf: 999, valleyW: 50, valleyH: 0, macro: 0, roll: 0, micro: 0, ridge: 0,
@@ -4709,14 +5140,83 @@ const AlpineTerrain = (() => {
       kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5, rampSkip: 0.0, rails: false,
       cliff: 7.5, cliffPeriod: 95, trees: 0.35, rocks: 3.0, chalets: 0, maxSpeed: 54, lift: false }
   ];
+
+  // 20 niveaux chronométrés uniques (4 paliers : Vallée, Alpage, Haute Montagne, Sommets Extrêmes)
+  const LEVELS = [
+    // I. Vallée
+    { id: 'lvl01', num: 1,  tier: 'Vallée', name: 'Premier Virage',     tag: 'Piste large · Zénith',       theme: 0, dist: 950,  gold: 30, silver: 36, bronze: 45,
+      slope: 0.17, valleyHalf: 68, valleyW: 48, valleyH: 13, macro: 6,  roll: 0.8, micro: 0.55, ridge: 22, kick: 2.2, kickPeriod: 210, rampW: 7.5, rampSpread: 12, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.0,  rocks: 0.15, chalets: 0.12, maxSpeed: 37, lift: true,  seedPhase: 120,  curveFreq: 0.80, curveAmp: 0.65, splitMult: 0.0 },
+    { id: 'lvl02', num: 2,  tier: 'Vallée', name: 'Combe Dorée',        tag: 'Grandes courbes · Golden',   theme: 1, dist: 1100, gold: 32, silver: 38, bronze: 48,
+      slope: 0.22, valleyHalf: 56, valleyW: 44, valleyH: 15, macro: 14, roll: 1.4, micro: 0.95, ridge: 30, kick: 2.6, kickPeriod: 190, rampW: 7.5, rampSpread: 14, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.15, rocks: 0.35, chalets: 0.12, maxSpeed: 40, lift: true,  seedPhase: 430,  curveFreq: 0.88, curveAmp: 1.25, splitMult: 0.9 },
+    { id: 'lvl03', num: 3,  tier: 'Vallée', name: 'Slalom des Sapins',  tag: 'Virages S · Forêt dense',    theme: 0, dist: 1150, gold: 35, silver: 42, bronze: 52,
+      slope: 0.24, valleyHalf: 28, valleyW: 32, valleyH: 18, macro: 16, roll: 1.8, micro: 1.10, ridge: 34, kick: 2.0, kickPeriod: 240, rampW: 6.5, rampSpread: 8,  rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.95, rocks: 0.45, chalets: 0.05, maxSpeed: 40, lift: true,  seedPhase: 860,  curveFreq: 1.45, curveAmp: 1.05, splitMult: 0.0 },
+    { id: 'lvl04', num: 4,  tier: 'Vallée', name: 'Kicker Valley',      tag: 'Snowpark fluide · Golden',   theme: 1, dist: 1200, gold: 35, silver: 42, bronze: 52,
+      slope: 0.21, valleyHalf: 66, valleyW: 46, valleyH: 14, macro: 5,  roll: 0.7, micro: 0.45, ridge: 24, kick: 5.5, kickPeriod: 88,  rampW: 9.2, rampSpread: 16, rampSkip: 3, rails: true,  cliff: 0, cliffPeriod: 140, trees: 0.90, rocks: 0.15, chalets: 0.06, maxSpeed: 42, lift: true,  seedPhase: 1320, curveFreq: 0.75, curveAmp: 0.75, splitMult: 0.4 },
+    { id: 'lvl05', num: 5,  tier: 'Vallée', name: 'Crépuscule Express', tag: 'Super-G rapide · Crépuscule',theme: 2, dist: 1350, gold: 31, silver: 37, bronze: 46,
+      slope: 0.31, valleyHalf: 46, valleyW: 40, valleyH: 18, macro: 12, roll: 1.2, micro: 0.75, ridge: 36, kick: 2.8, kickPeriod: 220, rampW: 7.5, rampSpread: 10, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 0.95, rocks: 0.35, chalets: 0.08, maxSpeed: 48, lift: true,  seedPhase: 1790, curveFreq: 0.60, curveAmp: 0.24, splitMult: 0.0 },
+
+    // II. Alpage
+    { id: 'lvl06', num: 6,  tier: 'Alpage', name: 'Double Piste',       tag: 'Bifurcations · Zénith',      theme: 0, dist: 1300, gold: 34, silver: 41, bronze: 51,
+      slope: 0.28, valleyHalf: 52, valleyW: 42, valleyH: 19, macro: 19, roll: 2.0, micro: 1.25, ridge: 42, kick: 3.2, kickPeriod: 180, rampW: 7.4, rampSpread: 13, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.35, rocks: 0.75, chalets: 0.08, maxSpeed: 44, lift: true,  seedPhase: 2240, curveFreq: 1.05, curveAmp: 0.90, splitMult: 1.55 },
+    { id: 'lvl07', num: 7,  tier: 'Alpage', name: 'Rail City',          tag: 'Rails & kickers · Crépuscule',theme: 2, dist: 1250, gold: 35, silver: 42, bronze: 53,
+      slope: 0.23, valleyHalf: 64, valleyW: 46, valleyH: 15, macro: 4,  roll: 0.6, micro: 0.40, ridge: 26, kick: 6.2, kickPeriod: 75,  rampW: 9.6, rampSpread: 14, rampSkip: 2, rails: true,  cliff: 0, cliffPeriod: 140, trees: 0.85, rocks: 0.15, chalets: 0.04, maxSpeed: 42, lift: true,  seedPhase: 2710, curveFreq: 0.82, curveAmp: 0.60, splitMult: 0.0 },
+    { id: 'lvl08', num: 8,  tier: 'Alpage', name: 'Brouillard Blanc',   tag: 'Jour Blanc · Technique',     theme: 4, dist: 1200, gold: 34, silver: 41, bronze: 51,
+      slope: 0.30, valleyHalf: 34, valleyW: 34, valleyH: 20, macro: 22, roll: 2.3, micro: 1.35, ridge: 44, kick: 2.5, kickPeriod: 205, rampW: 6.8, rampSpread: 9,  rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.30, rocks: 0.85, chalets: 0.06, maxSpeed: 43, lift: true,  seedPhase: 3180, curveFreq: 1.25, curveAmp: 1.00, splitMult: 0.7 },
+    { id: 'lvl09', num: 9,  tier: 'Alpage', name: 'Canyon de Granit',   tag: 'Falaises & rochers · Golden',theme: 1, dist: 1450, gold: 36, silver: 43, bronze: 54,
+      slope: 0.39, valleyHalf: 22, valleyW: 24, valleyH: 34, macro: 24, roll: 2.6, micro: 1.40, ridge: 72, kick: 2.8, kickPeriod: 215, rampW: 6.2, rampSpread: 7,  rampSkip: 0, rails: false, cliff: 1.6, cliffPeriod: 140, trees: 0.70, rocks: 2.30, chalets: 0.02, maxSpeed: 46, lift: false, seedPhase: 3650, curveFreq: 1.12, curveAmp: 0.95, splitMult: 0.0 },
+    { id: 'lvl10', num: 10, tier: 'Alpage', name: 'Nocturne Bleue',     tag: 'Lampe frontale · Minuit',    theme: 3, dist: 1400, gold: 36, silver: 43, bronze: 54,
+      slope: 0.35, valleyHalf: 38, valleyW: 36, valleyH: 22, macro: 20, roll: 2.1, micro: 1.25, ridge: 46, kick: 3.4, kickPeriod: 175, rampW: 7.2, rampSpread: 11, rampSkip: 0, rails: false, cliff: 0, cliffPeriod: 140, trees: 1.45, rocks: 0.95, chalets: 0.10, maxSpeed: 45, lift: true,  seedPhase: 4120, curveFreq: 1.08, curveAmp: 1.05, splitMult: 0.8 },
+
+    // III. Haute Montagne
+    { id: 'lvl11', num: 11, tier: 'Haute Montagne', name: 'Mur de Poudreuse', tag: 'Pente raide · Neige profonde', theme: 0, dist: 1550, gold: 37, silver: 44, bronze: 55,
+      slope: 0.50, valleyHalf: 32, valleyW: 30, valleyH: 26, macro: 34, roll: 3.8, micro: 1.60, ridge: 58, kick: 3.0, kickPeriod: 205, rampW: 6.5, rampSpread: 9,  rampSkip: 0, rails: false, cliff: 1.8, cliffPeriod: 145, trees: 1.15, rocks: 1.35, chalets: 0.03, maxSpeed: 48, lift: true,  seedPhase: 4590, curveFreq: 0.95, curveAmp: 1.15, splitMult: 1.0 },
+    { id: 'lvl12', num: 12, tier: 'Haute Montagne', name: 'Forêt Interdite',  tag: 'Slalom serré · Crépuscule',    theme: 2, dist: 1450, gold: 38, silver: 46, bronze: 57,
+      slope: 0.45, valleyHalf: 18, valleyW: 24, valleyH: 25, macro: 26, roll: 2.8, micro: 1.45, ridge: 52, kick: 2.2, kickPeriod: 240, rampW: 5.8, rampSpread: 5,  rampSkip: 0, rails: false, cliff: 1.4, cliffPeriod: 150, trees: 2.30, rocks: 1.30, chalets: 0.02, maxSpeed: 46, lift: false, seedPhase: 5060, curveFreq: 1.55, curveAmp: 0.95, splitMult: 0.0 },
+    { id: 'lvl13', num: 13, tier: 'Haute Montagne', name: 'Big Air Arena',    tag: 'Méga-sauts & rails · Golden',  theme: 1, dist: 1600, gold: 38, silver: 45, bronze: 56,
+      slope: 0.36, valleyHalf: 58, valleyW: 44, valleyH: 18, macro: 9,  roll: 1.1, micro: 0.65, ridge: 34, kick: 7.0, kickPeriod: 96,  rampW: 9.8, rampSpread: 16, rampSkip: 3, rails: true,  cliff: 0,   cliffPeriod: 140, trees: 0.85, rocks: 0.35, chalets: 0.04, maxSpeed: 49, lift: true,  seedPhase: 5530, curveFreq: 0.78, curveAmp: 0.65, splitMult: 0.5 },
+    { id: 'lvl14', num: 14, tier: 'Haute Montagne', name: 'Blizzard Alpin',   tag: 'Raide · Jour Blanc',           theme: 4, dist: 1550, gold: 39, silver: 47, bronze: 58,
+      slope: 0.54, valleyHalf: 24, valleyW: 26, valleyH: 28, macro: 30, roll: 3.4, micro: 1.55, ridge: 64, kick: 3.1, kickPeriod: 200, rampW: 6.2, rampSpread: 8,  rampSkip: 0, rails: false, cliff: 2.6, cliffPeriod: 125, trees: 1.40, rocks: 1.85, chalets: 0.02, maxSpeed: 48, lift: true,  seedPhase: 6010, curveFreq: 1.22, curveAmp: 1.05, splitMult: 0.8 },
+    { id: 'lvl15', num: 15, tier: 'Haute Montagne', name: 'Nuit Noire',       tag: 'Couloir nocturne · Minuit',    theme: 3, dist: 1650, gold: 40, silver: 48, bronze: 60,
+      slope: 0.60, valleyHalf: 19, valleyW: 22, valleyH: 32, macro: 28, roll: 3.1, micro: 1.45, ridge: 70, kick: 3.0, kickPeriod: 215, rampW: 5.8, rampSpread: 6,  rampSkip: 0, rails: false, cliff: 3.4, cliffPeriod: 120, trees: 1.15, rocks: 2.15, chalets: 0.02, maxSpeed: 50, lift: false, seedPhase: 6480, curveFreq: 1.18, curveAmp: 0.90, splitMult: 0.0 },
+
+    // IV. Sommets Extrêmes
+    { id: 'lvl16', num: 16, tier: 'Extrême', name: 'Face Nord',         tag: 'Vertigineux · Falaises',     theme: 0, dist: 1800, gold: 40, silver: 48, bronze: 60,
+      slope: 0.76, valleyHalf: 15, valleyW: 18, valleyH: 40, macro: 25, roll: 2.8, micro: 1.35, ridge: 84, kick: 3.2, kickPeriod: 225, rampW: 5.4, rampSpread: 5,  rampSkip: 0, rails: false, cliff: 5.2, cliffPeriod: 110, trees: 0.65, rocks: 2.60, chalets: 0, maxSpeed: 53, lift: false, seedPhase: 6950, curveFreq: 1.10, curveAmp: 0.85, splitMult: 0.0 },
+    { id: 'lvl17', num: 17, tier: 'Extrême', name: 'Aiguille d’Or',     tag: 'Vitesse folle · Golden',     theme: 1, dist: 1950, gold: 40, silver: 48, bronze: 60,
+      slope: 0.74, valleyHalf: 18, valleyW: 20, valleyH: 38, macro: 22, roll: 2.4, micro: 1.25, ridge: 80, kick: 4.6, kickPeriod: 150, rampW: 6.4, rampSpread: 7,  rampSkip: 0, rails: false, cliff: 4.2, cliffPeriod: 125, trees: 0.55, rocks: 2.20, chalets: 0, maxSpeed: 55, lift: false, seedPhase: 7420, curveFreq: 0.85, curveAmp: 0.55, splitMult: 0.0 },
+    { id: 'lvl18', num: 18, tier: 'Extrême', name: 'Couloir du Diable', tag: 'Ultra-étroit · Crépuscule',  theme: 2, dist: 1850, gold: 42, silver: 50, bronze: 63,
+      slope: 0.86, valleyHalf: 10, valleyW: 15, valleyH: 45, macro: 21, roll: 2.5, micro: 1.25, ridge: 90, kick: 3.0, kickPeriod: 230, rampW: 5.0, rampSpread: 3.5,rampSkip: 0, rails: false, cliff: 6.6, cliffPeriod: 100, trees: 0.40, rocks: 2.90, chalets: 0, maxSpeed: 54, lift: false, seedPhase: 7890, curveFreq: 1.35, curveAmp: 0.82, splitMult: 0.0 },
+    { id: 'lvl19', num: 19, tier: 'Extrême', name: 'Abysse de Minuit',  tag: 'Extrême nocturne · Minuit',  theme: 3, dist: 2000, gold: 43, silver: 52, bronze: 65,
+      slope: 0.88, valleyHalf: 11, valleyW: 15, valleyH: 46, macro: 20, roll: 2.4, micro: 1.20, ridge: 92, kick: 3.4, kickPeriod: 210, rampW: 5.2, rampSpread: 4,  rampSkip: 0, rails: false, cliff: 7.0, cliffPeriod: 96,  trees: 0.35, rocks: 2.85, chalets: 0, maxSpeed: 55, lift: false, seedPhase: 8360, curveFreq: 1.22, curveAmp: 0.78, splitMult: 0.0 },
+    { id: 'lvl20', num: 20, tier: 'Extrême', name: 'Sommet Vertige',    tag: 'Défi ultime · 2 400 m',      theme: 1, dist: 2400, gold: 49, silver: 59, bronze: 74,
+      slope: 0.92, valleyHalf: 13, valleyW: 16, valleyH: 48, macro: 24, roll: 2.8, micro: 1.30, ridge: 96, kick: 5.5, kickPeriod: 135, rampW: 6.4, rampSpread: 5.5,rampSkip: 0, rails: false, cliff: 6.8, cliffPeriod: 102, trees: 0.45, rocks: 2.80, chalets: 0, maxSpeed: 56, lift: false, seedPhase: 8830, curveFreq: 1.15, curveAmp: 0.92, splitMult: 0.0 }
+  ];
+
   let map = MAPS[3]; // Normal par défaut
   let mapIdx = 3;
+  let activeLevelIdx = -1;
   function setMap(i) {
+    activeLevelIdx = -1;
     mapIdx = ((i % MAPS.length) + MAPS.length) % MAPS.length;
     map = MAPS[mapIdx];
     cellCache.clear();
   }
-  function getMapIndex() { return mapIdx; }
+  function setLevel(i) {
+    activeLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, i | 0));
+    map = LEVELS[activeLevelIdx];
+    cellCache.clear();
+    return map;
+  }
+  function clearLevel() {
+    if (activeLevelIdx >= 0) {
+      activeLevelIdx = -1;
+      map = MAPS[mapIdx];
+      cellCache.clear();
+    }
+  }
+  function getActiveLevel() { return activeLevelIdx >= 0 ? LEVELS[activeLevelIdx] : null; }
+  function getActiveLevelIndex() { return activeLevelIdx; }
+  function getMapIndex() { return activeLevelIdx >= 0 ? (100 + activeLevelIdx) : mapIdx; }
   function getMap() { return map; }
   function liftOffsetX() { return map.openMountain ? 19 : (pisteHalfW() + (map.valleyHalf >= 18 ? 30 : 12)); }
 
@@ -4917,6 +5417,15 @@ const AlpineTerrain = (() => {
     gl.uniform4f(loc.uMapB, map.macro, map.roll, map.micro, map.ridge);
     gl.uniform4f(loc.uMapC, map.kick, map.kickPeriod, map.cliff, map.cliffPeriod);
     gl.uniform4f(loc.uMapD, map.rampW, map.rampSpread, map.rampSkip, map.openMountain ? 1.0 : 0.0);
+    if (loc.uMapE) {
+      gl.uniform4f(
+        loc.uMapE,
+        map.seedPhase || 0.0,
+        map.curveFreq || 1.0,
+        map.curveAmp !== undefined ? map.curveAmp : 1.0,
+        map.splitMult !== undefined ? map.splitMult : 1.0
+      );
+    }
   }
 
   function getSample(x, z) {
@@ -5464,7 +5973,12 @@ const AlpineTerrain = (() => {
     getBaseHeight,
     getHeight,
     MAPS,
+    LEVELS,
     setMap,
+    setLevel,
+    clearLevel,
+    getActiveLevel,
+    getActiveLevelIndex,
     getMapIndex,
     getMap,
     getLiftPos,
@@ -7422,6 +7936,15 @@ const AlpineShop = (() => {
     { id: 'roi',        name: 'Roi des Sommets', tag: 'Couronne & cape',      price: 90000, model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
   ];
 
+  const BOARD_SKINS = [
+    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',    price: 0,     shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
+    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',  price: 2500,  shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
+    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',  price: 6500,  shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
+    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', price: 14000, shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.64, hex: '#8f592e' },
+    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',    price: 30000, shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
+    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique', price: 60000, shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
+  ];
+
   // Migration douce si le joueur avait déjà acheté un ancien skin
   const SKI_ALIAS = { glacier: 'powder', sapin: 'bois' };
   const CHAR_ALIAS = { alpiniste: 'sherpa', fantome: 'astronaute', nocturne: 'pilote', soleil: 'samourai', prestige: 'roi' };
@@ -7447,9 +7970,12 @@ const AlpineShop = (() => {
   const DEFAULT_SAVE = () => ({
     bank: 0,
     xp: 0,
+    gear: 'ski',
     ski: 'alpin',
+    board: 'sb_freeride',
     char: 'terracotta',
     ownedSkis: ['alpin'],
+    ownedBoards: ['sb_freeride'],
     ownedChars: ['terracotta'],
     upg: { speed: 0, jump: 0, air: 0, carve: 0 }
   });
@@ -7468,10 +7994,14 @@ const AlpineShop = (() => {
       if (!raw) return base;
       const d = JSON.parse(raw);
       if (typeof d.bank === 'number' && d.bank >= 0) base.bank = Math.floor(d.bank);
+      if (d.gear === 'board' || d.gear === 'ski') base.gear = d.gear;
       if (Array.isArray(d.ownedSkis)) base.ownedSkis = [...new Set(['alpin', ...d.ownedSkis.map(x => mapId(x, SKI_ALIAS))])];
+      if (Array.isArray(d.ownedBoards)) base.ownedBoards = [...new Set(['sb_freeride', ...d.ownedBoards])];
       if (Array.isArray(d.ownedChars)) base.ownedChars = [...new Set(['terracotta', ...d.ownedChars.map(x => mapId(x, CHAR_ALIAS))])];
       const sk = typeof d.ski === 'string' ? mapId(d.ski, SKI_ALIAS) : 'alpin';
       if (base.ownedSkis.includes(sk)) base.ski = sk;
+      const bd = typeof d.board === 'string' ? d.board : 'sb_freeride';
+      if (base.ownedBoards.includes(bd)) base.board = bd;
       const ch = typeof d.char === 'string' ? mapId(d.char, CHAR_ALIAS) : 'terracotta';
       if (base.ownedChars.includes(ch)) base.char = ch;
       if (d.upg && typeof d.upg === 'object') {
@@ -7485,6 +8015,7 @@ const AlpineShop = (() => {
       } else {
         let legacyXp = base.bank;
         for (const id of base.ownedSkis) legacyXp += getSkiSkin(id).price;
+        for (const id of base.ownedBoards) legacyXp += getBoardSkin(id).price;
         for (const id of base.ownedChars) legacyXp += getCharSkin(id).price;
         for (const u of UPGRADES) {
           for (let i = 0; i < (base.upg[u.id] || 0); i++) legacyXp += u.costs[i] || 0;
@@ -7559,16 +8090,24 @@ const AlpineShop = (() => {
   }
 
   function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === mapId(id, SKI_ALIAS)) || SKI_SKINS[0]; }
+  function getBoardSkin(id) { return BOARD_SKINS.find(s => s.id === id) || BOARD_SKINS[0]; }
   function getCharSkin(id) { return CHAR_SKINS.find(s => s.id === mapId(id, CHAR_ALIAS)) || CHAR_SKINS[0]; }
 
   function getTotalLevel(upg = save.upg) {
     return (upg.speed || 0) + (upg.jump || 0) + (upg.air || 0) + (upg.carve || 0);
   }
 
+  function setGear(g) {
+    save.gear = g === 'board' ? 'board' : 'ski';
+    persist();
+    return save.gear;
+  }
+
   function buyOrEquipSki(id) {
     const item = getSkiSkin(id);
     if (save.ownedSkis.includes(item.id)) {
       save.ski = item.id;
+      save.gear = 'ski';
       persist();
       return { ok: true, bought: false };
     }
@@ -7576,6 +8115,24 @@ const AlpineShop = (() => {
     save.bank -= item.price;
     save.ownedSkis.push(item.id);
     save.ski = item.id;
+    save.gear = 'ski';
+    persist();
+    return { ok: true, bought: true };
+  }
+
+  function buyOrEquipBoard(id) {
+    const item = getBoardSkin(id);
+    if (save.ownedBoards.includes(item.id)) {
+      save.board = item.id;
+      save.gear = 'board';
+      persist();
+      return { ok: true, bought: false };
+    }
+    if (save.bank < item.price) return { ok: false };
+    save.bank -= item.price;
+    save.ownedBoards.push(item.id);
+    save.board = item.id;
+    save.gear = 'board';
     persist();
     return { ok: true, bought: true };
   }
@@ -7621,18 +8178,26 @@ const AlpineShop = (() => {
     };
   }
 
-  function getAppearance(charId = save.char, skiId = save.ski, level = getTotalLevel()) {
-    return { char: getCharSkin(charId), ski: getSkiSkin(skiId), level: Math.max(0, Math.min(20, level | 0)) };
+  function getAppearance(charId = save.char, skiId = save.ski, level = getTotalLevel(), gear = save.gear, boardId = save.board) {
+    return {
+      char: getCharSkin(charId),
+      ski: getSkiSkin(skiId),
+      board: getBoardSkin(boardId),
+      gear: gear === 'board' ? 'board' : 'ski',
+      level: Math.max(0, Math.min(20, level | 0))
+    };
   }
 
   return {
-    SKI_SKINS, CHAR_SKINS, UPGRADES, RANKS,
+    SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     addPoints,
     addXp,
     getLevelInfo,
     getTotalLevel,
+    setGear,
     buyOrEquipSki,
+    buyOrEquipBoard,
     buyOrEquipChar,
     buyUpgrade,
     getStats,
@@ -8093,10 +8658,10 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
-      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
+      shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
@@ -8423,9 +8988,10 @@ const AlpineGame = (() => {
       if (dL < 0.04 && dR < 0.04) return;
       if (dL > 8 || dR > 8) { trk.L = curL; trk.R = curR; return; }
 
+      const isSb = model.isSnowboard && model.isSnowboard();
       const depth = AlpineMath.clamp(0.45 + st.snowSink * 1.65 + st.compression * 0.45, 0.34, 0.98) * (st.powderDepth > 0.05 ? 1 : 0.3);
       const berm  = AlpineMath.clamp(0.38 + st.carveAbs * 0.52 + st.brake * 0.55 + st.compression * 0.35, 0.25, 1.0);
-      const halfW = 0.25 + st.carveAbs * 0.14 + st.brake * 0.22;
+      const halfW = (isSb ? 0.35 : 0.25) + st.carveAbs * 0.14 + st.brake * 0.22;
       const bias  = st.steer * 0.85;
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
@@ -8612,7 +9178,9 @@ const AlpineGame = (() => {
       node.classList.add(cls);
     }
 
-    function startSki() {
+    function startSki(preserveLevel = false) {
+      const keepLvl = preserveLevel === true;
+      if (!keepLvl && typeof stopLevelRun === 'function') stopLevelRun(true);
       AlpineAudio.init();
       AlpineVoice.unlockPlayback();
       mode = 'play';
@@ -8630,11 +9198,15 @@ const AlpineGame = (() => {
       resetSnowDeform(physics.state.x, physics.state.z);
       shopEl.modal.classList.add('hidden');
       setEl.modal.classList.add('hidden');
+      if (typeof lvlUi !== 'undefined') {
+        if (lvlUi.modal) lvlUi.modal.classList.add('hidden');
+        if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      }
       if (typeof socialEl !== 'undefined') {
         if (socialEl.nameModal) socialEl.nameModal.classList.add('hidden');
         if (socialEl.friendsModal) socialEl.friendsModal.classList.add('hidden');
       }
-      raceStart();
+      if (!keepLvl) raceStart();
       el.menu.classList.add('hidden');
       el.hud.classList.remove('hidden');
       pulseEl(el.hud, 'hud-enter');
@@ -8649,6 +9221,7 @@ const AlpineGame = (() => {
       mode = 'menu';
       AlpineVoice.setPTT(false);
       raceStop();
+      if (typeof stopLevelRun === 'function') stopLevelRun(true);
       physics.reset(true);
       resetSnowDeform(physics.state.x, physics.state.z);
       el.hud.classList.add('hidden');
@@ -8867,14 +9440,15 @@ const AlpineGame = (() => {
       document.querySelectorAll('#shop-tabs .pill').forEach(b => b.classList.toggle('active', b.dataset.tab === shopTab));
       shopEl.body.classList.toggle('upg-list', shopTab === 'upgrades');
 
-      if (shopTab === 'skis' || shopTab === 'chars') {
+      if (shopTab === 'skis' || shopTab === 'boards' || shopTab === 'chars') {
         const isSki = shopTab === 'skis';
-        const list = isSki ? AlpineShop.SKI_SKINS : AlpineShop.CHAR_SKINS;
-        const owned = isSki ? sv.ownedSkis : sv.ownedChars;
-        const cur = isSki ? sv.ski : sv.char;
+        const isBoard = shopTab === 'boards';
+        const list = isSki ? AlpineShop.SKI_SKINS : (isBoard ? AlpineShop.BOARD_SKINS : AlpineShop.CHAR_SKINS);
+        const owned = isSki ? sv.ownedSkis : (isBoard ? sv.ownedBoards : sv.ownedChars);
+        const cur = isSki ? sv.ski : (isBoard ? sv.board : sv.char);
         shopEl.body.innerHTML = list.map(it => {
           const isOwned = owned.includes(it.id);
-          const isEq = cur === it.id;
+          const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
           const canBuy = sv.bank >= it.price;
           const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : `${it.price.toLocaleString('fr-FR')} pts`);
           const cls = `shop-item${isEq ? ' equipped' : ''}${!isOwned && !canBuy ? ' locked' : ''}`;
@@ -8887,7 +9461,9 @@ const AlpineGame = (() => {
         }).join('');
         shopEl.body.querySelectorAll('.shop-item').forEach(btn => {
           btn.addEventListener('click', () => {
-            const res = isSki ? AlpineShop.buyOrEquipSki(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id);
+            const res = isSki
+              ? AlpineShop.buyOrEquipSki(btn.dataset.id)
+              : (isBoard ? AlpineShop.buyOrEquipBoard(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id));
             if (res.ok) {
               if (res.bought) AlpineAudio.playCheckpoint();
               applyLocalAppearance();
@@ -8935,6 +9511,7 @@ const AlpineGame = (() => {
     // ===== Cartes =====
     let mapIdx = 3;
     function applyMap(i, silent) {
+      if (typeof stopLevelRun === 'function') stopLevelRun(true);
       mapIdx = ((i % AlpineTerrain.MAPS.length) + AlpineTerrain.MAPS.length) % AlpineTerrain.MAPS.length;
       AlpineTerrain.setMap(mapIdx);
       document.querySelectorAll('#menu-maps .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.map) === mapIdx));
@@ -8956,6 +9533,170 @@ const AlpineGame = (() => {
     document.querySelectorAll('#menu-maps .pill').forEach(btn => {
       btn.addEventListener('click', () => applyMap(Number(btn.dataset.map)));
     });
+
+    // ===== Défis : 20 Niveaux Chronométrés =====
+    const LEVELS_KEY = 'vertige.levels.v1';
+    function loadLevelRecords() {
+      try {
+        const raw = localStorage.getItem(LEVELS_KEY);
+        if (raw) { const d = JSON.parse(raw); if (d && typeof d === 'object') return d; }
+      } catch (_) {}
+      return {};
+    }
+    const levelRecords = loadLevelRecords();
+    function saveLevelRecords() {
+      try { localStorage.setItem(LEVELS_KEY, JSON.stringify(levelRecords)); } catch (_) {}
+    }
+    function fmtChrono(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(s / 60);
+      const r = s - m * 60;
+      const whole = Math.floor(r);
+      const cs = Math.floor((r - whole) * 100);
+      return `${m}:${String(whole).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+    }
+    function medalFor(lvl, sec) {
+      if (sec <= lvl.gold)   return { tier: 3, icon: '🥇', label: 'Or',     pts: 1200 };
+      if (sec <= lvl.silver) return { tier: 2, icon: '🥈', label: 'Argent', pts: 700 };
+      if (sec <= lvl.bronze) return { tier: 1, icon: '🥉', label: 'Bronze', pts: 400 };
+      return { tier: 0, icon: '✓', label: 'Terminé', pts: 200 };
+    }
+
+    const lvlUi = {
+      btn: document.getElementById('btn-levels'),
+      modal: document.getElementById('levels-modal'),
+      close: document.getElementById('levels-close'),
+      body: document.getElementById('levels-body'),
+      summary: document.getElementById('levels-summary'),
+      hud: document.getElementById('level-hud'),
+      lhName: document.getElementById('lh-name'),
+      lhTime: document.getElementById('lh-time'),
+      lhFill: document.getElementById('lh-fill'),
+      lhDist: document.getElementById('lh-dist'),
+      lhTarget: document.getElementById('lh-target'),
+      fin: document.getElementById('level-finish'),
+      finTitle: document.getElementById('lvl-fin-title'),
+      finMedal: document.getElementById('lvl-fin-medal'),
+      finTime: document.getElementById('lvl-fin-time'),
+      finRec: document.getElementById('lvl-fin-record'),
+      finTargets: document.getElementById('lvl-fin-targets'),
+      finReward: document.getElementById('lvl-fin-reward'),
+      btnRetry: document.getElementById('btn-lvl-retry'),
+      btnNext: document.getElementById('btn-lvl-next'),
+      btnList: document.getElementById('btn-lvl-list')
+    };
+
+    const levelRun = { active: false, idx: -1, lvl: null, time: 0, startZ: 0, finished: false };
+
+    function renderLevelsModal() {
+      const levels = AlpineTerrain.LEVELS;
+      let completed = 0, medals = 0;
+      for (const lv of levels) {
+        const best = levelRecords[lv.id];
+        if (typeof best === 'number') {
+          completed++;
+          medals += medalFor(lv, best).tier;
+        }
+      }
+      if (lvlUi.summary) lvlUi.summary.textContent = `${completed} / ${levels.length} complétés · ${medals} / ${levels.length * 3} 🏅`;
+
+      const tiers = ['Vallée', 'Alpage', 'Haute Montagne', 'Extrême'];
+      lvlUi.body.innerHTML = tiers.map(tier => {
+        const items = levels.filter(l => l.tier === tier);
+        const cards = items.map(lv => {
+          const best = levelRecords[lv.id];
+          const hasBest = typeof best === 'number';
+          const med = hasBest ? medalFor(lv, best) : null;
+          return `<button type="button" class="lvl-card${hasBest ? ' done' : ''}" data-lvl="${lv.num - 1}">
+            <div class="lvl-card-top">
+              <span class="lvl-num num">NIVEAU ${String(lv.num).padStart(2, '0')}</span>
+              <span class="lvl-medal">${med ? med.icon : '—'}</span>
+            </div>
+            <div class="lvl-name">${lv.name}</div>
+            <div class="lvl-tag">${lv.tag}</div>
+            <div class="lvl-meta num">
+              <span>${lv.dist.toLocaleString('fr-FR')} m</span>
+              <span class="lvl-best">${hasBest ? fmtChrono(best) : `🥇 ${fmtChrono(lv.gold)}`}</span>
+            </div>
+          </button>`;
+        }).join('');
+        return `<div><div class="lvl-tier-title">${tier}</div><div class="lvl-grid">${cards}</div></div>`;
+      }).join('');
+
+      lvlUi.body.querySelectorAll('.lvl-card').forEach(card => {
+        card.addEventListener('click', () => startLevel(Number(card.dataset.lvl)));
+      });
+    }
+
+    function stopLevelRun(clearMap = false) {
+      levelRun.active = false;
+      levelRun.finished = false;
+      levelRun.lvl = null;
+      levelRun.idx = -1;
+      if (lvlUi.hud) lvlUi.hud.classList.add('hidden');
+      if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      if (clearMap) AlpineTerrain.clearLevel();
+    }
+
+    function startLevel(idx) {
+      const lvl = AlpineTerrain.setLevel(idx);
+      setTheme(lvl.theme);
+      if (typeof raceCfg !== 'undefined') raceCfg.enabled = 0;
+      if (lvlUi.modal) lvlUi.modal.classList.add('hidden');
+      if (lvlUi.fin) lvlUi.fin.classList.add('hidden');
+      levelRun.active = true;
+      levelRun.idx = idx;
+      levelRun.lvl = lvl;
+      levelRun.time = 0;
+      levelRun.finished = false;
+      startSki(true);
+      levelRun.startZ = physics.state.z;
+      if (lvlUi.hud) {
+        lvlUi.lhName.textContent = `Niv. ${lvl.num} · ${lvl.name}`;
+        lvlUi.lhTime.textContent = '0:00.00';
+        lvlUi.lhFill.style.width = '0%';
+        lvlUi.lhDist.textContent = `0 / ${lvl.dist.toLocaleString('fr-FR')} m`;
+        lvlUi.lhTarget.textContent = `🥇 ${fmtChrono(lvl.gold)}`;
+        lvlUi.hud.classList.remove('hidden');
+      }
+      showToast(`Niveau ${lvl.num} · ${lvl.name}`, 'toast-cp');
+    }
+
+    function finishLevel() {
+      if (!levelRun.active || levelRun.finished) return;
+      levelRun.finished = true;
+      const lvl = levelRun.lvl;
+      const t = levelRun.time;
+      const prev = levelRecords[lvl.id];
+      const isRecord = typeof prev !== 'number' || t < prev;
+      if (isRecord) {
+        levelRecords[lvl.id] = Number(t.toFixed(2));
+        saveLevelRecords();
+      }
+      const med = medalFor(lvl, t);
+      const bonus = isRecord ? Math.round(med.pts * 0.5) : 0;
+      const totalPts = med.pts + bonus;
+      awardProgress(totalPts, totalPts);
+      AlpineAudio.playLevelUp();
+      const st = physics.state;
+      spawnBurst(st.x, st.y + 0.8, st.z, 24, 5.5, 2.8, 5.8);
+
+      lvlUi.finTitle.textContent = `Niveau ${lvl.num} · ${lvl.name}`;
+      lvlUi.finMedal.textContent = `${med.icon} ${med.label}`;
+      lvlUi.finTime.textContent = fmtChrono(t);
+      lvlUi.finRec.classList.toggle('hidden', !isRecord);
+      lvlUi.finTargets.innerHTML = `<span>🥇 ${fmtChrono(lvl.gold)}</span><span>🥈 ${fmtChrono(lvl.silver)}</span><span>🥉 ${fmtChrono(lvl.bronze)}</span>`;
+      lvlUi.finReward.textContent = `+${totalPts.toLocaleString('fr-FR')} pts${isRecord ? ' (Record !)' : ''}`;
+      lvlUi.btnNext.classList.toggle('hidden', levelRun.idx >= AlpineTerrain.LEVELS.length - 1);
+      lvlUi.fin.classList.remove('hidden');
+    }
+
+    if (lvlUi.btn) lvlUi.btn.addEventListener('click', () => { renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
+    if (lvlUi.close) lvlUi.close.addEventListener('click', () => lvlUi.modal.classList.add('hidden'));
+    if (lvlUi.modal) lvlUi.modal.addEventListener('click', (e) => { if (e.target === lvlUi.modal) lvlUi.modal.classList.add('hidden'); });
+    if (lvlUi.btnRetry) lvlUi.btnRetry.addEventListener('click', () => { if (levelRun.idx >= 0) startLevel(levelRun.idx); });
+    if (lvlUi.btnNext) lvlUi.btnNext.addEventListener('click', () => { if (levelRun.idx >= 0 && levelRun.idx + 1 < AlpineTerrain.LEVELS.length) startLevel(levelRun.idx + 1); });
+    if (lvlUi.btnList) lvlUi.btnList.addEventListener('click', () => { backToMenu(); renderLevelsModal(); lvlUi.modal.classList.remove('hidden'); });
 
     // ===== Multijoueur WebSocket =====
     const PLAYER_COLORS = [
@@ -9263,6 +10004,8 @@ const AlpineGame = (() => {
             t: mpJoinedAt,
             ch: sv.char,
             sk: sv.ski,
+            gr: sv.gear,
+            bd: sv.board,
             lv: AlpineShop.getTotalLevel(),
             plv: AlpineShop.getLevelInfo().level
           };
@@ -9277,10 +10020,11 @@ const AlpineGame = (() => {
               const lv = Number(info.meta.lv) || 0;
               r.lv = lv;
               r.plv = Math.max(1, Number(info.meta.plv) || 1);
-              if (info.meta.ch || info.meta.sk) {
+              if (info.meta.ch || info.meta.sk || info.meta.bd) {
                 r.hasSkin = true;
-                r.model.setAppearance(AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv));
-                const c = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv).char.jacket;
+                const app = AlpineShop.getAppearance(info.meta.ch, info.meta.sk, lv, info.meta.gr, info.meta.bd);
+                r.model.setAppearance(app);
+                const c = app.char.jacket;
                 r.col = c;
                 r.tag.style.borderColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
               }
@@ -10098,6 +10842,7 @@ const AlpineGame = (() => {
       if (e.code === 'KeyM' && mode === 'play') toggleMouseCtrl();
       if (e.code === 'KeyC' && mode === 'play') toggleCam();
       if (e.code === 'KeyR' && mode === 'play') {
+        if (levelRun.active && levelRun.idx >= 0) { startLevel(levelRun.idx); return; }
         if (raceCfg.enabled) { startSki(); return; }
         physics.reset(false);
         resetSnowDeform(physics.state.x, physics.state.z);
@@ -10484,6 +11229,16 @@ const AlpineGame = (() => {
               const prog = botMgr.getProgress(st.x, st.z, raceState.startZ, !!AlpineTerrain.getMap().openMountain);
               if (prog >= raceCfg.dist) finishRace();
             }
+          }
+
+          if (levelRun.active && !levelRun.finished && levelRun.lvl) {
+            levelRun.time += dt;
+            const prog = Math.max(0, levelRun.startZ - st.z);
+            const pct = Math.min(100, (prog / levelRun.lvl.dist) * 100);
+            if (lvlUi.lhTime) lvlUi.lhTime.textContent = fmtChrono(levelRun.time);
+            if (lvlUi.lhFill) lvlUi.lhFill.style.width = `${pct.toFixed(1)}%`;
+            if (lvlUi.lhDist) lvlUi.lhDist.textContent = `${Math.min(levelRun.lvl.dist, Math.round(prog)).toLocaleString('fr-FR')} / ${levelRun.lvl.dist.toLocaleString('fr-FR')} m`;
+            if (prog >= levelRun.lvl.dist) finishLevel();
           }
         }
 

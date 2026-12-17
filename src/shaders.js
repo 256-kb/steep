@@ -50,15 +50,17 @@ const AlpineShaders = (() => {
     uniform vec4 uMapB; // macroAmp, rollAmp, microAmp, ridgeAmp
     uniform vec4 uMapC; // kickerAmp, kickerPeriod, cliffAmp, cliffPeriod
     uniform vec4 uMapD; // rampWidth, rampSpread, rampSkipMod, openMountainFlag
+    uniform vec4 uMapE; // seedPhase, curveFreq, curveAmp, splitMult
 
     float centerX(float z) {
-      return sin(z * 0.0046) * 110.0 + sin(z * 0.0105 + 0.8) * 38.0 + cos(z * 0.0019) * 70.0;
+      float zs = z * uMapE.y + uMapE.x;
+      return (sin(zs * 0.0046) * 110.0 + sin(zs * 0.0105 + 0.8) * 38.0 + cos(zs * 0.0019) * 70.0) * uMapE.z;
     }
 
     float corridorSplit(float z) {
-      if (uMapA.y < 18.0) return 0.0;
-      float s = smoothstep(0.22, 0.72, sin(z * 0.0108 + 0.5));
-      return s * 24.0;
+      if (uMapA.y < 18.0 || uMapE.w <= 0.01) return 0.0;
+      float s = smoothstep(0.22, 0.72, sin((z * uMapE.y + uMapE.x) * 0.0108 + 0.5));
+      return s * 24.0 * uMapE.w;
     }
 
     float corridorPisteMask(vec2 xz) {
