@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 const MAX_PLAYERS = 8;
 const MAX_MSG_BYTES = 8192;
+const BLOCKED_LB_UIDS = new Set(["TEST3D", "TTQS7N"]);
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -128,6 +129,7 @@ export class SkiRoom extends DurableObject {
   async loadLeaderboard() {
     if (this._lbMap) return this._lbMap;
     const map = new Map();
+    let hadBlocked = false;
     if (this.ctx.storage && typeof this.ctx.storage.get === "function") {
       try {
         const stored = await this.ctx.storage.get("leaderboard:v1");
@@ -135,6 +137,10 @@ export class SkiRoom extends DurableObject {
           for (const it of stored) {
             const uid = normCode(it && it.uid);
             if (uid.length < 4) continue;
+            if (BLOCKED_LB_UIDS.has(uid)) {
+              hadBlocked = true;
+              continue;
+            }
             const pts = Math.max(0, Math.min(999999999, Math.floor(Number(it && it.pts) || 0)));
             const plv = Math.max(1, Math.min(999, (Number(it && it.plv) | 0) || 1));
             const name = cleanName(it && it.name);
@@ -145,6 +151,14 @@ export class SkiRoom extends DurableObject {
       } catch (_) {}
     }
     this._lbMap = map;
+    if (hadBlocked) {
+      if (this.ctx.storage && typeof this.ctx.storage.put === "function") {
+        try {
+          await this.ctx.storage.put("leaderboard:v1", Array.from(map.values()));
+        } catch (_) {}
+      }
+      this.broadcastLeaderboard(map, null, true);
+    }
     return map;
   }
 
@@ -161,11 +175,13 @@ export class SkiRoom extends DurableObject {
 
   buildLeaderboardPayload(map, limit = 250) {
     const onlineSet = this.getOnlineSocialUids();
-    const sorted = Array.from(map.values()).sort((a, b) => {
-      if (b.pts !== a.pts) return b.pts - a.pts;
-      if (b.plv !== a.plv) return b.plv - a.plv;
-      return (a.ts || 0) - (b.ts || 0);
-    });
+    const sorted = Array.from(map.values())
+      .filter((e) => !BLOCKED_LB_UIDS.has(e.uid))
+      .sort((a, b) => {
+        if (b.pts !== a.pts) return b.pts - a.pts;
+        if (b.plv !== a.plv) return b.plv - a.plv;
+        return (a.ts || 0) - (b.ts || 0);
+      });
     const entries = sorted.slice(0, limit).map((e) => ({
       uid: e.uid,
       name: e.name,
@@ -182,7 +198,7 @@ export class SkiRoom extends DurableObject {
 
   async upsertLeaderboard(uid, name, pts, plv) {
     uid = normCode(uid);
-    if (uid.length < 4) return { changed: false, map: await this.loadLeaderboard() };
+    if (uid.length < 4 || BLOCKED_LB_UIDS.has(uid)) return { changed: false, map: await this.loadLeaderboard() };
     const cleanedName = cleanName(name);
     const cleanPts = Math.max(0, Math.min(999999999, Math.floor(Number(pts) || 0)));
     const cleanPlv = Math.max(1, Math.min(999, (Number(plv) | 0) || 1));

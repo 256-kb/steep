@@ -8425,6 +8425,13 @@ const AlpineSocial = (() => {
     onLeaderboard: null
   };
 
+  function isLocalTestAgainstProd(base) {
+    if (typeof location === 'undefined') return false;
+    const h = location.hostname;
+    if (h !== '127.0.0.1' && h !== 'localhost') return false;
+    return /steep\.nino-chevalier\.workers\.dev/i.test(base);
+  }
+
   function getHttpBase() {
     const base = typeof AlpineNet !== 'undefined' && AlpineNet.getRelayUrl ? AlpineNet.getRelayUrl() : '';
     if (!base) return '';
@@ -8458,7 +8465,13 @@ const AlpineSocial = (() => {
 
   async function fetchLeaderboard() {
     const httpBase = getHttpBase();
-    if (!httpBase || typeof fetch !== 'function' || lbFetchInFlight) return leaderboard;
+    if (!httpBase || isLocalTestAgainstProd(httpBase) || typeof fetch !== 'function' || lbFetchInFlight) {
+      if (!leaderboard.loaded) {
+        leaderboard = { ...leaderboard, loaded: true };
+        if (cbs.onLeaderboard) cbs.onLeaderboard(leaderboard);
+      }
+      return leaderboard;
+    }
     lbFetchInFlight = true;
     try {
       const res = await fetch(`${httpBase}/leaderboard`, { cache: 'no-store' });
@@ -8533,7 +8546,7 @@ const AlpineSocial = (() => {
   function openSocket() {
     if (typeof WebSocket === 'undefined') return;
     const base = typeof AlpineNet !== 'undefined' && AlpineNet.getRelayUrl ? AlpineNet.getRelayUrl() : '';
-    if (!base) return;
+    if (!base || isLocalTestAgainstProd(base)) return;
 
     clearTimeout(retryTimer);
     retryTimer = 0;
