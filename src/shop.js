@@ -34,6 +34,30 @@ const AlpineShop = (() => {
       price: 12000,
       accent: '#f59e0b',
       odds: { common: 0, rare: 20, epic: 40, legendary: 28, mythic: 12 }
+    },
+    {
+      id: 'glacier',
+      name: 'Caisse Glacier',
+      tag: 'Haute altitude · 65% Légendaire/Mythique',
+      price: 25000,
+      accent: '#06b6d4',
+      odds: { common: 0, rare: 5, epic: 30, legendary: 45, mythic: 20 }
+    },
+    {
+      id: 'avalanche',
+      name: 'Caisse Avalanche',
+      tag: 'Extrême · 100% Légendaire ou Mythique',
+      price: 45000,
+      accent: '#ef4444',
+      odds: { common: 0, rare: 0, epic: 0, legendary: 62, mythic: 38 }
+    },
+    {
+      id: 'zenith',
+      name: 'Caisse Zénith',
+      tag: 'Ultime · 75% Mythique garanti',
+      price: 85000,
+      accent: '#ec4899',
+      odds: { common: 0, rare: 0, epic: 0, legendary: 25, mythic: 75 }
     }
   ];
 

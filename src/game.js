@@ -1161,6 +1161,18 @@ const AlpineGame = (() => {
           sommet: {
             code: 'TIER III',
             svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 21 12 12 21 3 12"/><polyline points="8.5 13.5 12 9 15.5 13.5"/></svg>'
+          },
+          glacier: {
+            code: 'TIER IV',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><line x1="3.3" y1="7" x2="20.7" y2="17"/><line x1="20.7" y1="7" x2="3.3" y2="17"/></svg>'
+          },
+          avalanche: {
+            code: 'TIER V',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10"/></svg>'
+          },
+          zenith: {
+            code: 'TIER VI',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.1 8.4 22 9.4 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.4 8.9 8.4"/></svg>'
           }
         };
         const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
