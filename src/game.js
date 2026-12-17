@@ -844,7 +844,10 @@ const AlpineGame = (() => {
       body: document.getElementById('shop-body'),
       close: document.getElementById('shop-close')
     };
-    let shopTab = 'skis';
+    let shopTab = 'cases';
+    let lockerSub = 'skis';
+    let caseSpinRaf = 0;
+    let caseSpinning = false;
     let distXpAccum = 0;
 
     function refreshBankUI() {
@@ -886,38 +889,198 @@ const AlpineGame = (() => {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
     }
+    function stopCaseSpin() {
+      if (caseSpinRaf) { cancelAnimationFrame(caseSpinRaf); caseSpinRaf = 0; }
+      caseSpinning = false;
+    }
+
+    function startCaseSpin(caseId) {
+      if (caseSpinning) return;
+      AlpineAudio.init();
+      const res = AlpineShop.openCase(caseId);
+      if (!res.ok) {
+        showToast('Pas assez de points pour cette caisse !');
+        return;
+      }
+      caseSpinning = true;
+      refreshBankUI();
+      shopEl.body.className = 'shop-body cases-view';
+
+      const cardsHtml = res.strip.map(it => {
+        const rar = AlpineShop.getRarity(it.rarity);
+        return `<div class="roulette-card" style="--rar-col:${rar.color}">
+          <span class="rc-swatch" style="background:${it.hex}"></span>
+          <span class="rc-kind">${it.kindLabel}</span>
+          <span class="rc-name">${it.name}</span>
+        </div>`;
+      }).join('');
+
+      shopEl.body.innerHTML = `
+        <div class="roulette-stage">
+          <div class="roulette-title">${res.caseDef.name}</div>
+          <div class="roulette-wrap" id="roulette-wrap">
+            <div class="roulette-needle" aria-hidden="true"></div>
+            <div class="roulette-track" id="roulette-track">${cardsHtml}</div>
+          </div>
+          <div id="case-result-slot"></div>
+        </div>
+      `;
+
+      const wrap = document.getElementById('roulette-wrap');
+      const track = document.getElementById('roulette-track');
+      const slot = document.getElementById('case-result-slot');
+      const stride = 124; // 116px card + 8px gap
+      const wrapW = wrap ? wrap.clientWidth : 520;
+      // Petit décalage aléatoire réaliste dans la carte gagnante (±34px) façon CS
+      const jitter = (Math.random() - 0.5) * 68;
+      const targetX = Math.max(0, res.winIndex * stride + 58 - wrapW * 0.5 + jitter);
+      const duration = 3800;
+      const t0 = performance.now();
+      let lastTickIdx = -1;
+
+      function showResult() {
+        caseSpinning = false;
+        caseSpinRaf = 0;
+        refreshBankUI();
+        const won = res.won;
+        const rar = AlpineShop.getRarity(won.rarity);
+        if (rar.order >= 3) AlpineAudio.playLevelUp();
+        else AlpineAudio.playCheckpoint();
+
+        const svNow = AlpineShop.getSave();
+        const canAgain = svNow.bank >= res.caseDef.price;
+        const subTxt = res.isDuplicate
+          ? `${won.kindLabel} · Doublon (+${res.refund.toLocaleString('fr-FR')} pts remboursés)`
+          : `${won.kindLabel} · ${won.tag || 'Nouveau skin débloqué !'}`;
+
+        if (!slot) return;
+        slot.innerHTML = `
+          <div class="case-result" style="--rar-col:${rar.color}">
+            <span class="res-badge">${rar.name}</span>
+            <span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>
+            <div class="res-name">${won.name}</div>
+            <div class="res-sub">${subTxt}</div>
+            <div class="res-actions">
+              <button type="button" class="mini-btn mp-primary" id="btn-case-equip">Équiper</button>
+              <button type="button" class="mini-btn" id="btn-case-again" ${canAgain ? '' : 'disabled'}>Rouvrir (${res.caseDef.price.toLocaleString('fr-FR')} pts)</button>
+              <button type="button" class="mini-btn" id="btn-case-back">Caisses</button>
+            </div>
+          </div>
+        `;
+        const btnEq = document.getElementById('btn-case-equip');
+        if (btnEq) btnEq.addEventListener('click', () => {
+          AlpineShop.equipItem(won.kind, won.id);
+          applyLocalAppearance();
+          btnEq.textContent = 'Équipé ✓';
+          btnEq.disabled = true;
+          showToast(`${won.name} équipé !`);
+        });
+        const btnAg = document.getElementById('btn-case-again');
+        if (btnAg) btnAg.addEventListener('click', () => startCaseSpin(res.caseDef.id));
+        const btnBk = document.getElementById('btn-case-back');
+        if (btnBk) btnBk.addEventListener('click', () => renderShop());
+      }
+
+      function tickSpin(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const ease = 1 - Math.pow(1 - p, 4);
+        const curX = targetX * ease;
+        if (track) track.style.transform = `translate3d(${-curX.toFixed(2)}px,0,0)`;
+        const idx = Math.floor((curX + wrapW * 0.5) / stride);
+        if (idx !== lastTickIdx) {
+          lastTickIdx = idx;
+          AlpineAudio.playTick(0.92 + (1 - p) * 0.25);
+        }
+        if (p < 1) caseSpinRaf = requestAnimationFrame(tickSpin);
+        else showResult();
+      }
+      caseSpinRaf = requestAnimationFrame(tickSpin);
+    }
+
     function renderShop() {
+      stopCaseSpin();
       const sv = AlpineShop.getSave();
       refreshBankUI();
       document.querySelectorAll('#shop-tabs .pill').forEach(b => b.classList.toggle('active', b.dataset.tab === shopTab));
-      shopEl.body.classList.toggle('upg-list', shopTab === 'upgrades');
+      shopEl.body.className = 'shop-body' + (shopTab === 'upgrades' ? ' upg-list' : (shopTab === 'cases' ? ' cases-view' : ' locker-view'));
 
-      if (shopTab === 'skis' || shopTab === 'boards' || shopTab === 'chars') {
-        const isSki = shopTab === 'skis';
-        const isBoard = shopTab === 'boards';
+      if (shopTab === 'cases') {
+        const icons = { vallee: '📦', alpage: '🎁', sommet: '👑' };
+        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+        shopEl.body.innerHTML = `
+          <div class="cases-grid">
+            ${AlpineShop.CASES.map(cs => {
+              const can = sv.bank >= cs.price;
+              const oddsHtml = rarOrder.filter(k => (cs.odds[k] || 0) > 0).map(k => {
+                const r = AlpineShop.getRarity(k);
+                return `<span class="odd-pill"><span class="odd-dot" style="background:${r.color}"></span>${r.name} ${cs.odds[k]}%</span>`;
+              }).join('');
+              return `<div class="case-card" style="--case-col:${cs.accent}">
+                <div class="case-icon">${icons[cs.id] || '📦'}</div>
+                <div class="case-title">${cs.name}</div>
+                <div class="case-tag">${cs.tag}</div>
+                <div class="case-odds num">${oddsHtml}</div>
+                <button type="button" class="mini-btn mp-primary case-open-btn" data-case="${cs.id}" ${can ? '' : 'disabled'}>Ouvrir · ${cs.price.toLocaleString('fr-FR')} pts</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="cases-foot">34 skins 3D (Skis, Snowboards & Tenues) à gagner dans les caisses · Les doublons sont remboursés en points.</div>
+        `;
+        shopEl.body.querySelectorAll('[data-case]').forEach(btn => {
+          btn.addEventListener('click', () => startCaseSpin(btn.dataset.case));
+        });
+      } else if (shopTab === 'locker') {
+        const isSki = lockerSub === 'skis';
+        const isBoard = lockerSub === 'boards';
+        const kind = isSki ? 'ski' : (isBoard ? 'board' : 'char');
         const list = isSki ? AlpineShop.SKI_SKINS : (isBoard ? AlpineShop.BOARD_SKINS : AlpineShop.CHAR_SKINS);
         const owned = isSki ? sv.ownedSkis : (isBoard ? sv.ownedBoards : sv.ownedChars);
         const cur = isSki ? sv.ski : (isBoard ? sv.board : sv.char);
-        shopEl.body.innerHTML = list.map(it => {
-          const isOwned = owned.includes(it.id);
-          const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
-          const canBuy = sv.bank >= it.price;
-          const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : `${it.price.toLocaleString('fr-FR')} pts`);
-          const cls = `shop-item${isEq ? ' equipped' : ''}${!isOwned && !canBuy ? ' locked' : ''}`;
-          return `<button type="button" class="${cls}" data-id="${it.id}">
-            <span class="shop-swatch" style="background:${it.hex}"></span>
-            <span class="shop-name">${it.name}</span>
-            <span class="shop-tag">${it.tag || ''}</span>
-            <span class="shop-price">${lbl}</span>
-          </button>`;
-        }).join('');
-        shopEl.body.querySelectorAll('.shop-item').forEach(btn => {
+
+        // Tri : débloqués en premier, puis par rareté croissante
+        const sorted = [...list].sort((a, b) => {
+          const oa = owned.includes(a.id) ? 0 : 1;
+          const ob = owned.includes(b.id) ? 0 : 1;
+          if (oa !== ob) return oa - ob;
+          return AlpineShop.getRarity(a.rarity).order - AlpineShop.getRarity(b.rarity).order;
+        });
+
+        const totalOwned = sv.ownedSkis.length + sv.ownedBoards.length + sv.ownedChars.length;
+        const totalAll = AlpineShop.SKI_SKINS.length + AlpineShop.BOARD_SKINS.length + AlpineShop.CHAR_SKINS.length;
+
+        shopEl.body.innerHTML = `
+          <div class="locker-bar">
+            <div class="locker-tabs" id="locker-tabs">
+              <button type="button" class="mini-btn${isSki ? ' active' : ''}" data-sub="skis">Skis (${sv.ownedSkis.length}/${AlpineShop.SKI_SKINS.length})</button>
+              <button type="button" class="mini-btn${isBoard ? ' active' : ''}" data-sub="boards">Snowboards (${sv.ownedBoards.length}/${AlpineShop.BOARD_SKINS.length})</button>
+              <button type="button" class="mini-btn${!isSki && !isBoard ? ' active' : ''}" data-sub="chars">Tenues (${sv.ownedChars.length}/${AlpineShop.CHAR_SKINS.length})</button>
+            </div>
+            <span class="locker-count num">${totalOwned} / ${totalAll} débloqués</span>
+          </div>
+          <div class="locker-grid">
+            ${sorted.map(it => {
+              const isOwned = owned.includes(it.id);
+              const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
+              const rar = AlpineShop.getRarity(it.rarity);
+              const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : '🔒 Caisse');
+              const cls = `shop-item rar-item${isEq ? ' equipped' : ''}${!isOwned ? ' locked' : ''}`;
+              return `<button type="button" class="${cls}" data-id="${it.id}" style="--rar-col:${rar.color}" ${isOwned ? '' : 'disabled'}>
+                <span class="shop-swatch" style="background:${it.hex}"></span>
+                <span class="shop-rar-lbl">${rar.name}</span>
+                <span class="shop-name">${it.name}</span>
+                <span class="shop-tag">${it.tag || ''}</span>
+                <span class="shop-price">${lbl}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        `;
+        shopEl.body.querySelectorAll('#locker-tabs [data-sub]').forEach(b => {
+          b.addEventListener('click', () => { lockerSub = b.dataset.sub; renderShop(); });
+        });
+        shopEl.body.querySelectorAll('.shop-item:not([disabled])').forEach(btn => {
           btn.addEventListener('click', () => {
-            const res = isSki
-              ? AlpineShop.buyOrEquipSki(btn.dataset.id)
-              : (isBoard ? AlpineShop.buyOrEquipBoard(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id));
+            const res = AlpineShop.equipItem(kind, btn.dataset.id);
             if (res.ok) {
-              if (res.bought) AlpineAudio.playCheckpoint();
               applyLocalAppearance();
               renderShop();
             }
@@ -953,8 +1116,8 @@ const AlpineGame = (() => {
       }
     }
     shopEl.btn.addEventListener('click', () => { renderShop(); shopEl.modal.classList.remove('hidden'); });
-    shopEl.close.addEventListener('click', () => shopEl.modal.classList.add('hidden'));
-    shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) shopEl.modal.classList.add('hidden'); });
+    shopEl.close.addEventListener('click', () => { stopCaseSpin(); shopEl.modal.classList.add('hidden'); });
+    shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) { stopCaseSpin(); shopEl.modal.classList.add('hidden'); } });
     document.querySelectorAll('#shop-tabs .pill').forEach(b => {
       b.addEventListener('click', () => { shopTab = b.dataset.tab; renderShop(); });
     });

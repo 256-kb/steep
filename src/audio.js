@@ -132,6 +132,21 @@ const AlpineAudio = (() => {
     tone(1046.5, 0.28, 0.16, 0.24);
   }
 
+  function playTick(pitch = 1.0) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(720 * pitch, t);
+    o.frequency.exponentialRampToValueAtTime(220 * pitch, t + 0.028);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.04);
+  }
+
   function setMuted(v) {
     muted = !!v;
     if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.36, ctx.currentTime, 0.04);
@@ -140,5 +155,5 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, playLevelUp, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, playLevelUp, playTick, setMuted, isMuted };
 })();

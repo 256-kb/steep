@@ -1800,6 +1800,241 @@ body.touch-active .voice-btn {
   .lvl-card { padding: 7px 9px; }
 }
 
+/* ===== Caisses façon Counter-Strike & Casier ===== */
+.shop-body.cases-view,
+.shop-body.locker-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cases-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.case-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 13px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease;
+}
+.case-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--case-col, #3b82f6);
+}
+.case-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.case-icon {
+  width: 38px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1.5px solid var(--case-col, #3b82f6);
+  background: rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--case-col, #3b82f6) 35%, transparent);
+}
+.case-title { font-size: 14px; font-weight: 600; color: #fff; }
+.case-tag { font-size: 11px; color: var(--ink-dim); line-height: 1.3; }
+.case-odds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+.odd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.odd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.case-open-btn {
+  margin-top: auto;
+  width: 100%;
+  padding: 8px 10px;
+  font-weight: 600;
+}
+.case-open-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.cases-foot {
+  font-size: 11px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* Roulette CS */
+.roulette-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
+}
+.roulette-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.roulette-wrap {
+  position: relative;
+  width: 100%;
+  height: 126px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(6, 10, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.roulette-wrap::before,
+.roulette-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 56px;
+  z-index: 3;
+  pointer-events: none;
+}
+.roulette-wrap::before { left: 0; background: linear-gradient(90deg, rgba(8, 12, 22, 0.92), transparent); }
+.roulette-wrap::after  { right: 0; background: linear-gradient(270deg, rgba(8, 12, 22, 0.92), transparent); }
+.roulette-needle {
+  position: absolute;
+  top: 0; bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: #ffd166;
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.9);
+  z-index: 4;
+  pointer-events: none;
+}
+.roulette-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 10px 0;
+  will-change: transform;
+}
+.roulette-card {
+  position: relative;
+  flex: 0 0 116px;
+  height: 104px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 10px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  overflow: hidden;
+}
+.roulette-card::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 4px;
+  background: var(--rar-col, #8aa4bf);
+}
+.rc-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--rar-col, #8aa4bf) 50%, transparent);
+}
+.rc-kind { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+.rc-name { font-size: 11px; font-weight: 600; color: #fff; line-height: 1.15; }
+
+.case-result {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid var(--rar-col, rgba(255, 255, 255, 0.3));
+  box-shadow: 0 0 28px color-mix(in srgb, var(--rar-col, #fff) 28%, transparent);
+  animation: cardPop 0.30s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+.res-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--rar-col, #3b82f6);
+}
+.res-name { font-size: 18px; font-weight: 600; color: #fff; }
+.res-sub { font-size: 12px; color: var(--ink-dim); }
+.res-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+
+/* Casier (Inventaire) */
+.locker-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.locker-tabs { display: flex; gap: 6px; }
+.locker-count { font-size: 11px; color: var(--ink-dim); }
+.locker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 8px;
+}
+.shop-item.rar-item {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 14px;
+}
+.shop-item.rar-item::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: var(--rar-col, #8aa4bf);
+}
+.shop-rar-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--rar-col, #8aa4bf);
+}
+
+@media (max-width: 680px) {
+  .cases-grid { grid-template-columns: 1fr; }
+}
+
 /* Zéro backdrop-filter pendant la descente pour préserver les 60 FPS sur ChromeOS / iGPU */
 #hud *, #touch-ui *, .level-hud {
   backdrop-filter: none !important;
@@ -1956,9 +2191,8 @@ body.touch-active .voice-btn {
       <div class="shop-card">
         <div class="shop-head">
           <div class="shop-tabs" id="shop-tabs">
-            <button type="button" class="pill active" data-tab="skis">Skis</button>
-            <button type="button" class="pill" data-tab="boards">Snowboards</button>
-            <button type="button" class="pill" data-tab="chars">Tenue</button>
+            <button type="button" class="pill active" data-tab="cases">Caisses</button>
+            <button type="button" class="pill" data-tab="locker">Casier</button>
             <button type="button" class="pill" data-tab="upgrades">Améliorations</button>
           </div>
           <div class="shop-head-right">
@@ -6627,6 +6861,21 @@ const AlpineAudio = (() => {
     tone(1046.5, 0.28, 0.16, 0.24);
   }
 
+  function playTick(pitch = 1.0) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(720 * pitch, t);
+    o.frequency.exponentialRampToValueAtTime(220 * pitch, t + 0.028);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.04);
+  }
+
   function setMuted(v) {
     muted = !!v;
     if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.36, ctx.currentTime, 0.04);
@@ -6635,7 +6884,7 @@ const AlpineAudio = (() => {
 
   function isMuted() { return muted; }
 
-  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, playLevelUp, setMuted, isMuted };
+  return { init, update, playPowderThump, playCheckpoint, playTrick, playRail, playLevelUp, playTick, setMuted, isMuted };
 })();
 
 
@@ -7914,38 +8163,101 @@ const AlpineSocial = (() => {
 
 
 // === src/shop.js ===
-/* src/shop.js — Banque de points persistante, boutique de vrais skins 3D (skis & personnages) et améliorations */
+/* src/shop.js — Banque de points, 3 caisses façon Counter-Strike, 37 skins 3D par rareté, casier et améliorations */
 const AlpineShop = (() => {
   const STORAGE_KEY = 'poudreuse.save.v1';
 
+  const RARITIES = {
+    common:    { id: 'common',    name: 'Commun',     color: '#8aa4bf', refund: 450,  order: 0 },
+    rare:      { id: 'rare',      name: 'Rare',       color: '#3b82f6', refund: 1200, order: 1 },
+    epic:      { id: 'epic',      name: 'Épique',     color: '#a855f7', refund: 2800, order: 2 },
+    legendary: { id: 'legendary', name: 'Légendaire', color: '#f59e0b', refund: 6000, order: 3 },
+    mythic:    { id: 'mythic',    name: 'Mythique',   color: '#ef4444', refund: 14000, order: 4 }
+  };
+
+  const CASES = [
+    {
+      id: 'vallee',
+      name: 'Caisse Vallée',
+      tag: 'Accessible · Idéale pour démarrer',
+      price: 1500,
+      accent: '#3b82f6',
+      odds: { common: 55, rare: 30, epic: 11, legendary: 3.5, mythic: 0.5 }
+    },
+    {
+      id: 'alpage',
+      name: 'Caisse Alpage',
+      tag: 'Équilibrée · Bonnes chances Épique+',
+      price: 4500,
+      accent: '#a855f7',
+      odds: { common: 25, rare: 38, epic: 24, legendary: 10, mythic: 3 }
+    },
+    {
+      id: 'sommet',
+      name: 'Caisse Sommet',
+      tag: 'Prestige · Zéro Commun, 40% Légendaire/Mythique',
+      price: 12000,
+      accent: '#f59e0b',
+      odds: { common: 0, rare: 20, epic: 40, legendary: 28, mythic: 12 }
+    }
+  ];
+
+  // 13 Skis 3D (1 starter + 12 skins à débloquer en caisse)
   const SKI_SKINS = [
-    { id: 'alpin',   name: 'Alpin',          tag: 'Freeride classique',      price: 0,     shape: 'classic', color: [0.88, 0.34, 0.20], accent: [0.16, 0.19, 0.24], spec: 0.65, hex: '#e05733' },
-    { id: 'powder',  name: 'Fat Powder',     tag: 'Twin-tip larges',         price: 2500,  shape: 'fat',     color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
-    { id: 'carbone', name: 'Carbone Race',   tag: 'Lames profilées',         price: 6500,  shape: 'race',    color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
-    { id: 'bois',    name: 'Bois Artisanal', tag: 'Noyer & embouts laiton',  price: 14000, shape: 'classic', color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.62, hex: '#8a542b' },
-    { id: 'or',      name: 'Or Ailé',        tag: 'Ailerons dorés',          price: 30000, shape: 'winged',  color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
-    { id: 'aurore',  name: 'Aurore Plasma',  tag: 'Double pointe & rails',   price: 60000, shape: 'plasma',  color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' }
+    { id: 'alpin',       name: 'Alpin',           tag: 'Freeride classique',      rarity: 'common',    starter: true, shape: 'classic', color: [0.88, 0.34, 0.20], accent: [0.16, 0.19, 0.24], spec: 0.65, hex: '#e05733' },
+    { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic', color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
+    { id: 'sapin_c',     name: 'Forêt Alpine',    tag: 'Vert pin & fixations or', rarity: 'common',    shape: 'classic', color: [0.16, 0.42, 0.28], accent: [0.86, 0.72, 0.30], spec: 0.62, hex: '#296b47' },
+    { id: 'ardoise_c',   name: 'Ardoise',         tag: 'Gris minéral sobre',      rarity: 'common',    shape: 'classic', color: [0.30, 0.34, 0.40], accent: [0.88, 0.92, 0.96], spec: 0.68, hex: '#4d5766' },
+    { id: 'powder',      name: 'Fat Powder',      tag: 'Twin-tip larges',         rarity: 'rare',      shape: 'fat',     color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
+    { id: 'cobalt_r',    name: 'Cobalt Twin',     tag: 'Poudreuse bleu profond',  rarity: 'rare',      shape: 'fat',     color: [0.14, 0.26, 0.72], accent: [0.96, 0.56, 0.18], spec: 0.80, hex: '#2442b8' },
+    { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',    color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
+    { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'classic', color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
+    { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'race',    color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
+    { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',  color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
+    { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',  color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
+    { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',  color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
+    { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',  color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' }
   ];
 
-  const CHAR_SKINS = [
-    { id: 'terracotta', name: 'Alpiniste',       tag: 'Tenue classique',      price: 0,     model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
-    { id: 'sherpa',     name: 'Explorateur',     tag: 'Bonnet & sac bivouac', price: 3500,  model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
-    { id: 'pilote',     name: 'Pilote',          tag: 'Visière & ailerons',   price: 9500,  model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
-    { id: 'samourai',   name: 'Ronin',           tag: 'Kabuto & 2 katanas',   price: 22000, model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
-    { id: 'astronaute', name: 'Cosmonaute',      tag: 'Scaphandre & jetpack', price: 45000, model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
-    { id: 'roi',        name: 'Roi des Sommets', tag: 'Couronne & cape',      price: 90000, model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
-  ];
-
+  // 12 Snowboards 3D (1 starter + 11 skins à débloquer en caisse)
   const BOARD_SKINS = [
-    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',    price: 0,     shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
-    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',  price: 2500,  shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
-    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',  price: 6500,  shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
-    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', price: 14000, shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.64, hex: '#8f592e' },
-    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',    price: 30000, shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
-    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique', price: 60000, shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
+    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
+    { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',    color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
+    { id: 'sb_pin',      name: 'Sapin Nordique',  tag: 'Vert forêt & sangles or',  rarity: 'common',    shape: 'twin',    color: [0.14, 0.36, 0.24], accent: [0.88, 0.72, 0.32], spec: 0.65, hex: '#245c3d' },
+    { id: 'sb_graphite', name: 'Graphite',        tag: 'Finition mate anthracite', rarity: 'common',    shape: 'twin',    color: [0.24, 0.26, 0.30], accent: [0.36, 0.72, 0.96], spec: 0.70, hex: '#3d424d' },
+    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',   rarity: 'rare',      shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
+    { id: 'sb_corail',   name: 'Corail Swallow',  tag: 'Queue fendue corail',      rarity: 'rare',      shape: 'swallow', color: [0.94, 0.42, 0.32], accent: [0.14, 0.18, 0.26], spec: 0.78, hex: '#f06b52' },
+    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
+    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
+    { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'carve',   color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
+    { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',  color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
+    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
+    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
   ];
 
-  // Migration douce si le joueur avait déjà acheté un ancien skin
+  // 12 Tenues / Personnages 3D (1 starter + 11 skins à débloquer en caisse)
+  const CHAR_SKINS = [
+    { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue classique',        rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
+    { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',   rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
+    { id: 'alpin_vert',   name: 'Chasseur Alpin',   tag: 'Veste sapin & ardoise',  rarity: 'common',    model: 'classic',   jacket: [0.16, 0.42, 0.28], pants: [0.16, 0.18, 0.20], helmet: [0.22, 0.26, 0.24], goggles: [0.92, 0.62, 0.18], hex: '#296b47' },
+    { id: 'alpin_neige',  name: 'Camo Neige',       tag: 'Tenue polaire blanche',  rarity: 'common',    model: 'classic',   jacket: [0.90, 0.93, 0.97], pants: [0.76, 0.80, 0.86], helmet: [0.94, 0.96, 0.99], goggles: [0.18, 0.52, 0.88], hex: '#e5edf7' },
+    { id: 'sherpa',       name: 'Explorateur',      tag: 'Bonnet, piolet & sac',   rarity: 'rare',      model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
+    { id: 'guide_glace',  name: 'Guide Glacier',    tag: 'Bonnet bleu & bivouac',  rarity: 'rare',      model: 'sherpa',    jacket: [0.86, 0.56, 0.16], pants: [0.16, 0.20, 0.28], helmet: [0.18, 0.48, 0.82], goggles: [0.14, 0.18, 0.24], hex: '#db8f29' },
+    { id: 'pilote',       name: 'Pilote',           tag: 'Visière & jetpack',      rarity: 'rare',      model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
+    { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',    rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
+    { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',     rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
+    { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas', rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
+    { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',   rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
+    { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée', rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
+  ];
+
+  // Pool global de tous les items droppables en caisse (hors 3 starters offerts)
+  const DROP_POOL = [
+    ...SKI_SKINS.filter(s => !s.starter).map(s => ({ ...s, kind: 'ski', kindLabel: 'Skis' })),
+    ...BOARD_SKINS.filter(s => !s.starter).map(s => ({ ...s, kind: 'board', kindLabel: 'Snowboard' })),
+    ...CHAR_SKINS.filter(s => !s.starter).map(s => ({ ...s, kind: 'char', kindLabel: 'Tenue' }))
+  ];
+
   const SKI_ALIAS = { glacier: 'powder', sapin: 'bois' };
   const CHAR_ALIAS = { alpiniste: 'sherpa', fantome: 'astronaute', nocturne: 'pilote', soleil: 'samourai', prestige: 'roi' };
 
@@ -8013,14 +8325,7 @@ const AlpineShop = (() => {
       if (typeof d.xp === 'number' && d.xp >= 0) {
         base.xp = Math.floor(d.xp);
       } else {
-        let legacyXp = base.bank;
-        for (const id of base.ownedSkis) legacyXp += getSkiSkin(id).price;
-        for (const id of base.ownedBoards) legacyXp += getBoardSkin(id).price;
-        for (const id of base.ownedChars) legacyXp += getCharSkin(id).price;
-        for (const u of UPGRADES) {
-          for (let i = 0; i < (base.upg[u.id] || 0); i++) legacyXp += u.costs[i] || 0;
-        }
-        base.xp = Math.floor(legacyXp);
+        base.xp = base.bank;
       }
     } catch (_) {}
     return base;
@@ -8047,11 +8352,7 @@ const AlpineShop = (() => {
       if (level >= RANKS[i].min) rank = RANKS[i].name;
     }
     return {
-      level,
-      rank,
-      xp: cleanXp,
-      curXp: rem,
-      nextXp: step,
+      level, rank, xp: cleanXp, curXp: rem, nextXp: step,
       progress: step > 0 ? Math.min(1, rem / step) : 1
     };
   }
@@ -8081,75 +8382,89 @@ const AlpineShop = (() => {
     persist();
     return {
       leveledUp: after.level > before.level,
-      oldLevel: before.level,
-      level: after.level,
-      rank: after.rank,
-      bonusPts,
-      info: after
+      oldLevel: before.level, level: after.level, rank: after.rank, bonusPts, info: after
     };
   }
 
   function getSkiSkin(id) { return SKI_SKINS.find(s => s.id === mapId(id, SKI_ALIAS)) || SKI_SKINS[0]; }
   function getBoardSkin(id) { return BOARD_SKINS.find(s => s.id === id) || BOARD_SKINS[0]; }
   function getCharSkin(id) { return CHAR_SKINS.find(s => s.id === mapId(id, CHAR_ALIAS)) || CHAR_SKINS[0]; }
+  function getRarity(id) { return RARITIES[id] || RARITIES.common; }
 
   function getTotalLevel(upg = save.upg) {
     return (upg.speed || 0) + (upg.jump || 0) + (upg.air || 0) + (upg.carve || 0);
   }
 
-  function setGear(g) {
-    save.gear = g === 'board' ? 'board' : 'ski';
-    persist();
-    return save.gear;
+  function rollRarity(odds) {
+    const r = Math.random() * 100;
+    let acc = 0;
+    for (const key of ['mythic', 'legendary', 'epic', 'rare', 'common']) {
+      acc += (odds[key] || 0);
+      if (r < acc) return key;
+    }
+    return 'common';
   }
 
-  function buyOrEquipSki(id) {
-    const item = getSkiSkin(id);
-    if (save.ownedSkis.includes(item.id)) {
-      save.ski = item.id;
+  function pickDropItem(odds) {
+    const rar = rollRarity(odds);
+    const candidates = DROP_POOL.filter(it => it.rarity === rar);
+    const pool = candidates.length ? candidates : DROP_POOL;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function openCase(caseId) {
+    const cs = CASES.find(c => c.id === caseId);
+    if (!cs) return { ok: false, reason: 'invalid' };
+    if (save.bank < cs.price) return { ok: false, reason: 'funds' };
+    save.bank -= cs.price;
+
+    const won = pickDropItem(cs.odds);
+    const ownedArr = won.kind === 'ski' ? save.ownedSkis : (won.kind === 'board' ? save.ownedBoards : save.ownedChars);
+    const isDuplicate = ownedArr.includes(won.id);
+    let refund = 0;
+    if (isDuplicate) {
+      refund = getRarity(won.rarity).refund;
+      save.bank += refund;
+    } else {
+      ownedArr.push(won.id);
+    }
+    persist();
+
+    // Construire la bande de roulette CS (46 cartes, gagnant à l'index 38)
+    const STRIP_LEN = 46;
+    const winIndex = 38;
+    const strip = new Array(STRIP_LEN);
+    for (let i = 0; i < STRIP_LEN; i++) {
+      strip[i] = i === winIndex ? won : pickDropItem(cs.odds);
+    }
+    return { ok: true, caseDef: cs, won, isDuplicate, refund, strip, winIndex };
+  }
+
+  function equipItem(kind, id) {
+    if (kind === 'ski') {
+      const it = getSkiSkin(id);
+      if (!save.ownedSkis.includes(it.id)) return { ok: false };
+      save.ski = it.id;
       save.gear = 'ski';
       persist();
-      return { ok: true, bought: false };
+      return { ok: true };
     }
-    if (save.bank < item.price) return { ok: false };
-    save.bank -= item.price;
-    save.ownedSkis.push(item.id);
-    save.ski = item.id;
-    save.gear = 'ski';
-    persist();
-    return { ok: true, bought: true };
-  }
-
-  function buyOrEquipBoard(id) {
-    const item = getBoardSkin(id);
-    if (save.ownedBoards.includes(item.id)) {
-      save.board = item.id;
+    if (kind === 'board') {
+      const it = getBoardSkin(id);
+      if (!save.ownedBoards.includes(it.id)) return { ok: false };
+      save.board = it.id;
       save.gear = 'board';
       persist();
-      return { ok: true, bought: false };
+      return { ok: true };
     }
-    if (save.bank < item.price) return { ok: false };
-    save.bank -= item.price;
-    save.ownedBoards.push(item.id);
-    save.board = item.id;
-    save.gear = 'board';
-    persist();
-    return { ok: true, bought: true };
-  }
-
-  function buyOrEquipChar(id) {
-    const item = getCharSkin(id);
-    if (save.ownedChars.includes(item.id)) {
-      save.char = item.id;
+    if (kind === 'char') {
+      const it = getCharSkin(id);
+      if (!save.ownedChars.includes(it.id)) return { ok: false };
+      save.char = it.id;
       persist();
-      return { ok: true, bought: false };
+      return { ok: true };
     }
-    if (save.bank < item.price) return { ok: false };
-    save.bank -= item.price;
-    save.ownedChars.push(item.id);
-    save.char = item.id;
-    persist();
-    return { ok: true, bought: true };
+    return { ok: false };
   }
 
   function buyUpgrade(id) {
@@ -8189,16 +8504,16 @@ const AlpineShop = (() => {
   }
 
   return {
+    RARITIES, CASES, DROP_POOL,
     SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
+    getRarity,
     addPoints,
     addXp,
     getLevelInfo,
     getTotalLevel,
-    setGear,
-    buyOrEquipSki,
-    buyOrEquipBoard,
-    buyOrEquipChar,
+    openCase,
+    equipItem,
     buyUpgrade,
     getStats,
     getAppearance
@@ -9392,7 +9707,10 @@ const AlpineGame = (() => {
       body: document.getElementById('shop-body'),
       close: document.getElementById('shop-close')
     };
-    let shopTab = 'skis';
+    let shopTab = 'cases';
+    let lockerSub = 'skis';
+    let caseSpinRaf = 0;
+    let caseSpinning = false;
     let distXpAccum = 0;
 
     function refreshBankUI() {
@@ -9434,38 +9752,198 @@ const AlpineGame = (() => {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
     }
+    function stopCaseSpin() {
+      if (caseSpinRaf) { cancelAnimationFrame(caseSpinRaf); caseSpinRaf = 0; }
+      caseSpinning = false;
+    }
+
+    function startCaseSpin(caseId) {
+      if (caseSpinning) return;
+      AlpineAudio.init();
+      const res = AlpineShop.openCase(caseId);
+      if (!res.ok) {
+        showToast('Pas assez de points pour cette caisse !');
+        return;
+      }
+      caseSpinning = true;
+      refreshBankUI();
+      shopEl.body.className = 'shop-body cases-view';
+
+      const cardsHtml = res.strip.map(it => {
+        const rar = AlpineShop.getRarity(it.rarity);
+        return `<div class="roulette-card" style="--rar-col:${rar.color}">
+          <span class="rc-swatch" style="background:${it.hex}"></span>
+          <span class="rc-kind">${it.kindLabel}</span>
+          <span class="rc-name">${it.name}</span>
+        </div>`;
+      }).join('');
+
+      shopEl.body.innerHTML = `
+        <div class="roulette-stage">
+          <div class="roulette-title">${res.caseDef.name}</div>
+          <div class="roulette-wrap" id="roulette-wrap">
+            <div class="roulette-needle" aria-hidden="true"></div>
+            <div class="roulette-track" id="roulette-track">${cardsHtml}</div>
+          </div>
+          <div id="case-result-slot"></div>
+        </div>
+      `;
+
+      const wrap = document.getElementById('roulette-wrap');
+      const track = document.getElementById('roulette-track');
+      const slot = document.getElementById('case-result-slot');
+      const stride = 124; // 116px card + 8px gap
+      const wrapW = wrap ? wrap.clientWidth : 520;
+      // Petit décalage aléatoire réaliste dans la carte gagnante (±34px) façon CS
+      const jitter = (Math.random() - 0.5) * 68;
+      const targetX = Math.max(0, res.winIndex * stride + 58 - wrapW * 0.5 + jitter);
+      const duration = 3800;
+      const t0 = performance.now();
+      let lastTickIdx = -1;
+
+      function showResult() {
+        caseSpinning = false;
+        caseSpinRaf = 0;
+        refreshBankUI();
+        const won = res.won;
+        const rar = AlpineShop.getRarity(won.rarity);
+        if (rar.order >= 3) AlpineAudio.playLevelUp();
+        else AlpineAudio.playCheckpoint();
+
+        const svNow = AlpineShop.getSave();
+        const canAgain = svNow.bank >= res.caseDef.price;
+        const subTxt = res.isDuplicate
+          ? `${won.kindLabel} · Doublon (+${res.refund.toLocaleString('fr-FR')} pts remboursés)`
+          : `${won.kindLabel} · ${won.tag || 'Nouveau skin débloqué !'}`;
+
+        if (!slot) return;
+        slot.innerHTML = `
+          <div class="case-result" style="--rar-col:${rar.color}">
+            <span class="res-badge">${rar.name}</span>
+            <span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>
+            <div class="res-name">${won.name}</div>
+            <div class="res-sub">${subTxt}</div>
+            <div class="res-actions">
+              <button type="button" class="mini-btn mp-primary" id="btn-case-equip">Équiper</button>
+              <button type="button" class="mini-btn" id="btn-case-again" ${canAgain ? '' : 'disabled'}>Rouvrir (${res.caseDef.price.toLocaleString('fr-FR')} pts)</button>
+              <button type="button" class="mini-btn" id="btn-case-back">Caisses</button>
+            </div>
+          </div>
+        `;
+        const btnEq = document.getElementById('btn-case-equip');
+        if (btnEq) btnEq.addEventListener('click', () => {
+          AlpineShop.equipItem(won.kind, won.id);
+          applyLocalAppearance();
+          btnEq.textContent = 'Équipé ✓';
+          btnEq.disabled = true;
+          showToast(`${won.name} équipé !`);
+        });
+        const btnAg = document.getElementById('btn-case-again');
+        if (btnAg) btnAg.addEventListener('click', () => startCaseSpin(res.caseDef.id));
+        const btnBk = document.getElementById('btn-case-back');
+        if (btnBk) btnBk.addEventListener('click', () => renderShop());
+      }
+
+      function tickSpin(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const ease = 1 - Math.pow(1 - p, 4);
+        const curX = targetX * ease;
+        if (track) track.style.transform = `translate3d(${-curX.toFixed(2)}px,0,0)`;
+        const idx = Math.floor((curX + wrapW * 0.5) / stride);
+        if (idx !== lastTickIdx) {
+          lastTickIdx = idx;
+          AlpineAudio.playTick(0.92 + (1 - p) * 0.25);
+        }
+        if (p < 1) caseSpinRaf = requestAnimationFrame(tickSpin);
+        else showResult();
+      }
+      caseSpinRaf = requestAnimationFrame(tickSpin);
+    }
+
     function renderShop() {
+      stopCaseSpin();
       const sv = AlpineShop.getSave();
       refreshBankUI();
       document.querySelectorAll('#shop-tabs .pill').forEach(b => b.classList.toggle('active', b.dataset.tab === shopTab));
-      shopEl.body.classList.toggle('upg-list', shopTab === 'upgrades');
+      shopEl.body.className = 'shop-body' + (shopTab === 'upgrades' ? ' upg-list' : (shopTab === 'cases' ? ' cases-view' : ' locker-view'));
 
-      if (shopTab === 'skis' || shopTab === 'boards' || shopTab === 'chars') {
-        const isSki = shopTab === 'skis';
-        const isBoard = shopTab === 'boards';
+      if (shopTab === 'cases') {
+        const icons = { vallee: '📦', alpage: '🎁', sommet: '👑' };
+        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+        shopEl.body.innerHTML = `
+          <div class="cases-grid">
+            ${AlpineShop.CASES.map(cs => {
+              const can = sv.bank >= cs.price;
+              const oddsHtml = rarOrder.filter(k => (cs.odds[k] || 0) > 0).map(k => {
+                const r = AlpineShop.getRarity(k);
+                return `<span class="odd-pill"><span class="odd-dot" style="background:${r.color}"></span>${r.name} ${cs.odds[k]}%</span>`;
+              }).join('');
+              return `<div class="case-card" style="--case-col:${cs.accent}">
+                <div class="case-icon">${icons[cs.id] || '📦'}</div>
+                <div class="case-title">${cs.name}</div>
+                <div class="case-tag">${cs.tag}</div>
+                <div class="case-odds num">${oddsHtml}</div>
+                <button type="button" class="mini-btn mp-primary case-open-btn" data-case="${cs.id}" ${can ? '' : 'disabled'}>Ouvrir · ${cs.price.toLocaleString('fr-FR')} pts</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="cases-foot">34 skins 3D (Skis, Snowboards & Tenues) à gagner dans les caisses · Les doublons sont remboursés en points.</div>
+        `;
+        shopEl.body.querySelectorAll('[data-case]').forEach(btn => {
+          btn.addEventListener('click', () => startCaseSpin(btn.dataset.case));
+        });
+      } else if (shopTab === 'locker') {
+        const isSki = lockerSub === 'skis';
+        const isBoard = lockerSub === 'boards';
+        const kind = isSki ? 'ski' : (isBoard ? 'board' : 'char');
         const list = isSki ? AlpineShop.SKI_SKINS : (isBoard ? AlpineShop.BOARD_SKINS : AlpineShop.CHAR_SKINS);
         const owned = isSki ? sv.ownedSkis : (isBoard ? sv.ownedBoards : sv.ownedChars);
         const cur = isSki ? sv.ski : (isBoard ? sv.board : sv.char);
-        shopEl.body.innerHTML = list.map(it => {
-          const isOwned = owned.includes(it.id);
-          const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
-          const canBuy = sv.bank >= it.price;
-          const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : `${it.price.toLocaleString('fr-FR')} pts`);
-          const cls = `shop-item${isEq ? ' equipped' : ''}${!isOwned && !canBuy ? ' locked' : ''}`;
-          return `<button type="button" class="${cls}" data-id="${it.id}">
-            <span class="shop-swatch" style="background:${it.hex}"></span>
-            <span class="shop-name">${it.name}</span>
-            <span class="shop-tag">${it.tag || ''}</span>
-            <span class="shop-price">${lbl}</span>
-          </button>`;
-        }).join('');
-        shopEl.body.querySelectorAll('.shop-item').forEach(btn => {
+
+        // Tri : débloqués en premier, puis par rareté croissante
+        const sorted = [...list].sort((a, b) => {
+          const oa = owned.includes(a.id) ? 0 : 1;
+          const ob = owned.includes(b.id) ? 0 : 1;
+          if (oa !== ob) return oa - ob;
+          return AlpineShop.getRarity(a.rarity).order - AlpineShop.getRarity(b.rarity).order;
+        });
+
+        const totalOwned = sv.ownedSkis.length + sv.ownedBoards.length + sv.ownedChars.length;
+        const totalAll = AlpineShop.SKI_SKINS.length + AlpineShop.BOARD_SKINS.length + AlpineShop.CHAR_SKINS.length;
+
+        shopEl.body.innerHTML = `
+          <div class="locker-bar">
+            <div class="locker-tabs" id="locker-tabs">
+              <button type="button" class="mini-btn${isSki ? ' active' : ''}" data-sub="skis">Skis (${sv.ownedSkis.length}/${AlpineShop.SKI_SKINS.length})</button>
+              <button type="button" class="mini-btn${isBoard ? ' active' : ''}" data-sub="boards">Snowboards (${sv.ownedBoards.length}/${AlpineShop.BOARD_SKINS.length})</button>
+              <button type="button" class="mini-btn${!isSki && !isBoard ? ' active' : ''}" data-sub="chars">Tenues (${sv.ownedChars.length}/${AlpineShop.CHAR_SKINS.length})</button>
+            </div>
+            <span class="locker-count num">${totalOwned} / ${totalAll} débloqués</span>
+          </div>
+          <div class="locker-grid">
+            ${sorted.map(it => {
+              const isOwned = owned.includes(it.id);
+              const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
+              const rar = AlpineShop.getRarity(it.rarity);
+              const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : '🔒 Caisse');
+              const cls = `shop-item rar-item${isEq ? ' equipped' : ''}${!isOwned ? ' locked' : ''}`;
+              return `<button type="button" class="${cls}" data-id="${it.id}" style="--rar-col:${rar.color}" ${isOwned ? '' : 'disabled'}>
+                <span class="shop-swatch" style="background:${it.hex}"></span>
+                <span class="shop-rar-lbl">${rar.name}</span>
+                <span class="shop-name">${it.name}</span>
+                <span class="shop-tag">${it.tag || ''}</span>
+                <span class="shop-price">${lbl}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        `;
+        shopEl.body.querySelectorAll('#locker-tabs [data-sub]').forEach(b => {
+          b.addEventListener('click', () => { lockerSub = b.dataset.sub; renderShop(); });
+        });
+        shopEl.body.querySelectorAll('.shop-item:not([disabled])').forEach(btn => {
           btn.addEventListener('click', () => {
-            const res = isSki
-              ? AlpineShop.buyOrEquipSki(btn.dataset.id)
-              : (isBoard ? AlpineShop.buyOrEquipBoard(btn.dataset.id) : AlpineShop.buyOrEquipChar(btn.dataset.id));
+            const res = AlpineShop.equipItem(kind, btn.dataset.id);
             if (res.ok) {
-              if (res.bought) AlpineAudio.playCheckpoint();
               applyLocalAppearance();
               renderShop();
             }
@@ -9501,8 +9979,8 @@ const AlpineGame = (() => {
       }
     }
     shopEl.btn.addEventListener('click', () => { renderShop(); shopEl.modal.classList.remove('hidden'); });
-    shopEl.close.addEventListener('click', () => shopEl.modal.classList.add('hidden'));
-    shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) shopEl.modal.classList.add('hidden'); });
+    shopEl.close.addEventListener('click', () => { stopCaseSpin(); shopEl.modal.classList.add('hidden'); });
+    shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) { stopCaseSpin(); shopEl.modal.classList.add('hidden'); } });
     document.querySelectorAll('#shop-tabs .pill').forEach(b => {
       b.addEventListener('click', () => { shopTab = b.dataset.tab; renderShop(); });
     });
