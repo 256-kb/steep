@@ -94,10 +94,10 @@ const AlpineShaders = (() => {
         float mainDrop = (-0.43 * r + 0.00013 * rc * rc) * tSlope;
         float curvedAng = ang - sin(r * 0.0045) * 0.14;
         float ridgeWave = 0.5 - 0.5 * cos(curvedAng * 4.0);
-        float arete = pow(ridgeWave, 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
+        float arete = pow(max(ridgeWave, 0.0), 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
         float rockCrest = 0.0;
         if (r > 75.0 && ridgeWave > 0.05) {
-          rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(ridgeWave, 1.5) * smoothstep(75.0, 260.0, r);
+          rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(max(ridgeWave, 0.0), 1.5) * smoothstep(75.0, 260.0, r);
         }
         float macro = tSlope > 0.001 ? fbm2D(xz * 0.0026) * 20.0 * tSlope : 0.0;
         float micro = 0.0;
@@ -119,7 +119,7 @@ const AlpineShaders = (() => {
       float sideBias = sin(xz.y * 0.0018) * 0.42;
       float asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
       float wallT = max(0.0, absDx - uMapA.y);
-      float valleyU = wallT > 0.0 ? pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult : 0.0;
+      float valleyU = wallT > 0.0 ? pow(max(wallT / uMapA.z, 0.0), 1.65) * uMapA.w * asymMult : 0.0;
 
       float macro = uMapB.x > 0.0 ? fbm2D(xz * 0.006) * uMapB.x : 0.0;
       float rollers = absDx < uMapA.y + 62.0
@@ -153,6 +153,7 @@ const AlpineShaders = (() => {
 
   const SHADOW_HELPERS = `
     float sampleShadow(sampler2D shadowMap, vec4 lightSpacePos, vec3 normal, vec3 sunDir, float texelSize, int taps) {
+      if (lightSpacePos.w <= 0.0001) return 1.0;
       vec3 proj = lightSpacePos.xyz / lightSpacePos.w;
       proj = proj * 0.5 + 0.5;
       if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) {
@@ -290,7 +291,7 @@ const AlpineShaders = (() => {
     void main() {
       vec3 dir = normalize(vRayDir - uCamPos);
       float elev = clamp(dir.y, -0.25, 1.0);
-      float horizonT = pow(1.0 - clamp(elev, 0.0, 1.0), 2.1);
+      float horizonT = pow(max(1.0 - clamp(elev, 0.0, 1.0), 1e-5), 2.1);
       vec3 sky = mix(uZenithColor, uHorizonColor, horizonT);
 
       // Sun / Moon disc & gentle atmospheric scatter (fast squaring instead of pow)
@@ -357,6 +358,7 @@ const AlpineShaders = (() => {
     out vec3 vBaseNormal;
     uniform vec3 uCamPos;
     uniform vec2 uCamFwdXZ;
+    uniform float uDistantSkirt;
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
@@ -368,17 +370,21 @@ const AlpineShaders = (() => {
       vec2 xz = uAnchorXZ + aLocalXZ;
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
+      if (uDistantSkirt > 0.5) {
+        float innerBox = max(abs(aLocalXZ.x), abs(aLocalXZ.y));
+        h -= (1.0 - smoothstep(1555.0, 1780.0, innerBox)) * 4.5;
+      }
 
-      // Sommets largement derrière la caméra : inutile de calculer normales, ombres ou déformation !
+      // Sommets largement derrière la caméra (> 920 m) : évite de corrompre les grands triangles visibles
       float fwdDot = dot(xz - uCamPos.xz, uCamFwdXZ);
-      if (fwdDot < -65.0) {
+      if (fwdDot < -920.0) {
         vec3 wp = vec3(xz.x, h, xz.y);
         vWorldPos = wp;
         vBaseNormal = vec3(0.0, 1.0, 0.0);
         vPowderMask = 0.0;
         vPisteMask = 0.0;
         vMtnShadow = 1.0;
-        vLightPos = vec4(0.0);
+        vLightPos = vec4(0.0, 0.0, 2.0, 1.0);
         gl_Position = uViewProj * vec4(wp, 1.0);
         return;
       }
@@ -392,7 +398,7 @@ const AlpineShaders = (() => {
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
 
       // Ombre portée des montagnes uniquement dans les 680m visibles (au-delà, fondue dans le brouillard)
-      if (lodDist < 680.0) {
+      if (lodDist < 680.0 && fwdDot > -180.0) {
         vec3 sDir = normalize(uSunDir);
         vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
         float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
@@ -551,7 +557,7 @@ const AlpineShaders = (() => {
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(snowDetailN.y * 0.5 + 0.5, 0.0, 1.0));
       float troughAO = 1.0 - clamp(dCenter * 0.24, 0.0, 0.26);
 
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
       float spec = (ndh16 * ndh16 * ndh4) * mix(0.28, 0.06, rockMask) * shadow;
@@ -688,11 +694,11 @@ const AlpineShaders = (() => {
         N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
       }
 
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float spec = pow(max(dot(N, H), 0.0), 24.0) * vMat.x * 0.35 * shadow;
+      float spec = pow(max(dot(N, H), 1e-5), 24.0) * vMat.x * 0.35 * shadow;
 
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       if (vMat.y > 0.1) {
@@ -810,13 +816,14 @@ const AlpineShaders = (() => {
       vec3 N = normalize(vNormal);
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
 
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-      float spec = pow(max(dot(N, H), 0.0), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
+      float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+      float fresnel = f0 * f0 * f0;
+      float spec = pow(max(dot(N, H), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
 
       vec3 color = uPartColor * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
@@ -894,7 +901,7 @@ const AlpineShaders = (() => {
 
     vec3 applyFog(vec3 color, vec3 wp, vec3 camPos, vec3 fogCol, float dens) {
       float d = length(wp - camPos);
-      float f = 1.0 - exp(-pow(d * dens, 1.35));
+      float f = 1.0 - exp(-pow(max(d * dens, 1e-5), 1.35));
       return mix(color, fogCol, clamp(f, 0.0, 0.96));
     }
 
@@ -910,9 +917,10 @@ const AlpineShaders = (() => {
       vec3 R = reflect(-V, N);
 
       // Fresnel sky reflection + crisp sun sparkle on ripples
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+      float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+      float fresnel = pow(max(f0, 1e-5), 3.2);
       vec3 skyRefl = mix(uHorizonColor, uZenithColor, clamp(R.y * 1.6, 0.0, 1.0));
-      float sunGlint = pow(max(dot(R, L), 0.0), 96.0) * 1.8;
+      float sunGlint = pow(max(dot(R, L), 1e-5), 96.0) * 1.8;
 
       // Translucent emerald-turquoise water body (clearer at shallow shore, deeper in center)
       float depth = smoothstep(1.0, 0.25, vRadial);

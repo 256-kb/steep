@@ -907,6 +907,33 @@ const AlpineSkier = (() => {
       outDir[2] = dz * inv;
     }
 
+    function setGearVisible(vis) {
+      if (!vis) {
+        lSki.hidden = true; rSki.hidden = true;
+        lSkiAcc.hidden = true; rSkiAcc.hidden = true;
+        lPole.hidden = true; rPole.hidden = true;
+        board.hidden = true; boardAcc.hidden = true;
+      }
+    }
+
+    function setShowcasePose(t = 0) {
+      root.localPos = [0, 0.78, 0];
+      root.localRot = [0, 0, -0.06];
+      lThigh.localRot = [0.22, 0.08, -0.07];
+      rThigh.localRot = [0.16, -0.08, 0.07];
+      lShin.localRot  = [-0.30, 0, 0];
+      rShin.localRot  = [-0.24, 0, 0];
+      torso.localRot  = [-0.08, 0.04, 0.04];
+      head.localRot   = [0.06, -0.04, 0];
+      lUpperArm.localRot = [0.18, 0.08, -0.26];
+      rUpperArm.localRot = [0.14, -0.08, 0.26];
+      lForearm.localRot  = [0.42, 0, 0];
+      rForearm.localRot  = [0.38, 0, 0];
+      if (!accCape.hidden) {
+        accCape.localRot = [0.34 + Math.sin(t * 2.4) * 0.05, 0, 0.04];
+      }
+    }
+
     return {
       updatePose,
       updateWorldMatrices,
@@ -914,11 +941,306 @@ const AlpineSkier = (() => {
       renderShadow,
       setTint,
       setAppearance,
+      setGearVisible,
+      setShowcasePose,
       getSkiContactWorld,
       getHeadlampWorld,
       isSnowboard: () => isBoard
     };
   }
 
-  return { buildHierarchy };
+  function createSkinPreviewer() {
+    const COLS = 4, ROWS = 4, TW = 180, TH = 132;
+    const ATLAS_W = COLS * TW, ATLAS_H = ROWS * TH;
+    const cvs = document.createElement('canvas');
+    cvs.width = ATLAS_W;
+    cvs.height = ATLAS_H;
+
+    let pgl = null;
+    try {
+      pgl = cvs.getContext('webgl2', {
+        alpha: true,
+        antialias: true,
+        depth: true,
+        premultipliedAlpha: true
+      });
+    } catch (_) {}
+
+    if (!pgl) {
+      return {
+        available: false,
+        renderCanvases() {},
+        getSnapshotUrl() { return ''; }
+      };
+    }
+
+    const PREVIEW_VS = `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 aPos;
+      layout(location = 1) in vec3 aNormal;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      out vec3 vWorldPos;
+      out vec3 vNormal;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(uModel) * aNormal);
+        gl_Position = uViewProj * wp;
+      }
+    `.trimStart();
+
+    const PREVIEW_FS = `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec3 vNormal;
+      uniform vec3 uCamPos;
+      uniform vec3 uPartColor;
+      uniform float uPartSpec;
+      out vec4 fragColor;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L1 = normalize(vec3(0.55, 0.72, 0.58));
+        vec3 L2 = normalize(vec3(-0.65, 0.28, -0.45));
+        vec3 H1 = normalize(L1 + V + vec3(0.0, 1e-5, 0.0));
+        float keyDiff = max(dot(N, L1), 0.0);
+        float fillDiff = max(dot(N, L2), 0.0);
+        vec3 hemi = mix(vec3(0.24, 0.30, 0.42), vec3(0.76, 0.84, 0.96), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+        float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+        float fresnel = f0 * f0 * f0;
+        float spec = pow(max(dot(N, H1), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.20 + 0.85 * uPartSpec);
+        vec3 col = uPartColor * (hemi * 0.75 + vec3(1.0, 0.97, 0.92) * keyDiff * 0.88 + vec3(0.48, 0.68, 0.95) * fillDiff * 0.38);
+        col += vec3(1.0, 0.98, 0.94) * spec + vec3(0.72, 0.84, 1.0) * fresnel * (0.20 + 0.45 * uPartSpec);
+        fragColor = vec4(col, 1.0);
+      }
+    `.trimStart();
+
+    function compile(type, src) {
+      const sh = pgl.createShader(type);
+      pgl.shaderSource(sh, src);
+      pgl.compileShader(sh);
+      if (!pgl.getShaderParameter(sh, pgl.COMPILE_STATUS)) {
+        pgl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(pgl.VERTEX_SHADER, PREVIEW_VS);
+    const fs = compile(pgl.FRAGMENT_SHADER, PREVIEW_FS);
+    const prog = (vs && fs) ? pgl.createProgram() : null;
+    if (prog) {
+      pgl.attachShader(prog, vs);
+      pgl.attachShader(prog, fs);
+      pgl.linkProgram(prog);
+      pgl.deleteShader(vs);
+      pgl.deleteShader(fs);
+    }
+    if (!prog || !pgl.getProgramParameter(prog, pgl.LINK_STATUS)) {
+      if (prog) pgl.deleteProgram(prog);
+      return {
+        available: false,
+        renderCanvases() {},
+        getSnapshotUrl() { return ''; }
+      };
+    }
+
+    const uModel = pgl.getUniformLocation(prog, 'uModel');
+    const uViewProj = pgl.getUniformLocation(prog, 'uViewProj');
+    const uCamPos = pgl.getUniformLocation(prog, 'uCamPos');
+    const uPartColor = pgl.getUniformLocation(prog, 'uPartColor');
+    const uPartSpec = pgl.getUniformLocation(prog, 'uPartSpec');
+
+    function upMesh(mesh) {
+      const vao = pgl.createVertexArray();
+      pgl.bindVertexArray(vao);
+      const vbo = pgl.createBuffer();
+      pgl.bindBuffer(pgl.ARRAY_BUFFER, vbo);
+      pgl.bufferData(pgl.ARRAY_BUFFER, mesh.vertices, pgl.STATIC_DRAW);
+      const ibo = pgl.createBuffer();
+      pgl.bindBuffer(pgl.ELEMENT_ARRAY_BUFFER, ibo);
+      pgl.bufferData(pgl.ELEMENT_ARRAY_BUFFER, mesh.indices, pgl.STATIC_DRAW);
+      pgl.enableVertexAttribArray(0);
+      pgl.vertexAttribPointer(0, 3, pgl.FLOAT, false, 24, 0);
+      pgl.enableVertexAttribArray(1);
+      pgl.vertexAttribPointer(1, 3, pgl.FLOAT, false, 24, 12);
+      pgl.bindVertexArray(null);
+      return { vao, indexCount: mesh.indices.length };
+    }
+
+    const skiMeshes = {}, skiAccMeshes = {};
+    for (const sh of ['classic', 'fat', 'race', 'winged', 'plasma']) {
+      skiMeshes[sh] = upMesh(makeSkiMesh(sh));
+      skiAccMeshes[sh] = upMesh(makeSkiAccentMesh(sh));
+    }
+    const boardMeshes = {}, boardAccMeshes = {};
+    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+      boardMeshes[sh] = upMesh(makeBoardMesh(sh));
+      boardAccMeshes[sh] = upMesh(makeBoardAccentMesh(sh));
+    }
+    const charModel = buildHierarchy(pgl);
+
+    const proj = AlpineMath.mat4Create();
+    const view = AlpineMath.mat4Create();
+    const vp = AlpineMath.mat4Create();
+    const modMat = AlpineMath.mat4Create();
+    const defAcc = [0.16, 0.20, 0.26];
+    let lost = false;
+    cvs.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+    cvs.addEventListener('webglcontextrestored', () => { lost = false; });
+
+    const snapCache = new Map();
+    const snapCvs = document.createElement('canvas');
+    snapCvs.width = TW;
+    snapCvs.height = TH;
+    const snapCtx = snapCvs.getContext('2d');
+
+    function drawItemInTile(col, row, item, spinAngle, timeSec) {
+      if (!item) return;
+      const vx = col * TW;
+      const vy = ATLAS_H - (row + 1) * TH;
+      pgl.viewport(vx, vy, TW, TH);
+      pgl.scissor(vx, vy, TW, TH);
+
+      const fov = 38 * AlpineMath.DEG2RAD;
+      const aspect = TW / TH;
+      AlpineMath.mat4Perspective(proj, fov, aspect, 0.1, 20.0);
+
+      if (item.kind === 'ski') {
+        pgl.uniform3f(uCamPos, 0, 0.28, 2.95);
+        AlpineMath.mat4LookAt(view, 0, 0.28, 2.95, 0, 0.02, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        const sh = item.shape || 'classic';
+        const sm = skiMeshes[sh] || skiMeshes.classic;
+        const am = skiAccMeshes[sh] || skiAccMeshes.classic;
+        const acc = item.accent || defAcc;
+        const sp = item.spec || 0.70;
+
+        for (let s = -1; s <= 1; s += 2) {
+          AlpineMath.mat4Identity(modMat);
+          AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+          AlpineMath.mat4RotateZ(modMat, modMat, 0.22);
+          AlpineMath.mat4RotateX(modMat, modMat, Math.PI * 0.25);
+          AlpineMath.mat4Translate(modMat, modMat, s * 0.14, -0.02, 0.07);
+          pgl.uniformMatrix4fv(uModel, false, modMat);
+
+          pgl.uniform3fv(uPartColor, item.color);
+          pgl.uniform1f(uPartSpec, sp);
+          pgl.bindVertexArray(sm.vao);
+          pgl.drawElements(pgl.TRIANGLES, sm.indexCount, pgl.UNSIGNED_SHORT, 0);
+
+          pgl.uniform3fv(uPartColor, acc);
+          pgl.uniform1f(uPartSpec, 0.82);
+          pgl.bindVertexArray(am.vao);
+          pgl.drawElements(pgl.TRIANGLES, am.indexCount, pgl.UNSIGNED_SHORT, 0);
+        }
+        pgl.bindVertexArray(null);
+      } else if (item.kind === 'board') {
+        pgl.uniform3f(uCamPos, 0, 0.24, 2.42);
+        AlpineMath.mat4LookAt(view, 0, 0.24, 2.42, 0, 0.02, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        const sh = item.shape || 'twin';
+        const bm = boardMeshes[sh] || boardMeshes.twin;
+        const bam = boardAccMeshes[sh] || boardAccMeshes.twin;
+        AlpineMath.mat4Identity(modMat);
+        AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+        AlpineMath.mat4RotateZ(modMat, modMat, 0.24);
+        AlpineMath.mat4RotateX(modMat, modMat, Math.PI * 0.25);
+        AlpineMath.mat4Translate(modMat, modMat, 0, -0.03, 0.03);
+        pgl.uniformMatrix4fv(uModel, false, modMat);
+
+        pgl.uniform3fv(uPartColor, item.color);
+        pgl.uniform1f(uPartSpec, item.spec || 0.72);
+        pgl.bindVertexArray(bm.vao);
+        pgl.drawElements(pgl.TRIANGLES, bm.indexCount, pgl.UNSIGNED_SHORT, 0);
+
+        pgl.uniform3fv(uPartColor, item.accent || defAcc);
+        pgl.uniform1f(uPartSpec, 0.82);
+        pgl.bindVertexArray(bam.vao);
+        pgl.drawElements(pgl.TRIANGLES, bam.indexCount, pgl.UNSIGNED_SHORT, 0);
+        pgl.bindVertexArray(null);
+      } else if (item.kind === 'char') {
+        pgl.uniform3f(uCamPos, 0, 1.10, 3.05);
+        AlpineMath.mat4LookAt(view, 0, 1.10, 3.05, 0, 0.89, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        charModel.setAppearance({ char: item, ski: null, board: null, gear: 'ski', level: 0 });
+        charModel.setGearVisible(false);
+        charModel.setShowcasePose(timeSec);
+        AlpineMath.mat4Identity(modMat);
+        AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+        charModel.updateWorldMatrices(modMat);
+        charModel.render(pgl, uModel, uPartColor, uPartSpec, false);
+      }
+    }
+
+    function beginBatch() {
+      pgl.disable(pgl.SCISSOR_TEST);
+      pgl.viewport(0, 0, ATLAS_W, ATLAS_H);
+      pgl.clearColor(0, 0, 0, 0);
+      pgl.clear(pgl.COLOR_BUFFER_BIT | pgl.DEPTH_BUFFER_BIT);
+      pgl.enable(pgl.DEPTH_TEST);
+      pgl.enable(pgl.CULL_FACE);
+      pgl.cullFace(pgl.BACK);
+      pgl.enable(pgl.SCISSOR_TEST);
+      pgl.useProgram(prog);
+    }
+
+    function renderCanvases(entries, timeSec = 0) {
+      if (lost || !entries || !entries.length) return;
+      const cap = COLS * ROWS;
+      for (let base = 0; base < entries.length; base += cap) {
+        const count = Math.min(cap, entries.length - base);
+        beginBatch();
+        for (let i = 0; i < count; i++) {
+          const e = entries[base + i];
+          drawItemInTile(i % COLS, (i / COLS) | 0, e.item, timeSec * 1.35 + (e.phase || 0), timeSec);
+        }
+        pgl.disable(pgl.SCISSOR_TEST);
+        pgl.flush();
+        for (let i = 0; i < count; i++) {
+          const e = entries[base + i];
+          const tc = e.canvas;
+          if (!tc) continue;
+          const ctx = e.ctx || tc.getContext('2d');
+          if (!ctx) continue;
+          e.ctx = ctx;
+          const col = i % COLS;
+          const row = (i / COLS) | 0;
+          ctx.clearRect(0, 0, tc.width, tc.height);
+          ctx.drawImage(cvs, col * TW, row * TH, TW, TH, 0, 0, tc.width, tc.height);
+        }
+      }
+    }
+
+    function getSnapshotUrl(item) {
+      if (lost || !item || !snapCtx) return '';
+      const key = `${item.kind}:${item.id}`;
+      const cached = snapCache.get(key);
+      if (cached) return cached;
+      beginBatch();
+      drawItemInTile(0, 0, item, 0.68, 0.5);
+      pgl.disable(pgl.SCISSOR_TEST);
+      pgl.flush();
+      snapCtx.clearRect(0, 0, TW, TH);
+      snapCtx.drawImage(cvs, 0, 0, TW, TH, 0, 0, TW, TH);
+      const url = snapCvs.toDataURL('image/png');
+      snapCache.set(key, url);
+      return url;
+    }
+
+    return {
+      available: true,
+      renderCanvases,
+      getSnapshotUrl
+    };
+  }
+
+  return { buildHierarchy, createSkinPreviewer };
 })();

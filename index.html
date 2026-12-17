@@ -759,9 +759,9 @@ body.touch-active .menu-keys {
   -webkit-backdrop-filter: blur(8px);
 }
 .shop-card {
-  width: min(94vw, 560px);
-  max-height: min(90vh, 520px);
-  max-height: min(90dvh, 520px);
+  width: min(94vw, 620px);
+  max-height: min(90vh, 580px);
+  max-height: min(90dvh, 580px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -800,8 +800,8 @@ body.touch-active .menu-keys {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 12px 10px;
+  gap: 6px;
+  padding: 10px 10px;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--border);
@@ -834,11 +834,12 @@ body.touch-active .menu-keys {
 }
 .upg-info { display: flex; flex-direction: column; gap: 3px; }
 .upg-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+.upg-bonus { font-size: 11px; color: var(--ink-dim); margin-left: 6px; font-weight: 500; }
 .upg-desc { font-size: 11px; color: var(--ink-dim); }
-.upg-dots { display: flex; gap: 4px; margin-top: 4px; }
-.upg-dot { width: 16px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
+.upg-dots { display: flex; gap: 4px; margin-top: 5px; max-width: 230px; }
+.upg-dot { flex: 1; min-width: 10px; max-width: 18px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
 .upg-dot.on { background: #fff; }
-.upg-btn { min-width: 92px; text-align: center; }
+.upg-btn { min-width: 98px; text-align: center; }
 .upg-btn:disabled { opacity: 0.45; cursor: default; }
 
 .shop-tag { font-size: 11px; color: var(--ink-muted); text-align: center; line-height: 1.2; }
@@ -1913,7 +1914,7 @@ body.touch-active .voice-btn {
 .roulette-wrap {
   position: relative;
   width: 100%;
-  height: 124px;
+  height: 138px;
   overflow: hidden;
   border-radius: 12px;
   background: rgba(8, 12, 20, 0.78);
@@ -1952,16 +1953,16 @@ body.touch-active .voice-btn {
 .roulette-card {
   position: relative;
   flex: 0 0 116px;
-  height: 102px;
+  height: 116px;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  padding: 10px 8px 12px;
+  padding: 6px 8px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   text-align: center;
   overflow: hidden;
 }
@@ -1977,6 +1978,28 @@ body.touch-active .voice-btn {
   height: 24px;
   border-radius: 50%;
   border: 1.5px solid rgba(255, 255, 255, 0.48);
+}
+.rc-3d {
+  width: 86px;
+  height: 62px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+}
+.skin-3d-canvas {
+  display: block;
+  pointer-events: none;
+}
+.skin-3d-canvas.shop-3d {
+  width: 126px;
+  height: 92px;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.38));
+}
+.skin-3d-canvas.res-3d {
+  width: 176px;
+  height: 128px;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
 }
 .rc-kind { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
 .rc-name { font-size: 11px; font-weight: 600; color: #f8fafc; line-height: 1.15; }
@@ -3147,10 +3170,10 @@ const AlpineShaders = (() => {
         float mainDrop = (-0.43 * r + 0.00013 * rc * rc) * tSlope;
         float curvedAng = ang - sin(r * 0.0045) * 0.14;
         float ridgeWave = 0.5 - 0.5 * cos(curvedAng * 4.0);
-        float arete = pow(ridgeWave, 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
+        float arete = pow(max(ridgeWave, 0.0), 1.8) * 62.0 * smoothstep(45.0, 230.0, r);
         float rockCrest = 0.0;
         if (r > 75.0 && ridgeWave > 0.05) {
-          rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(ridgeWave, 1.5) * smoothstep(75.0, 260.0, r);
+          rockCrest = (ridged2D(xz * 0.0065 + vec2(1.7, -2.3)) - 0.35) * 26.0 * pow(max(ridgeWave, 0.0), 1.5) * smoothstep(75.0, 260.0, r);
         }
         float macro = tSlope > 0.001 ? fbm2D(xz * 0.0026) * 20.0 * tSlope : 0.0;
         float micro = 0.0;
@@ -3172,7 +3195,7 @@ const AlpineShaders = (() => {
       float sideBias = sin(xz.y * 0.0018) * 0.42;
       float asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
       float wallT = max(0.0, absDx - uMapA.y);
-      float valleyU = wallT > 0.0 ? pow(wallT / uMapA.z, 1.65) * uMapA.w * asymMult : 0.0;
+      float valleyU = wallT > 0.0 ? pow(max(wallT / uMapA.z, 0.0), 1.65) * uMapA.w * asymMult : 0.0;
 
       float macro = uMapB.x > 0.0 ? fbm2D(xz * 0.006) * uMapB.x : 0.0;
       float rollers = absDx < uMapA.y + 62.0
@@ -3206,6 +3229,7 @@ const AlpineShaders = (() => {
 
   const SHADOW_HELPERS = `
     float sampleShadow(sampler2D shadowMap, vec4 lightSpacePos, vec3 normal, vec3 sunDir, float texelSize, int taps) {
+      if (lightSpacePos.w <= 0.0001) return 1.0;
       vec3 proj = lightSpacePos.xyz / lightSpacePos.w;
       proj = proj * 0.5 + 0.5;
       if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) {
@@ -3343,7 +3367,7 @@ const AlpineShaders = (() => {
     void main() {
       vec3 dir = normalize(vRayDir - uCamPos);
       float elev = clamp(dir.y, -0.25, 1.0);
-      float horizonT = pow(1.0 - clamp(elev, 0.0, 1.0), 2.1);
+      float horizonT = pow(max(1.0 - clamp(elev, 0.0, 1.0), 1e-5), 2.1);
       vec3 sky = mix(uZenithColor, uHorizonColor, horizonT);
 
       // Sun / Moon disc & gentle atmospheric scatter (fast squaring instead of pow)
@@ -3410,6 +3434,7 @@ const AlpineShaders = (() => {
     out vec3 vBaseNormal;
     uniform vec3 uCamPos;
     uniform vec2 uCamFwdXZ;
+    uniform float uDistantSkirt;
     out float vPowderMask;
     out float vPisteMask;
     out float vMtnShadow;
@@ -3421,17 +3446,21 @@ const AlpineShaders = (() => {
       vec2 xz = uAnchorXZ + aLocalXZ;
       float lodDist = length(xz - uSkierPos.xz);
       float h = mountainHeight(xz, lodDist);
+      if (uDistantSkirt > 0.5) {
+        float innerBox = max(abs(aLocalXZ.x), abs(aLocalXZ.y));
+        h -= (1.0 - smoothstep(1555.0, 1780.0, innerBox)) * 4.5;
+      }
 
-      // Sommets largement derrière la caméra : inutile de calculer normales, ombres ou déformation !
+      // Sommets largement derrière la caméra (> 920 m) : évite de corrompre les grands triangles visibles
       float fwdDot = dot(xz - uCamPos.xz, uCamFwdXZ);
-      if (fwdDot < -65.0) {
+      if (fwdDot < -920.0) {
         vec3 wp = vec3(xz.x, h, xz.y);
         vWorldPos = wp;
         vBaseNormal = vec3(0.0, 1.0, 0.0);
         vPowderMask = 0.0;
         vPisteMask = 0.0;
         vMtnShadow = 1.0;
-        vLightPos = vec4(0.0);
+        vLightPos = vec4(0.0, 0.0, 2.0, 1.0);
         gl_Position = uViewProj * vec4(wp, 1.0);
         return;
       }
@@ -3445,7 +3474,7 @@ const AlpineShaders = (() => {
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
 
       // Ombre portée des montagnes uniquement dans les 680m visibles (au-delà, fondue dans le brouillard)
-      if (lodDist < 680.0) {
+      if (lodDist < 680.0 && fwdDot > -180.0) {
         vec3 sDir = normalize(uSunDir);
         vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
         float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
@@ -3604,7 +3633,7 @@ const AlpineShaders = (() => {
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(snowDetailN.y * 0.5 + 0.5, 0.0, 1.0));
       float troughAO = 1.0 - clamp(dCenter * 0.24, 0.0, 0.26);
 
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
       float spec = (ndh16 * ndh16 * ndh4) * mix(0.28, 0.06, rockMask) * shadow;
@@ -3741,11 +3770,11 @@ const AlpineShaders = (() => {
         N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
       }
 
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float spec = pow(max(dot(N, H), 0.0), 24.0) * vMat.x * 0.35 * shadow;
+      float spec = pow(max(dot(N, H), 1e-5), 24.0) * vMat.x * 0.35 * shadow;
 
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       if (vMat.y > 0.1) {
@@ -3863,13 +3892,14 @@ const AlpineShaders = (() => {
       vec3 N = normalize(vNormal);
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 H = normalize(L + V);
+      vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
 
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-      float spec = pow(max(dot(N, H), 0.0), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
+      float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+      float fresnel = f0 * f0 * f0;
+      float spec = pow(max(dot(N, H), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
 
       vec3 color = uPartColor * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
@@ -3947,7 +3977,7 @@ const AlpineShaders = (() => {
 
     vec3 applyFog(vec3 color, vec3 wp, vec3 camPos, vec3 fogCol, float dens) {
       float d = length(wp - camPos);
-      float f = 1.0 - exp(-pow(d * dens, 1.35));
+      float f = 1.0 - exp(-pow(max(d * dens, 1e-5), 1.35));
       return mix(color, fogCol, clamp(f, 0.0, 0.96));
     }
 
@@ -3963,9 +3993,10 @@ const AlpineShaders = (() => {
       vec3 R = reflect(-V, N);
 
       // Fresnel sky reflection + crisp sun sparkle on ripples
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+      float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+      float fresnel = pow(max(f0, 1e-5), 3.2);
       vec3 skyRefl = mix(uHorizonColor, uZenithColor, clamp(R.y * 1.6, 0.0, 1.0));
-      float sunGlint = pow(max(dot(R, L), 0.0), 96.0) * 1.8;
+      float sunGlint = pow(max(dot(R, L), 1e-5), 96.0) * 1.8;
 
       // Translucent emerald-turquoise water body (clearer at shallow shore, deeper in center)
       float depth = smoothstep(1.0, 0.25, vRadial);
@@ -5589,6 +5620,33 @@ const AlpineSkier = (() => {
       outDir[2] = dz * inv;
     }
 
+    function setGearVisible(vis) {
+      if (!vis) {
+        lSki.hidden = true; rSki.hidden = true;
+        lSkiAcc.hidden = true; rSkiAcc.hidden = true;
+        lPole.hidden = true; rPole.hidden = true;
+        board.hidden = true; boardAcc.hidden = true;
+      }
+    }
+
+    function setShowcasePose(t = 0) {
+      root.localPos = [0, 0.78, 0];
+      root.localRot = [0, 0, -0.06];
+      lThigh.localRot = [0.22, 0.08, -0.07];
+      rThigh.localRot = [0.16, -0.08, 0.07];
+      lShin.localRot  = [-0.30, 0, 0];
+      rShin.localRot  = [-0.24, 0, 0];
+      torso.localRot  = [-0.08, 0.04, 0.04];
+      head.localRot   = [0.06, -0.04, 0];
+      lUpperArm.localRot = [0.18, 0.08, -0.26];
+      rUpperArm.localRot = [0.14, -0.08, 0.26];
+      lForearm.localRot  = [0.42, 0, 0];
+      rForearm.localRot  = [0.38, 0, 0];
+      if (!accCape.hidden) {
+        accCape.localRot = [0.34 + Math.sin(t * 2.4) * 0.05, 0, 0.04];
+      }
+    }
+
     return {
       updatePose,
       updateWorldMatrices,
@@ -5596,13 +5654,308 @@ const AlpineSkier = (() => {
       renderShadow,
       setTint,
       setAppearance,
+      setGearVisible,
+      setShowcasePose,
       getSkiContactWorld,
       getHeadlampWorld,
       isSnowboard: () => isBoard
     };
   }
 
-  return { buildHierarchy };
+  function createSkinPreviewer() {
+    const COLS = 4, ROWS = 4, TW = 180, TH = 132;
+    const ATLAS_W = COLS * TW, ATLAS_H = ROWS * TH;
+    const cvs = document.createElement('canvas');
+    cvs.width = ATLAS_W;
+    cvs.height = ATLAS_H;
+
+    let pgl = null;
+    try {
+      pgl = cvs.getContext('webgl2', {
+        alpha: true,
+        antialias: true,
+        depth: true,
+        premultipliedAlpha: true
+      });
+    } catch (_) {}
+
+    if (!pgl) {
+      return {
+        available: false,
+        renderCanvases() {},
+        getSnapshotUrl() { return ''; }
+      };
+    }
+
+    const PREVIEW_VS = `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 aPos;
+      layout(location = 1) in vec3 aNormal;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      out vec3 vWorldPos;
+      out vec3 vNormal;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(uModel) * aNormal);
+        gl_Position = uViewProj * wp;
+      }
+    `.trimStart();
+
+    const PREVIEW_FS = `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec3 vNormal;
+      uniform vec3 uCamPos;
+      uniform vec3 uPartColor;
+      uniform float uPartSpec;
+      out vec4 fragColor;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 L1 = normalize(vec3(0.55, 0.72, 0.58));
+        vec3 L2 = normalize(vec3(-0.65, 0.28, -0.45));
+        vec3 H1 = normalize(L1 + V + vec3(0.0, 1e-5, 0.0));
+        float keyDiff = max(dot(N, L1), 0.0);
+        float fillDiff = max(dot(N, L2), 0.0);
+        vec3 hemi = mix(vec3(0.24, 0.30, 0.42), vec3(0.76, 0.84, 0.96), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+        float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+        float fresnel = f0 * f0 * f0;
+        float spec = pow(max(dot(N, H1), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.20 + 0.85 * uPartSpec);
+        vec3 col = uPartColor * (hemi * 0.75 + vec3(1.0, 0.97, 0.92) * keyDiff * 0.88 + vec3(0.48, 0.68, 0.95) * fillDiff * 0.38);
+        col += vec3(1.0, 0.98, 0.94) * spec + vec3(0.72, 0.84, 1.0) * fresnel * (0.20 + 0.45 * uPartSpec);
+        fragColor = vec4(col, 1.0);
+      }
+    `.trimStart();
+
+    function compile(type, src) {
+      const sh = pgl.createShader(type);
+      pgl.shaderSource(sh, src);
+      pgl.compileShader(sh);
+      if (!pgl.getShaderParameter(sh, pgl.COMPILE_STATUS)) {
+        pgl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(pgl.VERTEX_SHADER, PREVIEW_VS);
+    const fs = compile(pgl.FRAGMENT_SHADER, PREVIEW_FS);
+    const prog = (vs && fs) ? pgl.createProgram() : null;
+    if (prog) {
+      pgl.attachShader(prog, vs);
+      pgl.attachShader(prog, fs);
+      pgl.linkProgram(prog);
+      pgl.deleteShader(vs);
+      pgl.deleteShader(fs);
+    }
+    if (!prog || !pgl.getProgramParameter(prog, pgl.LINK_STATUS)) {
+      if (prog) pgl.deleteProgram(prog);
+      return {
+        available: false,
+        renderCanvases() {},
+        getSnapshotUrl() { return ''; }
+      };
+    }
+
+    const uModel = pgl.getUniformLocation(prog, 'uModel');
+    const uViewProj = pgl.getUniformLocation(prog, 'uViewProj');
+    const uCamPos = pgl.getUniformLocation(prog, 'uCamPos');
+    const uPartColor = pgl.getUniformLocation(prog, 'uPartColor');
+    const uPartSpec = pgl.getUniformLocation(prog, 'uPartSpec');
+
+    function upMesh(mesh) {
+      const vao = pgl.createVertexArray();
+      pgl.bindVertexArray(vao);
+      const vbo = pgl.createBuffer();
+      pgl.bindBuffer(pgl.ARRAY_BUFFER, vbo);
+      pgl.bufferData(pgl.ARRAY_BUFFER, mesh.vertices, pgl.STATIC_DRAW);
+      const ibo = pgl.createBuffer();
+      pgl.bindBuffer(pgl.ELEMENT_ARRAY_BUFFER, ibo);
+      pgl.bufferData(pgl.ELEMENT_ARRAY_BUFFER, mesh.indices, pgl.STATIC_DRAW);
+      pgl.enableVertexAttribArray(0);
+      pgl.vertexAttribPointer(0, 3, pgl.FLOAT, false, 24, 0);
+      pgl.enableVertexAttribArray(1);
+      pgl.vertexAttribPointer(1, 3, pgl.FLOAT, false, 24, 12);
+      pgl.bindVertexArray(null);
+      return { vao, indexCount: mesh.indices.length };
+    }
+
+    const skiMeshes = {}, skiAccMeshes = {};
+    for (const sh of ['classic', 'fat', 'race', 'winged', 'plasma']) {
+      skiMeshes[sh] = upMesh(makeSkiMesh(sh));
+      skiAccMeshes[sh] = upMesh(makeSkiAccentMesh(sh));
+    }
+    const boardMeshes = {}, boardAccMeshes = {};
+    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+      boardMeshes[sh] = upMesh(makeBoardMesh(sh));
+      boardAccMeshes[sh] = upMesh(makeBoardAccentMesh(sh));
+    }
+    const charModel = buildHierarchy(pgl);
+
+    const proj = AlpineMath.mat4Create();
+    const view = AlpineMath.mat4Create();
+    const vp = AlpineMath.mat4Create();
+    const modMat = AlpineMath.mat4Create();
+    const defAcc = [0.16, 0.20, 0.26];
+    let lost = false;
+    cvs.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+    cvs.addEventListener('webglcontextrestored', () => { lost = false; });
+
+    const snapCache = new Map();
+    const snapCvs = document.createElement('canvas');
+    snapCvs.width = TW;
+    snapCvs.height = TH;
+    const snapCtx = snapCvs.getContext('2d');
+
+    function drawItemInTile(col, row, item, spinAngle, timeSec) {
+      if (!item) return;
+      const vx = col * TW;
+      const vy = ATLAS_H - (row + 1) * TH;
+      pgl.viewport(vx, vy, TW, TH);
+      pgl.scissor(vx, vy, TW, TH);
+
+      const fov = 38 * AlpineMath.DEG2RAD;
+      const aspect = TW / TH;
+      AlpineMath.mat4Perspective(proj, fov, aspect, 0.1, 20.0);
+
+      if (item.kind === 'ski') {
+        pgl.uniform3f(uCamPos, 0, 0.28, 2.95);
+        AlpineMath.mat4LookAt(view, 0, 0.28, 2.95, 0, 0.02, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        const sh = item.shape || 'classic';
+        const sm = skiMeshes[sh] || skiMeshes.classic;
+        const am = skiAccMeshes[sh] || skiAccMeshes.classic;
+        const acc = item.accent || defAcc;
+        const sp = item.spec || 0.70;
+
+        for (let s = -1; s <= 1; s += 2) {
+          AlpineMath.mat4Identity(modMat);
+          AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+          AlpineMath.mat4RotateZ(modMat, modMat, 0.22);
+          AlpineMath.mat4RotateX(modMat, modMat, Math.PI * 0.25);
+          AlpineMath.mat4Translate(modMat, modMat, s * 0.14, -0.02, 0.07);
+          pgl.uniformMatrix4fv(uModel, false, modMat);
+
+          pgl.uniform3fv(uPartColor, item.color);
+          pgl.uniform1f(uPartSpec, sp);
+          pgl.bindVertexArray(sm.vao);
+          pgl.drawElements(pgl.TRIANGLES, sm.indexCount, pgl.UNSIGNED_SHORT, 0);
+
+          pgl.uniform3fv(uPartColor, acc);
+          pgl.uniform1f(uPartSpec, 0.82);
+          pgl.bindVertexArray(am.vao);
+          pgl.drawElements(pgl.TRIANGLES, am.indexCount, pgl.UNSIGNED_SHORT, 0);
+        }
+        pgl.bindVertexArray(null);
+      } else if (item.kind === 'board') {
+        pgl.uniform3f(uCamPos, 0, 0.24, 2.42);
+        AlpineMath.mat4LookAt(view, 0, 0.24, 2.42, 0, 0.02, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        const sh = item.shape || 'twin';
+        const bm = boardMeshes[sh] || boardMeshes.twin;
+        const bam = boardAccMeshes[sh] || boardAccMeshes.twin;
+        AlpineMath.mat4Identity(modMat);
+        AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+        AlpineMath.mat4RotateZ(modMat, modMat, 0.24);
+        AlpineMath.mat4RotateX(modMat, modMat, Math.PI * 0.25);
+        AlpineMath.mat4Translate(modMat, modMat, 0, -0.03, 0.03);
+        pgl.uniformMatrix4fv(uModel, false, modMat);
+
+        pgl.uniform3fv(uPartColor, item.color);
+        pgl.uniform1f(uPartSpec, item.spec || 0.72);
+        pgl.bindVertexArray(bm.vao);
+        pgl.drawElements(pgl.TRIANGLES, bm.indexCount, pgl.UNSIGNED_SHORT, 0);
+
+        pgl.uniform3fv(uPartColor, item.accent || defAcc);
+        pgl.uniform1f(uPartSpec, 0.82);
+        pgl.bindVertexArray(bam.vao);
+        pgl.drawElements(pgl.TRIANGLES, bam.indexCount, pgl.UNSIGNED_SHORT, 0);
+        pgl.bindVertexArray(null);
+      } else if (item.kind === 'char') {
+        pgl.uniform3f(uCamPos, 0, 1.10, 3.05);
+        AlpineMath.mat4LookAt(view, 0, 1.10, 3.05, 0, 0.89, 0, 0, 1, 0);
+        AlpineMath.mat4Multiply(vp, proj, view);
+        pgl.uniformMatrix4fv(uViewProj, false, vp);
+
+        charModel.setAppearance({ char: item, ski: null, board: null, gear: 'ski', level: 0 });
+        charModel.setGearVisible(false);
+        charModel.setShowcasePose(timeSec);
+        AlpineMath.mat4Identity(modMat);
+        AlpineMath.mat4RotateY(modMat, modMat, spinAngle);
+        charModel.updateWorldMatrices(modMat);
+        charModel.render(pgl, uModel, uPartColor, uPartSpec, false);
+      }
+    }
+
+    function beginBatch() {
+      pgl.disable(pgl.SCISSOR_TEST);
+      pgl.viewport(0, 0, ATLAS_W, ATLAS_H);
+      pgl.clearColor(0, 0, 0, 0);
+      pgl.clear(pgl.COLOR_BUFFER_BIT | pgl.DEPTH_BUFFER_BIT);
+      pgl.enable(pgl.DEPTH_TEST);
+      pgl.enable(pgl.CULL_FACE);
+      pgl.cullFace(pgl.BACK);
+      pgl.enable(pgl.SCISSOR_TEST);
+      pgl.useProgram(prog);
+    }
+
+    function renderCanvases(entries, timeSec = 0) {
+      if (lost || !entries || !entries.length) return;
+      const cap = COLS * ROWS;
+      for (let base = 0; base < entries.length; base += cap) {
+        const count = Math.min(cap, entries.length - base);
+        beginBatch();
+        for (let i = 0; i < count; i++) {
+          const e = entries[base + i];
+          drawItemInTile(i % COLS, (i / COLS) | 0, e.item, timeSec * 1.35 + (e.phase || 0), timeSec);
+        }
+        pgl.disable(pgl.SCISSOR_TEST);
+        pgl.flush();
+        for (let i = 0; i < count; i++) {
+          const e = entries[base + i];
+          const tc = e.canvas;
+          if (!tc) continue;
+          const ctx = e.ctx || tc.getContext('2d');
+          if (!ctx) continue;
+          e.ctx = ctx;
+          const col = i % COLS;
+          const row = (i / COLS) | 0;
+          ctx.clearRect(0, 0, tc.width, tc.height);
+          ctx.drawImage(cvs, col * TW, row * TH, TW, TH, 0, 0, tc.width, tc.height);
+        }
+      }
+    }
+
+    function getSnapshotUrl(item) {
+      if (lost || !item || !snapCtx) return '';
+      const key = `${item.kind}:${item.id}`;
+      const cached = snapCache.get(key);
+      if (cached) return cached;
+      beginBatch();
+      drawItemInTile(0, 0, item, 0.68, 0.5);
+      pgl.disable(pgl.SCISSOR_TEST);
+      pgl.flush();
+      snapCtx.clearRect(0, 0, TW, TH);
+      snapCtx.drawImage(cvs, 0, 0, TW, TH, 0, 0, TW, TH);
+      const url = snapCvs.toDataURL('image/png');
+      snapCache.set(key, url);
+      return url;
+    }
+
+    return {
+      available: true,
+      renderCanvases,
+      getSnapshotUrl
+    };
+  }
+
+  return { buildHierarchy, createSkinPreviewer };
 })();
 
 
@@ -5992,7 +6345,7 @@ const AlpineTerrain = (() => {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
         const m = k - FINE_HALF; // 1..28
-        step = FINE_STEP + 0.185 * m * m;
+        step = FINE_STEP + 0.212 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -6062,7 +6415,7 @@ const AlpineTerrain = (() => {
       }
     }
     const indices = [];
-    const innerHole = 1430.0; // exact seam outside near terrain (~1450m) -> zero mountains inside mountains!
+    const innerHole = 1440.0; // begins cleanly outside near terrain (1652m) -> zero Z-fighting overlap!
     for (let r = 0; r < N - 1; r++) {
       for (let c = 0; c < N - 1; c++) {
         const cx = (coords[c] + coords[c + 1]) * 0.5;
@@ -8629,10 +8982,10 @@ const AlpineShop = (() => {
   const CHAR_ALIAS = { alpiniste: 'sherpa', fantome: 'astronaute', nocturne: 'pilote', soleil: 'samourai', prestige: 'roi' };
 
   const UPGRADES = [
-    { id: 'speed', name: 'Vitesse',       desc: '+6% vitesse max & schuss',       costs: [1200, 3000, 7500, 16000, 35000] },
-    { id: 'jump',  name: 'Saut',          desc: '+10% hauteur de saut',           costs: [1200, 3000, 7500, 16000, 35000] },
-    { id: 'air',   name: 'Vol & Figures', desc: 'Plané plus long & rotations +',  costs: [1400, 3500, 8500, 18000, 38000] },
-    { id: 'carve', name: 'Glisse',        desc: 'Meilleure accroche & poudreuse', costs: [1200, 2800, 7000, 15000, 32000] }
+    { id: 'speed', name: 'Vitesse',       desc: '+5% vitesse max & +7% schuss par palier',     bonus: (lv) => `+${lv * 5}% vitesse`,           costs: [1200, 3000, 7500, 16000, 35000, 60000, 95000, 145000, 215000, 310000] },
+    { id: 'jump',  name: 'Saut',          desc: '+7% détente & hauteur de saut par palier',     bonus: (lv) => `+${lv * 7}% saut`,              costs: [1200, 3000, 7500, 16000, 35000, 60000, 95000, 145000, 215000, 310000] },
+    { id: 'air',   name: 'Vol & Figures', desc: 'Plané prolongé & +7,5% rotation aérienne',     bonus: (lv) => `+${Math.round(lv * 7.5)}% rotation`, costs: [1400, 3500, 8500, 18000, 38000, 65000, 102000, 155000, 230000, 330000] },
+    { id: 'carve', name: 'Glisse',        desc: '+6% accroche virage & glisse poudreuse',       bonus: (lv) => `+${lv * 6}% glisse`,            costs: [1200, 2800, 7000, 15000, 32000, 55000, 88000, 135000, 200000, 290000] }
   ];
 
   const RANKS = [
@@ -8859,13 +9212,13 @@ const AlpineShop = (() => {
   function getStats() {
     const u = save.upg;
     return {
-      speedMult: 1 + u.speed * 0.06,
-      tuckMult:  1 + u.speed * 0.08,
-      jumpMult:  1 + u.jump  * 0.10,
-      airGrav:   1 - u.air   * 0.05,
-      airRot:    1 + u.air   * 0.10,
-      carveMult: 1 + u.carve * 0.08,
-      dragMult:  1 - u.carve * 0.06
+      speedMult: 1 + u.speed * 0.05,
+      tuckMult:  1 + u.speed * 0.07,
+      jumpMult:  1 + u.jump  * 0.07,
+      airGrav:   Math.max(0.58, 1 - u.air * 0.038),
+      airRot:    1 + u.air   * 0.075,
+      carveMult: 1 + u.carve * 0.06,
+      dragMult:  Math.max(0.38, 1 - u.carve * 0.055)
     };
   }
 
@@ -8875,8 +9228,15 @@ const AlpineShop = (() => {
       ski: getSkiSkin(skiId),
       board: getBoardSkin(boardId),
       gear: gear === 'board' ? 'board' : 'ski',
-      level: Math.max(0, Math.min(20, level | 0))
+      level: Math.max(0, Math.min(40, level | 0))
     };
+  }
+
+  function getSkinItem(kind, id) {
+    if (kind === 'ski') return { ...getSkiSkin(id), kind: 'ski', kindLabel: 'Skis' };
+    if (kind === 'board') return { ...getBoardSkin(id), kind: 'board', kindLabel: 'Snowboard' };
+    if (kind === 'char') return { ...getCharSkin(id), kind: 'char', kindLabel: 'Tenue' };
+    return null;
   }
 
   return {
@@ -8884,6 +9244,7 @@ const AlpineShop = (() => {
     SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     getRarity,
+    getSkinItem,
     addPoints,
     addXp,
     getLevelInfo,
@@ -9329,7 +9690,7 @@ const AlpineGame = (() => {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
-      desynchronized: true,
+      desynchronized: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
     });
@@ -9350,7 +9711,7 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
@@ -9563,6 +9924,8 @@ const AlpineGame = (() => {
     let prevClearX = 0, prevClearZ = -20;
 
     function resetSnowDeform(cx, cz) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.disable(gl.SCISSOR_TEST);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
@@ -9608,6 +9971,8 @@ const AlpineGame = (() => {
       const dz = cz - prevClearZ;
       if (Math.abs(dx) < 0.2 && Math.abs(dz) < 0.2) return;
 
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
       gl.clearColor(0, 0, 0, 1);
@@ -9686,6 +10051,8 @@ const AlpineGame = (() => {
       const halfW = (isSb ? 0.35 : 0.25) + st.carveAbs * 0.14 + st.brake * 0.22;
       const bias  = st.steer * 0.85;
 
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
       gl.disable(gl.DEPTH_TEST);
@@ -10151,6 +10518,31 @@ const AlpineGame = (() => {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
     }
+    let skinPreviewer = null;
+    function getPreviewer() {
+      if (!skinPreviewer) skinPreviewer = AlpineSkier.createSkinPreviewer();
+      return skinPreviewer;
+    }
+
+    function updateShop3DPreviews(timeSec = globalTime) {
+      if (!shopEl.body || shopEl.modal.classList.contains('hidden')) return;
+      const pv = getPreviewer();
+      if (!pv.available) return;
+      const canvases = shopEl.body.querySelectorAll('canvas.skin-3d-canvas');
+      if (!canvases.length) return;
+      const br = shopEl.body.getBoundingClientRect();
+      const entries = [];
+      for (let i = 0; i < canvases.length; i++) {
+        const c = canvases[i];
+        const r = c.getBoundingClientRect();
+        if (r.width <= 0 || r.bottom < br.top - 40 || r.top > br.bottom + 40) continue;
+        const item = AlpineShop.getSkinItem(c.dataset.kind, c.dataset.id);
+        if (!item) continue;
+        entries.push({ canvas: c, item, phase: i * 0.55 });
+      }
+      if (entries.length) pv.renderCanvases(entries, timeSec);
+    }
+
     function stopCaseSpin() {
       if (caseSpinRaf) { cancelAnimationFrame(caseSpinRaf); caseSpinRaf = 0; }
       caseSpinning = false;
@@ -10168,10 +10560,15 @@ const AlpineGame = (() => {
       refreshBankUI();
       shopEl.body.className = 'shop-body cases-view';
 
+      const pv = getPreviewer();
       const cardsHtml = res.strip.map(it => {
         const rar = AlpineShop.getRarity(it.rarity);
+        const snap = pv.available ? pv.getSnapshotUrl(it) : '';
+        const visual = snap
+          ? `<img class="rc-3d" src="${snap}" alt="" />`
+          : `<span class="rc-swatch" style="background:${it.hex}"></span>`;
         return `<div class="roulette-card" style="--rar-col:${rar.color}">
-          <span class="rc-swatch" style="background:${it.hex}"></span>
+          ${visual}
           <span class="rc-kind">${it.kindLabel}</span>
           <span class="rc-name">${it.name}</span>
         </div>`;
@@ -10214,12 +10611,15 @@ const AlpineGame = (() => {
         const subTxt = res.isDuplicate
           ? `${won.kindLabel} · Doublon (+${res.refund.toLocaleString('fr-FR')} pts remboursés)`
           : `${won.kindLabel} · ${won.tag || 'Nouveau skin débloqué !'}`;
+        const wonVisual = pv.available
+          ? `<canvas class="skin-3d-canvas res-3d" width="216" height="158" data-kind="${won.kind}" data-id="${won.id}"></canvas>`
+          : `<span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>`;
 
         if (!slot) return;
         slot.innerHTML = `
           <div class="case-result" style="--rar-col:${rar.color}">
             <span class="res-badge">${rar.name}</span>
-            <span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>
+            ${wonVisual}
             <div class="res-name">${won.name}</div>
             <div class="res-sub">${subTxt}</div>
             <div class="res-actions">
@@ -10229,6 +10629,7 @@ const AlpineGame = (() => {
             </div>
           </div>
         `;
+        updateShop3DPreviews(globalTime);
         const btnEq = document.getElementById('btn-case-equip');
         if (btnEq) btnEq.addEventListener('click', () => {
           AlpineShop.equipItem(won.kind, won.id);
@@ -10326,6 +10727,7 @@ const AlpineGame = (() => {
 
         const totalOwned = sv.ownedSkis.length + sv.ownedBoards.length + sv.ownedChars.length;
         const totalAll = AlpineShop.SKI_SKINS.length + AlpineShop.BOARD_SKINS.length + AlpineShop.CHAR_SKINS.length;
+        const use3d = getPreviewer().available;
 
         shopEl.body.innerHTML = `
           <div class="locker-bar">
@@ -10343,8 +10745,11 @@ const AlpineGame = (() => {
               const rar = AlpineShop.getRarity(it.rarity);
               const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : 'Caisse');
               const cls = `shop-item rar-item${isEq ? ' equipped' : ''}${!isOwned ? ' locked' : ''}`;
+              const previewEl = use3d
+                ? `<canvas class="skin-3d-canvas shop-3d" width="180" height="132" data-kind="${kind}" data-id="${it.id}"></canvas>`
+                : `<span class="shop-swatch" style="background:${it.hex}"></span>`;
               return `<button type="button" class="${cls}" data-id="${it.id}" style="--rar-col:${rar.color}" ${isOwned ? '' : 'disabled'}>
-                <span class="shop-swatch" style="background:${it.hex}"></span>
+                ${previewEl}
                 <span class="shop-rar-lbl">${rar.name}</span>
                 <span class="shop-name">${it.name}</span>
                 <span class="shop-tag">${it.tag || ''}</span>
@@ -10365,6 +10770,7 @@ const AlpineGame = (() => {
             }
           });
         });
+        updateShop3DPreviews(globalTime);
       } else {
         shopEl.body.innerHTML = AlpineShop.UPGRADES.map(u => {
           const lv = sv.upg[u.id] || 0;
@@ -10373,9 +10779,10 @@ const AlpineGame = (() => {
           const can = lv < max && sv.bank >= cost;
           const dots = Array.from({ length: max }, (_, i) => `<span class="upg-dot${i < lv ? ' on' : ''}"></span>`).join('');
           const btnTxt = lv >= max ? 'Max' : `${cost.toLocaleString('fr-FR')} pts`;
+          const bonusTxt = (u.bonus && lv > 0) ? u.bonus(lv) : '';
           return `<div class="upg-row">
             <div class="upg-info">
-              <span class="upg-title">${u.name} <span style="opacity:.6">Niv. ${lv}/${max}</span></span>
+              <span class="upg-title">${u.name} <span style="opacity:.6">Niv. ${lv}/${max}</span>${bonusTxt ? `<span class="upg-bonus num">${bonusTxt}</span>` : ''}</span>
               <span class="upg-desc">${u.desc}</span>
               <div class="upg-dots">${dots}</div>
             </div>
@@ -10394,9 +10801,10 @@ const AlpineGame = (() => {
         });
       }
     }
-    shopEl.btn.addEventListener('click', () => { renderShop(); shopEl.modal.classList.remove('hidden'); });
+    shopEl.btn.addEventListener('click', () => { shopEl.modal.classList.remove('hidden'); renderShop(); });
     shopEl.close.addEventListener('click', () => { stopCaseSpin(); shopEl.modal.classList.add('hidden'); });
     shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) { stopCaseSpin(); shopEl.modal.classList.add('hidden'); } });
+    if (shopEl.body) shopEl.body.addEventListener('scroll', () => updateShop3DPreviews(globalTime), { passive: true });
     document.querySelectorAll('#shop-tabs .pill').forEach(b => {
       b.addEventListener('click', () => { shopTab = b.dataset.tab; renderShop(); });
     });
@@ -12578,6 +12986,8 @@ const AlpineGame = (() => {
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
         gl.viewport(0, 0, q.shadowSize, q.shadowSize);
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -12649,13 +13059,18 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
 
+      gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.43 km -> 8.55 km!) — skipped in Turbo
+      // Distant Horizons 3D outer mountain range (1.55 km -> 8.55 km!) — skipped in Turbo
       if (qualityIdx !== 3) {
+        gl.uniform1f(U.terrain.uDistantSkirt, 1.0);
         gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.5, 3.0);
         gl.bindVertexArray(distantGrid.vao);
         gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.bindVertexArray(null);
 
@@ -12838,6 +13253,10 @@ const AlpineGame = (() => {
             ).join('');
           }
         }
+      }
+
+      if (!shopEl.modal.classList.contains('hidden')) {
+        updateShop3DPreviews(globalTime);
       }
     }
 

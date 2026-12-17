@@ -89,7 +89,7 @@ const AlpineGame = (() => {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
-      desynchronized: true,
+      desynchronized: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
     });
@@ -110,7 +110,7 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
@@ -323,6 +323,8 @@ const AlpineGame = (() => {
     let prevClearX = 0, prevClearZ = -20;
 
     function resetSnowDeform(cx, cz) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.disable(gl.SCISSOR_TEST);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
@@ -368,6 +370,8 @@ const AlpineGame = (() => {
       const dz = cz - prevClearZ;
       if (Math.abs(dx) < 0.2 && Math.abs(dz) < 0.2) return;
 
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
       gl.clearColor(0, 0, 0, 1);
@@ -446,6 +450,8 @@ const AlpineGame = (() => {
       const halfW = (isSb ? 0.35 : 0.25) + st.carveAbs * 0.14 + st.brake * 0.22;
       const bias  = st.steer * 0.85;
 
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, deformFbo);
       gl.viewport(0, 0, DEFORM_TEX_SIZE, DEFORM_TEX_SIZE);
       gl.disable(gl.DEPTH_TEST);
@@ -911,6 +917,31 @@ const AlpineGame = (() => {
       skierModel.setAppearance(AlpineShop.getAppearance());
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
     }
+    let skinPreviewer = null;
+    function getPreviewer() {
+      if (!skinPreviewer) skinPreviewer = AlpineSkier.createSkinPreviewer();
+      return skinPreviewer;
+    }
+
+    function updateShop3DPreviews(timeSec = globalTime) {
+      if (!shopEl.body || shopEl.modal.classList.contains('hidden')) return;
+      const pv = getPreviewer();
+      if (!pv.available) return;
+      const canvases = shopEl.body.querySelectorAll('canvas.skin-3d-canvas');
+      if (!canvases.length) return;
+      const br = shopEl.body.getBoundingClientRect();
+      const entries = [];
+      for (let i = 0; i < canvases.length; i++) {
+        const c = canvases[i];
+        const r = c.getBoundingClientRect();
+        if (r.width <= 0 || r.bottom < br.top - 40 || r.top > br.bottom + 40) continue;
+        const item = AlpineShop.getSkinItem(c.dataset.kind, c.dataset.id);
+        if (!item) continue;
+        entries.push({ canvas: c, item, phase: i * 0.55 });
+      }
+      if (entries.length) pv.renderCanvases(entries, timeSec);
+    }
+
     function stopCaseSpin() {
       if (caseSpinRaf) { cancelAnimationFrame(caseSpinRaf); caseSpinRaf = 0; }
       caseSpinning = false;
@@ -928,10 +959,15 @@ const AlpineGame = (() => {
       refreshBankUI();
       shopEl.body.className = 'shop-body cases-view';
 
+      const pv = getPreviewer();
       const cardsHtml = res.strip.map(it => {
         const rar = AlpineShop.getRarity(it.rarity);
+        const snap = pv.available ? pv.getSnapshotUrl(it) : '';
+        const visual = snap
+          ? `<img class="rc-3d" src="${snap}" alt="" />`
+          : `<span class="rc-swatch" style="background:${it.hex}"></span>`;
         return `<div class="roulette-card" style="--rar-col:${rar.color}">
-          <span class="rc-swatch" style="background:${it.hex}"></span>
+          ${visual}
           <span class="rc-kind">${it.kindLabel}</span>
           <span class="rc-name">${it.name}</span>
         </div>`;
@@ -974,12 +1010,15 @@ const AlpineGame = (() => {
         const subTxt = res.isDuplicate
           ? `${won.kindLabel} · Doublon (+${res.refund.toLocaleString('fr-FR')} pts remboursés)`
           : `${won.kindLabel} · ${won.tag || 'Nouveau skin débloqué !'}`;
+        const wonVisual = pv.available
+          ? `<canvas class="skin-3d-canvas res-3d" width="216" height="158" data-kind="${won.kind}" data-id="${won.id}"></canvas>`
+          : `<span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>`;
 
         if (!slot) return;
         slot.innerHTML = `
           <div class="case-result" style="--rar-col:${rar.color}">
             <span class="res-badge">${rar.name}</span>
-            <span class="rc-swatch" style="background:${won.hex};--rar-col:${rar.color};width:38px;height:38px"></span>
+            ${wonVisual}
             <div class="res-name">${won.name}</div>
             <div class="res-sub">${subTxt}</div>
             <div class="res-actions">
@@ -989,6 +1028,7 @@ const AlpineGame = (() => {
             </div>
           </div>
         `;
+        updateShop3DPreviews(globalTime);
         const btnEq = document.getElementById('btn-case-equip');
         if (btnEq) btnEq.addEventListener('click', () => {
           AlpineShop.equipItem(won.kind, won.id);
@@ -1086,6 +1126,7 @@ const AlpineGame = (() => {
 
         const totalOwned = sv.ownedSkis.length + sv.ownedBoards.length + sv.ownedChars.length;
         const totalAll = AlpineShop.SKI_SKINS.length + AlpineShop.BOARD_SKINS.length + AlpineShop.CHAR_SKINS.length;
+        const use3d = getPreviewer().available;
 
         shopEl.body.innerHTML = `
           <div class="locker-bar">
@@ -1103,8 +1144,11 @@ const AlpineGame = (() => {
               const rar = AlpineShop.getRarity(it.rarity);
               const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : 'Caisse');
               const cls = `shop-item rar-item${isEq ? ' equipped' : ''}${!isOwned ? ' locked' : ''}`;
+              const previewEl = use3d
+                ? `<canvas class="skin-3d-canvas shop-3d" width="180" height="132" data-kind="${kind}" data-id="${it.id}"></canvas>`
+                : `<span class="shop-swatch" style="background:${it.hex}"></span>`;
               return `<button type="button" class="${cls}" data-id="${it.id}" style="--rar-col:${rar.color}" ${isOwned ? '' : 'disabled'}>
-                <span class="shop-swatch" style="background:${it.hex}"></span>
+                ${previewEl}
                 <span class="shop-rar-lbl">${rar.name}</span>
                 <span class="shop-name">${it.name}</span>
                 <span class="shop-tag">${it.tag || ''}</span>
@@ -1125,6 +1169,7 @@ const AlpineGame = (() => {
             }
           });
         });
+        updateShop3DPreviews(globalTime);
       } else {
         shopEl.body.innerHTML = AlpineShop.UPGRADES.map(u => {
           const lv = sv.upg[u.id] || 0;
@@ -1133,9 +1178,10 @@ const AlpineGame = (() => {
           const can = lv < max && sv.bank >= cost;
           const dots = Array.from({ length: max }, (_, i) => `<span class="upg-dot${i < lv ? ' on' : ''}"></span>`).join('');
           const btnTxt = lv >= max ? 'Max' : `${cost.toLocaleString('fr-FR')} pts`;
+          const bonusTxt = (u.bonus && lv > 0) ? u.bonus(lv) : '';
           return `<div class="upg-row">
             <div class="upg-info">
-              <span class="upg-title">${u.name} <span style="opacity:.6">Niv. ${lv}/${max}</span></span>
+              <span class="upg-title">${u.name} <span style="opacity:.6">Niv. ${lv}/${max}</span>${bonusTxt ? `<span class="upg-bonus num">${bonusTxt}</span>` : ''}</span>
               <span class="upg-desc">${u.desc}</span>
               <div class="upg-dots">${dots}</div>
             </div>
@@ -1154,9 +1200,10 @@ const AlpineGame = (() => {
         });
       }
     }
-    shopEl.btn.addEventListener('click', () => { renderShop(); shopEl.modal.classList.remove('hidden'); });
+    shopEl.btn.addEventListener('click', () => { shopEl.modal.classList.remove('hidden'); renderShop(); });
     shopEl.close.addEventListener('click', () => { stopCaseSpin(); shopEl.modal.classList.add('hidden'); });
     shopEl.modal.addEventListener('click', (e) => { if (e.target === shopEl.modal) { stopCaseSpin(); shopEl.modal.classList.add('hidden'); } });
+    if (shopEl.body) shopEl.body.addEventListener('scroll', () => updateShop3DPreviews(globalTime), { passive: true });
     document.querySelectorAll('#shop-tabs .pill').forEach(b => {
       b.addEventListener('click', () => { shopTab = b.dataset.tab; renderShop(); });
     });
@@ -3338,6 +3385,8 @@ const AlpineGame = (() => {
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
         gl.viewport(0, 0, q.shadowSize, q.shadowSize);
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -3409,13 +3458,18 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
 
+      gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
       gl.bindVertexArray(terrainGrid.vao);
       gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.43 km -> 8.55 km!) — skipped in Turbo
+      // Distant Horizons 3D outer mountain range (1.55 km -> 8.55 km!) — skipped in Turbo
       if (qualityIdx !== 3) {
+        gl.uniform1f(U.terrain.uDistantSkirt, 1.0);
         gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.5, 3.0);
         gl.bindVertexArray(distantGrid.vao);
         gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.bindVertexArray(null);
 
@@ -3598,6 +3652,10 @@ const AlpineGame = (() => {
             ).join('');
           }
         }
+      }
+
+      if (!shopEl.modal.classList.contains('hidden')) {
+        updateShop3DPreviews(globalTime);
       }
     }
 

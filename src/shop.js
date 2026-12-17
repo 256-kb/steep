@@ -97,10 +97,10 @@ const AlpineShop = (() => {
   const CHAR_ALIAS = { alpiniste: 'sherpa', fantome: 'astronaute', nocturne: 'pilote', soleil: 'samourai', prestige: 'roi' };
 
   const UPGRADES = [
-    { id: 'speed', name: 'Vitesse',       desc: '+6% vitesse max & schuss',       costs: [1200, 3000, 7500, 16000, 35000] },
-    { id: 'jump',  name: 'Saut',          desc: '+10% hauteur de saut',           costs: [1200, 3000, 7500, 16000, 35000] },
-    { id: 'air',   name: 'Vol & Figures', desc: 'Plané plus long & rotations +',  costs: [1400, 3500, 8500, 18000, 38000] },
-    { id: 'carve', name: 'Glisse',        desc: 'Meilleure accroche & poudreuse', costs: [1200, 2800, 7000, 15000, 32000] }
+    { id: 'speed', name: 'Vitesse',       desc: '+5% vitesse max & +7% schuss par palier',     bonus: (lv) => `+${lv * 5}% vitesse`,           costs: [1200, 3000, 7500, 16000, 35000, 60000, 95000, 145000, 215000, 310000] },
+    { id: 'jump',  name: 'Saut',          desc: '+7% détente & hauteur de saut par palier',     bonus: (lv) => `+${lv * 7}% saut`,              costs: [1200, 3000, 7500, 16000, 35000, 60000, 95000, 145000, 215000, 310000] },
+    { id: 'air',   name: 'Vol & Figures', desc: 'Plané prolongé & +7,5% rotation aérienne',     bonus: (lv) => `+${Math.round(lv * 7.5)}% rotation`, costs: [1400, 3500, 8500, 18000, 38000, 65000, 102000, 155000, 230000, 330000] },
+    { id: 'carve', name: 'Glisse',        desc: '+6% accroche virage & glisse poudreuse',       bonus: (lv) => `+${lv * 6}% glisse`,            costs: [1200, 2800, 7000, 15000, 32000, 55000, 88000, 135000, 200000, 290000] }
   ];
 
   const RANKS = [
@@ -327,13 +327,13 @@ const AlpineShop = (() => {
   function getStats() {
     const u = save.upg;
     return {
-      speedMult: 1 + u.speed * 0.06,
-      tuckMult:  1 + u.speed * 0.08,
-      jumpMult:  1 + u.jump  * 0.10,
-      airGrav:   1 - u.air   * 0.05,
-      airRot:    1 + u.air   * 0.10,
-      carveMult: 1 + u.carve * 0.08,
-      dragMult:  1 - u.carve * 0.06
+      speedMult: 1 + u.speed * 0.05,
+      tuckMult:  1 + u.speed * 0.07,
+      jumpMult:  1 + u.jump  * 0.07,
+      airGrav:   Math.max(0.58, 1 - u.air * 0.038),
+      airRot:    1 + u.air   * 0.075,
+      carveMult: 1 + u.carve * 0.06,
+      dragMult:  Math.max(0.38, 1 - u.carve * 0.055)
     };
   }
 
@@ -343,8 +343,15 @@ const AlpineShop = (() => {
       ski: getSkiSkin(skiId),
       board: getBoardSkin(boardId),
       gear: gear === 'board' ? 'board' : 'ski',
-      level: Math.max(0, Math.min(20, level | 0))
+      level: Math.max(0, Math.min(40, level | 0))
     };
+  }
+
+  function getSkinItem(kind, id) {
+    if (kind === 'ski') return { ...getSkiSkin(id), kind: 'ski', kindLabel: 'Skis' };
+    if (kind === 'board') return { ...getBoardSkin(id), kind: 'board', kindLabel: 'Snowboard' };
+    if (kind === 'char') return { ...getCharSkin(id), kind: 'char', kindLabel: 'Tenue' };
+    return null;
   }
 
   return {
@@ -352,6 +359,7 @@ const AlpineShop = (() => {
     SKI_SKINS, BOARD_SKINS, CHAR_SKINS, UPGRADES, RANKS,
     getSave: () => save,
     getRarity,
+    getSkinItem,
     addPoints,
     addXp,
     getLevelInfo,

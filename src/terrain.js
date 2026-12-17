@@ -383,7 +383,7 @@ const AlpineTerrain = (() => {
       let step = FINE_STEP;
       if (k > FINE_HALF) {
         const m = k - FINE_HALF; // 1..28
-        step = FINE_STEP + 0.185 * m * m;
+        step = FINE_STEP + 0.212 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -453,7 +453,7 @@ const AlpineTerrain = (() => {
       }
     }
     const indices = [];
-    const innerHole = 1430.0; // exact seam outside near terrain (~1450m) -> zero mountains inside mountains!
+    const innerHole = 1440.0; // begins cleanly outside near terrain (1652m) -> zero Z-fighting overlap!
     for (let r = 0; r < N - 1; r++) {
       for (let c = 0; c < N - 1; c++) {
         const cx = (coords[c] + coords[c + 1]) * 0.5;
