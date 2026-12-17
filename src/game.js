@@ -1005,18 +1005,35 @@ const AlpineGame = (() => {
       shopEl.body.className = 'shop-body' + (shopTab === 'upgrades' ? ' upg-list' : (shopTab === 'cases' ? ' cases-view' : ' locker-view'));
 
       if (shopTab === 'cases') {
-        const icons = { vallee: '📦', alpage: '🎁', sommet: '👑' };
+        const tiers = {
+          vallee: {
+            code: 'TIER I',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l8-10 8 10"/><path d="M9 17h6"/></svg>'
+          },
+          alpage: {
+            code: 'TIER II',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6.5-9 4.5 6 2.5-3.5L21 17"/><path d="M3 17h18"/></svg>'
+          },
+          sommet: {
+            code: 'TIER III',
+            svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 21 12 12 21 3 12"/><polyline points="8.5 13.5 12 9 15.5 13.5"/></svg>'
+          }
+        };
         const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
         shopEl.body.innerHTML = `
           <div class="cases-grid">
             ${AlpineShop.CASES.map(cs => {
               const can = sv.bank >= cs.price;
+              const t = tiers[cs.id] || tiers.vallee;
               const oddsHtml = rarOrder.filter(k => (cs.odds[k] || 0) > 0).map(k => {
                 const r = AlpineShop.getRarity(k);
                 return `<span class="odd-pill"><span class="odd-dot" style="background:${r.color}"></span>${r.name} ${cs.odds[k]}%</span>`;
               }).join('');
               return `<div class="case-card" style="--case-col:${cs.accent}">
-                <div class="case-icon">${icons[cs.id] || '📦'}</div>
+                <div class="case-head">
+                  <div class="case-icon">${t.svg}</div>
+                  <span class="case-tier num">${t.code}</span>
+                </div>
                 <div class="case-title">${cs.name}</div>
                 <div class="case-tag">${cs.tag}</div>
                 <div class="case-odds num">${oddsHtml}</div>
@@ -1024,7 +1041,7 @@ const AlpineGame = (() => {
               </div>`;
             }).join('')}
           </div>
-          <div class="cases-foot">34 skins 3D (Skis, Snowboards & Tenues) à gagner dans les caisses · Les doublons sont remboursés en points.</div>
+          <div class="cases-foot">34 équipements 3D (Skis, Snowboards & Tenues) · Les doublons sont remboursés en points.</div>
         `;
         shopEl.body.querySelectorAll('[data-case]').forEach(btn => {
           btn.addEventListener('click', () => startCaseSpin(btn.dataset.case));
@@ -1062,7 +1079,7 @@ const AlpineGame = (() => {
               const isOwned = owned.includes(it.id);
               const isEq = cur === it.id && (isSki ? sv.gear === 'ski' : (isBoard ? sv.gear === 'board' : true));
               const rar = AlpineShop.getRarity(it.rarity);
-              const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : '🔒 Caisse');
+              const lbl = isEq ? 'Équipé' : (isOwned ? 'Équiper' : 'Caisse');
               const cls = `shop-item rar-item${isEq ? ' equipped' : ''}${!isOwned ? ' locked' : ''}`;
               return `<button type="button" class="${cls}" data-id="${it.id}" style="--rar-col:${rar.color}" ${isOwned ? '' : 'disabled'}>
                 <span class="shop-swatch" style="background:${it.hex}"></span>
