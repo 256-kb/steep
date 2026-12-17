@@ -4016,13 +4016,13 @@ const AlpineGame = (() => {
         cfZ / cfLen
       );
 
+      const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       const useFg = !!settings.frameGen;
       if (!useFg) { fgHasPrev = false; fgPhase = 0; }
       const doReprojFrame = useFg && fgHasPrev && fgPhase === 1 && fgW === cw && fgH === ch;
 
       if (!doReprojFrame) {
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
-      const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
         gl.activeTexture(gl.TEXTURE1);
