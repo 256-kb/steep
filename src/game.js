@@ -828,6 +828,16 @@ const AlpineGame = (() => {
       modal: document.getElementById('settings-modal'),
       close: document.getElementById('settings-close')
     };
+    const clEl = {
+      btn: document.getElementById('btn-changelog'),
+      modal: document.getElementById('changelog-modal'),
+      close: document.getElementById('changelog-close')
+    };
+    if (clEl.btn && clEl.modal) {
+      clEl.btn.addEventListener('click', () => clEl.modal.classList.remove('hidden'));
+      clEl.close?.addEventListener('click', () => clEl.modal.classList.add('hidden'));
+      clEl.modal.addEventListener('click', (e) => { if (e.target === clEl.modal) clEl.modal.classList.add('hidden'); });
+    }
     function saveSettings() {
       try { localStorage.setItem('poudreuse.settings.v1', JSON.stringify(settings)); } catch (_) {}
     }
@@ -3335,6 +3345,7 @@ const AlpineGame = (() => {
         if (commEl.input && document.activeElement === commEl.input) return;
         if (admEl.modal && !admEl.modal.classList.contains('hidden')) { admEl.modal.classList.add('hidden'); return; }
         if (!setEl.modal.classList.contains('hidden')) { setEl.modal.classList.add('hidden'); return; }
+        if (clEl.modal && !clEl.modal.classList.contains('hidden')) { clEl.modal.classList.add('hidden'); return; }
         if (!shopEl.modal.classList.contains('hidden')) { shopEl.modal.classList.add('hidden'); return; }
         if (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) { lbEl.modal.classList.add('hidden'); return; }
         if (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) { lvlUi.modal.classList.add('hidden'); return; }
@@ -3350,6 +3361,7 @@ const AlpineGame = (() => {
       keys.add(e.code);
 
       if (!shopEl.modal.classList.contains('hidden') || !setEl.modal.classList.contains('hidden') ||
+          (clEl.modal && !clEl.modal.classList.contains('hidden')) ||
           (admEl.modal && !admEl.modal.classList.contains('hidden')) ||
           (typeof lbEl !== 'undefined' && lbEl.modal && !lbEl.modal.classList.contains('hidden')) ||
           (lvlUi.modal && !lvlUi.modal.classList.contains('hidden')) ||

@@ -41,6 +41,7 @@
           <button type="button" class="nav-link" id="btn-friends">Amis</button>
           <button type="button" class="nav-link" id="btn-settings">Réglages</button>
           <button type="button" class="nav-link" id="btn-sound">Son : Activé</button>
+          <button type="button" class="nav-link" id="btn-changelog" title="Notes de version">v7.1</button>
           <button type="button" class="nav-link hidden" id="btn-install">Installer l'app</button>
         </nav>
       </header>
@@ -287,6 +288,39 @@
               <button type="button" class="mini-btn active" data-val="1">Normal</button>
               <button type="button" class="mini-btn" data-val="2">Fort</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NOTES DE VERSION -->
+    <div id="changelog-modal" class="shop-modal hidden" role="dialog" aria-label="Notes de version">
+      <div class="shop-card cl-card">
+        <div class="shop-head">
+          <span class="settings-title">Notes de version — v7.1</span>
+          <button type="button" class="close-x" id="changelog-close" aria-label="Fermer" title="Fermer (Échap)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="cl-body">
+          <div class="cl-ver">
+            <div class="cl-ver-head">
+              <span class="cl-ver-tag">v7.1</span>
+              <span class="cl-ver-meta">71 commits</span>
+            </div>
+            <ul class="cl-items">
+              <li><strong>Tremplins &amp; piste :</strong> orientation alignée sur l’axe de la piste et couloir de réception dégagé (zéro sapin ni rocher à l’atterrissage).</li>
+              <li><strong>Figures &amp; combos :</strong> grabs (<code>Shift</code>/<code>E</code> + direction : Method, Nose, Tail, Indy), Spread Eagle (<code>F</code>), Cork / Rodeo / Misty, Switch, animations 3D dédiées et multiplicateur de combo.</li>
+              <li><strong>Performance :</strong> génération d’images x2 (0 latence, reprojection 2 passes sur le décor et personnage rendu à 100 % en temps réel) + option FPS Illimités / VSync dans Réglages.</li>
+            </ul>
+          </div>
+          <div class="cl-ver">
+            <div class="cl-ver-head">
+              <span class="cl-ver-tag">Mises à jour précédentes</span>
+              <span class="cl-ver-meta">v1.0 → v7.0</span>
+            </div>
+            <ul class="cl-items">
+              <li><strong>Physique &amp; skins :</strong> simulation de cape sur le Roi des sommets et les tenues à cape, modèles humains et skis/snowboards affinés, aperçu 3D rotatif en boutique.</li>
+              <li><strong>Social &amp; comptes :</strong> chat texte et vocal disponibles dès le menu, système de comptes avec sauvegarde cloud, classement mondial en direct.</li>
+            </ul>
           </div>
         </div>
       </div>

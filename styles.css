@@ -2379,6 +2379,13 @@ body.touch-active .voice-btn {
 .adm-upg-lvl { font-size: 11px; color: var(--ink-dim); margin-left: 4px; }
 .adm-danger { border-color: rgba(255, 95, 95, 0.4); color: #ffb3b3; }
 .adm-danger:hover { background: rgba(255, 80, 80, 0.25); border-color: rgba(255, 95, 95, 0.7); color: #fff; }
+.cl-card { max-width: 540px; max-height: 82vh; display: flex; flex-direction: column; }
+.cl-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 4px; }
+.cl-ver { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.cl-ver-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cl-ver-tag { font-size: 13px; font-weight: 800; color: #7dd3fc; letter-spacing: 0.04em; }
+.cl-ver-meta { font-size: 11px; color: var(--ink-dim); }
+.cl-items { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; line-height: 1.45; color: var(--ink); }
 
 
 
