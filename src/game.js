@@ -1996,6 +1996,8 @@ const AlpineGame = (() => {
       if (socialEl.acctErr) socialEl.acctErr.textContent = '';
       const name = AlpineSocial.cleanName(socialEl.nameInput ? socialEl.nameInput.value : '');
       const pass = socialEl.acctPass ? socialEl.acctPass.value : '';
+      if (/\s/.test(name) || /\s/.test(pass)) { if (socialEl.acctErr) socialEl.acctErr.textContent = 'Pas d\'espaces dans le pseudo ni le mot de passe.'; return; }
+      if (/\s/.test(name) || /\s/.test(pass)) { if (socialEl.acctErr) socialEl.acctErr.textContent = 'Pas d\'espaces dans le pseudo ni le mot de passe.'; return; }
       if (name.length < 2) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_name'); return; }
       if (kind === 'create' && pass.length < 4) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_pass'); return; }
       if (kind === 'login' && !pass) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_login'); return; }
@@ -2320,6 +2322,8 @@ const AlpineGame = (() => {
       e.stopPropagation();
       if (e.key === 'Enter') acctAction('login');
     });
+    const noSpace = (el) => el && el.addEventListener('input', () => { if (/\s/.test(el.value)) el.value = el.value.replace(/\s+/g, ''); });
+    noSpace(socialEl.nameInput); noSpace(socialEl.acctPass);
     if (socialEl.nameInput) {
       socialEl.nameInput.addEventListener('keydown', (e) => {
         e.stopPropagation();

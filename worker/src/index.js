@@ -15,6 +15,7 @@ const MAX_SAVE_CHARS = 200000;
 
 function validAccName(raw) {
   const n = String(raw || "").replace(/[<>&"'`#]/g, "").trim();
+  if (/\s/.test(n)) return "";
   if (n.length < 2 || n.length > 14) return "";
   if (n.toLowerCase() === "skieur") return "";
   return n;
@@ -360,6 +361,7 @@ export class SkiRoom extends DurableObject {
     if (action === "register") {
       const name = validAccName(b.name);
       const pass = String(b.pass || "");
+      if (/\s/.test(pass)) return jsonResponse({ ok: false, error: "bad_pass" });
       if (!name) return jsonResponse({ ok: false, error: "bad_name" });
       if (pass.length < 4 || pass.length > 64) return jsonResponse({ ok: false, error: "bad_pass" });
       const key = accKey(name);
