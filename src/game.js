@@ -3524,13 +3524,14 @@ const AlpineGame = (() => {
       if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
       return {
-        left:  keys.has('KeyQ') || keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
+        left:  keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
         right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.right,
         up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
         down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
         jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
         grab:  keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE'),
         tweak: keys.has('KeyF'),
+        recover: keys.has('KeyQ'),
         axisX, axisY
       };
     }

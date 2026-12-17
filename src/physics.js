@@ -339,23 +339,32 @@ const AlpinePhysics = (() => {
         state.airTime += dt;
         state.snowSink = AlpineMath.damp(state.snowSink, 0, 10, dt);
 
-        state.airSpin += state.steer * 5.2 * stats.airRot * dt;
-        const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
-        state.airFlip += flipIn * 4.8 * stats.airRot * dt;
+        if (input.recover) {
+          const recK = 1 - Math.exp(-18 * dt);
+          const targetSpin = Math.round((state.airSpin - state.fakieAngle) / (Math.PI * 2)) * Math.PI * 2 + state.fakieAngle;
+          state.airSpin -= AlpineMath.wrapAngle(state.airSpin - targetSpin) * recK;
+          state.airFlip -= AlpineMath.wrapAngle(state.airFlip) * recK;
+          state.carveTilt = AlpineMath.damp(state.carveTilt, 0, 18, dt);
+          state.grabType = 0;
+        } else {
+          state.airSpin += state.steer * 5.2 * stats.airRot * dt;
+          const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
+          state.airFlip += flipIn * 4.8 * stats.airRot * dt;
 
-        let gType = 0, gName = '';
-        if (input.grab) {
-          if (input.up) { gType = 2; gName = 'Nose Grab'; }
-          else if (input.down) { gType = 3; gName = 'Tail Grab'; }
-          else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
-          else { gType = 1; gName = 'Method'; }
-        } else if (input.tweak) {
-          gType = 5; gName = 'Spread Eagle';
-        }
-        state.grabType = gType;
-        if (gType > 0) {
-          state.grabTime += dt;
-          if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+          let gType = 0, gName = '';
+          if (input.grab) {
+            if (input.up) { gType = 2; gName = 'Nose Grab'; }
+            else if (input.down) { gType = 3; gName = 'Tail Grab'; }
+            else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
+            else { gType = 1; gName = 'Method'; }
+          } else if (input.tweak) {
+            gType = 5; gName = 'Spread Eagle';
+          }
+          state.grabType = gType;
+          if (gType > 0) {
+            state.grabTime += dt;
+            if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+          }
         }
       }
 

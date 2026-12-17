@@ -2556,7 +2556,7 @@ body.touch-active .voice-btn {
       </aside>
 
       <footer class="menu-bottom">
-        <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter &nbsp;•&nbsp; Shift/E Grab &nbsp;•&nbsp; F Tweak</div>
+        <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter &nbsp;•&nbsp; Shift/E Grab &nbsp;•&nbsp; F Tweak &nbsp;•&nbsp; A Redresser</div>
       </footer>
     </section>
 
@@ -8085,23 +8085,32 @@ const AlpinePhysics = (() => {
         state.airTime += dt;
         state.snowSink = AlpineMath.damp(state.snowSink, 0, 10, dt);
 
-        state.airSpin += state.steer * 5.2 * stats.airRot * dt;
-        const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
-        state.airFlip += flipIn * 4.8 * stats.airRot * dt;
+        if (input.recover) {
+          const recK = 1 - Math.exp(-18 * dt);
+          const targetSpin = Math.round((state.airSpin - state.fakieAngle) / (Math.PI * 2)) * Math.PI * 2 + state.fakieAngle;
+          state.airSpin -= AlpineMath.wrapAngle(state.airSpin - targetSpin) * recK;
+          state.airFlip -= AlpineMath.wrapAngle(state.airFlip) * recK;
+          state.carveTilt = AlpineMath.damp(state.carveTilt, 0, 18, dt);
+          state.grabType = 0;
+        } else {
+          state.airSpin += state.steer * 5.2 * stats.airRot * dt;
+          const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
+          state.airFlip += flipIn * 4.8 * stats.airRot * dt;
 
-        let gType = 0, gName = '';
-        if (input.grab) {
-          if (input.up) { gType = 2; gName = 'Nose Grab'; }
-          else if (input.down) { gType = 3; gName = 'Tail Grab'; }
-          else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
-          else { gType = 1; gName = 'Method'; }
-        } else if (input.tweak) {
-          gType = 5; gName = 'Spread Eagle';
-        }
-        state.grabType = gType;
-        if (gType > 0) {
-          state.grabTime += dt;
-          if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+          let gType = 0, gName = '';
+          if (input.grab) {
+            if (input.up) { gType = 2; gName = 'Nose Grab'; }
+            else if (input.down) { gType = 3; gName = 'Tail Grab'; }
+            else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
+            else { gType = 1; gName = 'Method'; }
+          } else if (input.tweak) {
+            gType = 5; gName = 'Spread Eagle';
+          }
+          state.grabType = gType;
+          if (gType > 0) {
+            state.grabTime += dt;
+            if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+          }
         }
       }
 
@@ -14415,13 +14424,14 @@ const AlpineGame = (() => {
       if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
       return {
-        left:  keys.has('KeyQ') || keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
+        left:  keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
         right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.right,
         up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
         down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
         jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
         grab:  keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE'),
         tweak: keys.has('KeyF'),
+        recover: keys.has('KeyQ'),
         axisX, axisY
       };
     }
