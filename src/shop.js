@@ -37,53 +37,84 @@ const AlpineShop = (() => {
     }
   ];
 
-  // 13 Skis 3D (1 starter + 12 skins à débloquer en caisse)
+  // 22 Skis 3D (1 starter + 21 skins à débloquer en caisse)
   const SKI_SKINS = [
     { id: 'alpin',       name: 'Alpin',           tag: 'Freeride classique',      rarity: 'common',    starter: true, shape: 'classic', color: [0.88, 0.34, 0.20], accent: [0.16, 0.19, 0.24], spec: 0.65, hex: '#e05733' },
-    { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic', color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
-    { id: 'sapin_c',     name: 'Forêt Alpine',    tag: 'Vert pin & fixations or', rarity: 'common',    shape: 'classic', color: [0.16, 0.42, 0.28], accent: [0.86, 0.72, 0.30], spec: 0.62, hex: '#296b47' },
-    { id: 'ardoise_c',   name: 'Ardoise',         tag: 'Gris minéral sobre',      rarity: 'common',    shape: 'classic', color: [0.30, 0.34, 0.40], accent: [0.88, 0.92, 0.96], spec: 0.68, hex: '#4d5766' },
-    { id: 'powder',      name: 'Fat Powder',      tag: 'Twin-tip larges',         rarity: 'rare',      shape: 'fat',     color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
-    { id: 'cobalt_r',    name: 'Cobalt Twin',     tag: 'Poudreuse bleu profond',  rarity: 'rare',      shape: 'fat',     color: [0.14, 0.26, 0.72], accent: [0.96, 0.56, 0.18], spec: 0.80, hex: '#2442b8' },
-    { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',    color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
-    { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'classic', color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
-    { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'race',    color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
-    { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',  color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
-    { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',  color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
-    { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',  color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
-    { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',  color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' }
+    { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic',   color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
+    { id: 'sapin_c',     name: 'Forêt Alpine',    tag: 'Vert pin & fixations or', rarity: 'common',    shape: 'classic',   color: [0.16, 0.42, 0.28], accent: [0.86, 0.72, 0.30], spec: 0.62, hex: '#296b47' },
+    { id: 'ardoise_c',   name: 'Ardoise',         tag: 'Gris minéral sobre',      rarity: 'common',    shape: 'classic',   color: [0.30, 0.34, 0.40], accent: [0.88, 0.92, 0.96], spec: 0.68, hex: '#4d5766' },
+    { id: 'craie_c',     name: 'Craie Polaire',   tag: 'Blanc pur & carres noires',rarity: 'common',   shape: 'classic',   color: [0.92, 0.94, 0.97], accent: [0.14, 0.16, 0.20], spec: 0.66, hex: '#ebf0f7' },
+    { id: 'ocre_c',      name: 'Ocre Canyon',     tag: 'Terre cuite & graphite',  rarity: 'common',    shape: 'park',      color: [0.80, 0.46, 0.18], accent: [0.18, 0.20, 0.24], spec: 0.66, hex: '#cc752e' },
+    { id: 'powder',      name: 'Fat Powder',      tag: 'Twin-tip larges',         rarity: 'rare',      shape: 'fat',       color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
+    { id: 'cobalt_r',    name: 'Cobalt Twin',     tag: 'Poudreuse bleu profond',  rarity: 'rare',      shape: 'fat',       color: [0.14, 0.26, 0.72], accent: [0.96, 0.56, 0.18], spec: 0.80, hex: '#2442b8' },
+    { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',      color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
+    { id: 'park_lime',   name: 'Park Acide',      tag: 'Double spatule freestyle',rarity: 'rare',      shape: 'park',      color: [0.52, 0.88, 0.16], accent: [0.12, 0.14, 0.18], spec: 0.78, hex: '#85e029' },
+    { id: 'sable_exped', name: 'Dune Expédition', tag: 'Rando alpine renforcée',  rarity: 'rare',      shape: 'exped',     color: [0.76, 0.66, 0.46], accent: [0.20, 0.24, 0.28], spec: 0.70, hex: '#c2a875' },
+    { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'exped',     color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
+    { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'carve_pro', color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
+    { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',    color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
+    { id: 'magenta_p',   name: 'Néon Park',       tag: 'Freestyle rose électrique',rarity: 'epic',     shape: 'park',      color: [0.90, 0.20, 0.58], accent: [0.18, 0.90, 0.94], spec: 0.88, hex: '#e63394' },
+    { id: 'bambou_e',    name: 'Bambou Zen',      tag: 'Fibre naturelle & cuivre',rarity: 'epic',      shape: 'exped',     color: [0.72, 0.62, 0.36], accent: [0.84, 0.42, 0.20], spec: 0.72, hex: '#b89e5c' },
+    { id: 'chrono_e',    name: 'Chrono GP',       tag: 'Aérodynamique coupe du monde', rarity: 'epic', shape: 'carve_pro', color: [0.14, 0.20, 0.38], accent: [0.98, 0.78, 0.16], spec: 0.94, hex: '#243361' },
+    { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',    color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
+    { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',    color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
+    { id: 'chrome_l',    name: 'Mercure Pur',     tag: 'Miroir liquide profilé',  rarity: 'legendary', shape: 'carve_pro', color: [0.88, 0.92, 0.98], accent: [0.12, 0.14, 0.20], spec: 1.00, hex: '#e0ebfa' },
+    { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',    color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' },
+    { id: 'solaire_m',   name: 'Supernova',       tag: 'Rails feu & noyau or',    rarity: 'mythic',    shape: 'plasma',    color: [0.98, 0.42, 0.12], accent: [1.00, 0.88, 0.28], spec: 1.00, hex: '#fa6b1f' }
   ];
 
-  // 12 Snowboards 3D (1 starter + 11 skins à débloquer en caisse)
+  // 22 Snowboards 3D (1 starter + 21 skins à débloquer en caisse)
   const BOARD_SKINS = [
-    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
-    { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',    color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
-    { id: 'sb_pin',      name: 'Sapin Nordique',  tag: 'Vert forêt & sangles or',  rarity: 'common',    shape: 'twin',    color: [0.14, 0.36, 0.24], accent: [0.88, 0.72, 0.32], spec: 0.65, hex: '#245c3d' },
-    { id: 'sb_graphite', name: 'Graphite',        tag: 'Finition mate anthracite', rarity: 'common',    shape: 'twin',    color: [0.24, 0.26, 0.30], accent: [0.36, 0.72, 0.96], spec: 0.70, hex: '#3d424d' },
-    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',   rarity: 'rare',      shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
-    { id: 'sb_corail',   name: 'Corail Swallow',  tag: 'Queue fendue corail',      rarity: 'rare',      shape: 'swallow', color: [0.94, 0.42, 0.32], accent: [0.14, 0.18, 0.26], spec: 0.78, hex: '#f06b52' },
-    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
-    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
-    { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'carve',   color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
-    { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',  color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
-    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
-    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
+    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin', color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
+    { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',       color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
+    { id: 'sb_pin',      name: 'Sapin Nordique',  tag: 'Vert forêt & sangles or',  rarity: 'common',    shape: 'twin',       color: [0.14, 0.36, 0.24], accent: [0.88, 0.72, 0.32], spec: 0.65, hex: '#245c3d' },
+    { id: 'sb_graphite', name: 'Graphite',        tag: 'Finition mate anthracite', rarity: 'common',    shape: 'twin',       color: [0.24, 0.26, 0.30], accent: [0.36, 0.72, 0.96], spec: 0.70, hex: '#3d424d' },
+    { id: 'sb_brique',   name: 'Terracotta Twin', tag: 'Rouge argile & sangles',   rarity: 'common',    shape: 'park',       color: [0.78, 0.30, 0.22], accent: [0.94, 0.88, 0.76], spec: 0.66, hex: '#c74d38' },
+    { id: 'sb_marine',   name: 'Océan Profond',   tag: 'Bleu nuit & blanc',        rarity: 'common',    shape: 'twin',       color: [0.12, 0.22, 0.42], accent: [0.88, 0.94, 0.98], spec: 0.68, hex: '#1f386b' },
+    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',   rarity: 'rare',      shape: 'swallow',    color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
+    { id: 'sb_corail',   name: 'Corail Swallow',  tag: 'Queue fendue corail',      rarity: 'rare',      shape: 'swallow',    color: [0.94, 0.42, 0.32], accent: [0.14, 0.18, 0.26], spec: 0.78, hex: '#f06b52' },
+    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',      color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
+    { id: 'sb_park_g',   name: 'Street Rail',     tag: 'Twin freestyle asymétrique',rarity: 'rare',     shape: 'park',       color: [0.92, 0.64, 0.14], accent: [0.14, 0.16, 0.20], spec: 0.78, hex: '#eba324' },
+    { id: 'sb_fish',     name: 'Powder Fish',     tag: 'Spade large hors-piste',   rarity: 'rare',      shape: 'pow_fish',   color: [0.14, 0.48, 0.56], accent: [0.96, 0.78, 0.34], spec: 0.80, hex: '#247a8f' },
+    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'pow_fish',   color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
+    { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'alpine_pro', color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
+    { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',     color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
+    { id: 'sb_neon_p',   name: 'Park Ultraviolet',tag: 'Freestyle violet & cyan',  rarity: 'epic',      shape: 'park',       color: [0.46, 0.16, 0.78], accent: [0.20, 0.92, 0.94], spec: 0.88, hex: '#7529c7' },
+    { id: 'sb_cedre',    name: 'Cèdre Japonais',  tag: 'Swallowtail bois gravé',   rarity: 'epic',      shape: 'swallow',    color: [0.48, 0.24, 0.14], accent: [0.92, 0.26, 0.22], spec: 0.74, hex: '#7a3d24' },
+    { id: 'sb_slalom',   name: 'Slalom Pro',      tag: 'Lame alpine compétition',  rarity: 'epic',      shape: 'alpine_pro', color: [0.88, 0.18, 0.22], accent: [0.96, 0.96, 0.98], spec: 0.94, hex: '#e02e38' },
+    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',     color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
+    { id: 'sb_obsid',    name: 'Obsidienne',      tag: 'Carve noir & reflets rubis',rarity: 'legendary',shape: 'alpine_pro', color: [0.08, 0.09, 0.12], accent: [0.92, 0.16, 0.28], spec: 1.00, hex: '#14171f' },
+    { id: 'sb_kintsugi', name: 'Kintsugi',        tag: 'Laque noire & veines or',  rarity: 'legendary', shape: 'pow_fish',   color: [0.12, 0.13, 0.16], accent: [0.96, 0.80, 0.26], spec: 0.96, hex: '#1f2129' },
+    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',     color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' },
+    { id: 'sb_photon',   name: 'Photon Émeraude', tag: 'Rails laser vert & titane',rarity: 'mythic',    shape: 'plasma',     color: [0.10, 0.86, 0.56], accent: [0.88, 0.98, 0.28], spec: 1.00, hex: '#1adb8f' }
   ];
 
-  // 12 Tenues / Personnages 3D (1 starter + 11 skins à débloquer en caisse)
+  // 24 Tenues / Personnages 3D (1 starter + 23 skins à débloquer en caisse)
   const CHAR_SKINS = [
-    { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue classique',        rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
-    { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',   rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
-    { id: 'alpin_vert',   name: 'Chasseur Alpin',   tag: 'Veste sapin & ardoise',  rarity: 'common',    model: 'classic',   jacket: [0.16, 0.42, 0.28], pants: [0.16, 0.18, 0.20], helmet: [0.22, 0.26, 0.24], goggles: [0.92, 0.62, 0.18], hex: '#296b47' },
-    { id: 'alpin_neige',  name: 'Camo Neige',       tag: 'Tenue polaire blanche',  rarity: 'common',    model: 'classic',   jacket: [0.90, 0.93, 0.97], pants: [0.76, 0.80, 0.86], helmet: [0.94, 0.96, 0.99], goggles: [0.18, 0.52, 0.88], hex: '#e5edf7' },
-    { id: 'sherpa',       name: 'Explorateur',      tag: 'Bonnet, piolet & sac',   rarity: 'rare',      model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
-    { id: 'guide_glace',  name: 'Guide Glacier',    tag: 'Bonnet bleu & bivouac',  rarity: 'rare',      model: 'sherpa',    jacket: [0.86, 0.56, 0.16], pants: [0.16, 0.20, 0.28], helmet: [0.18, 0.48, 0.82], goggles: [0.14, 0.18, 0.24], hex: '#db8f29' },
-    { id: 'pilote',       name: 'Pilote',           tag: 'Visière & jetpack',      rarity: 'rare',      model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
-    { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',    rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
-    { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',     rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
-    { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas', rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
-    { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',   rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
-    { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée', rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
+    { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue freeride classique', rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
+    { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',     rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
+    { id: 'alpin_vert',   name: 'Chasseur Alpin',   tag: 'Veste sapin & ardoise',    rarity: 'common',    model: 'classic',   jacket: [0.16, 0.42, 0.28], pants: [0.16, 0.18, 0.20], helmet: [0.22, 0.26, 0.24], goggles: [0.92, 0.62, 0.18], hex: '#296b47' },
+    { id: 'alpin_neige',  name: 'Camo Neige',       tag: 'Tenue polaire blanche',    rarity: 'common',    model: 'classic',   jacket: [0.90, 0.93, 0.97], pants: [0.76, 0.80, 0.86], helmet: [0.94, 0.96, 0.99], goggles: [0.18, 0.52, 0.88], hex: '#e5edf7' },
+    { id: 'park_orange',  name: 'Freestyler',       tag: 'Anorak ample & casque audio', rarity: 'common', model: 'park',      jacket: [0.94, 0.48, 0.16], pants: [0.18, 0.20, 0.24], helmet: [0.16, 0.18, 0.22], goggles: [0.22, 0.78, 0.92], hex: '#f07a29' },
+    { id: 'park_menthe',  name: 'Park Menthe',      tag: 'Hoodie oversize & écharpe',rarity: 'common',    model: 'park',      jacket: [0.24, 0.78, 0.64], pants: [0.15, 0.17, 0.22], helmet: [0.92, 0.94, 0.96], goggles: [0.94, 0.32, 0.48], hex: '#3dc7a3' },
+    { id: 'sherpa',       name: 'Explorateur',      tag: 'Bonnet, piolet & sac',     rarity: 'rare',      model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
+    { id: 'guide_glace',  name: 'Guide Glacier',    tag: 'Bonnet bleu & bivouac',    rarity: 'rare',      model: 'sherpa',    jacket: [0.86, 0.56, 0.16], pants: [0.16, 0.20, 0.28], helmet: [0.18, 0.48, 0.82], goggles: [0.14, 0.18, 0.24], hex: '#db8f29' },
+    { id: 'pilote',       name: 'Pilote',           tag: 'Visière & jetpack',        rarity: 'rare',      model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
+    { id: 'racer_rouge',  name: 'Coureur Coupe',    tag: 'Combinaison aéro & intégral', rarity: 'rare',   model: 'racing',    jacket: [0.86, 0.14, 0.20], pants: [0.14, 0.15, 0.19], helmet: [0.94, 0.96, 0.98], goggles: [0.14, 0.18, 0.24], hex: '#db2433' },
+    { id: 'racer_bleu',   name: 'Flèche Bleue',     tag: 'Combi vitesse & dorsale',  rarity: 'rare',      model: 'racing',    jacket: [0.14, 0.38, 0.84], pants: [0.12, 0.16, 0.26], helmet: [0.14, 0.38, 0.84], goggles: [0.96, 0.72, 0.16], hex: '#2461d6' },
+    { id: 'park_violet',  name: 'Street Rider',     tag: 'Hoodie mauve & casque',    rarity: 'rare',      model: 'park',      jacket: [0.48, 0.24, 0.76], pants: [0.13, 0.14, 0.18], helmet: [0.16, 0.16, 0.20], goggles: [0.96, 0.82, 0.24], hex: '#7a3dc2' },
+    { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',      rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
+    { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',       rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
+    { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas',   rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
+    { id: 'viking',       name: 'Vikings des Neiges',tag: 'Casque à cornes & bouclier',rarity: 'epic',     model: 'viking',    jacket: [0.36, 0.24, 0.16], pants: [0.18, 0.15, 0.13], helmet: [0.58, 0.62, 0.68], goggles: [0.84, 0.62, 0.24], hex: '#5c3d29' },
+    { id: 'ninja_ombre',  name: 'Shinobi',          tag: 'Cagoule, écharpe & katana',rarity: 'epic',      model: 'ninja',     jacket: [0.11, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.11, 0.12, 0.16], goggles: [0.88, 0.18, 0.24], hex: '#1c1f29' },
+    { id: 'cyber_cyan',   name: 'Cyber Runner',     tag: 'Visière LED & colonne néon',rarity: 'epic',     model: 'cyber',     jacket: [0.14, 0.18, 0.26], pants: [0.10, 0.12, 0.18], helmet: [0.12, 0.15, 0.22], goggles: [0.16, 0.94, 0.98], hex: '#242e42' },
+    { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',     rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
+    { id: 'cosmo_mars',   name: 'Pionnier Mars',    tag: 'Scaphandre cuivre & or',   rarity: 'legendary', model: 'astronaut', jacket: [0.82, 0.36, 0.16], pants: [0.24, 0.22, 0.24], helmet: [0.94, 0.94, 0.96], goggles: [0.98, 0.78, 0.22], hex: '#d15c29' },
+    { id: 'viking_or',    name: 'Jarl Boréal',      tag: 'Armure acier & cape loup', rarity: 'legendary', model: 'viking',    jacket: [0.20, 0.28, 0.36], pants: [0.14, 0.16, 0.20], helmet: [0.82, 0.86, 0.92], goggles: [0.96, 0.76, 0.24], hex: '#33475c' },
+    { id: 'cyber_plasma', name: 'Synthwave 2099',   tag: 'Armure néon magenta',      rarity: 'legendary', model: 'cyber',     jacket: [0.22, 0.12, 0.34], pants: [0.11, 0.09, 0.16], helmet: [0.16, 0.10, 0.24], goggles: [0.98, 0.24, 0.78], hex: '#381f57' },
+    { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée',   rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' },
+    { id: 'empereur_or',  name: 'Empereur Solaire', tag: 'Couronne rubis & cape or', rarity: 'mythic',    model: 'king',      jacket: [0.58, 0.12, 0.18], pants: [0.14, 0.10, 0.14], helmet: [0.94, 0.76, 0.22], goggles: [0.98, 0.84, 0.30], hex: '#941f2e' }
   ];
 
   // Pool global de tous les items droppables en caisse (hors 3 starters offerts)

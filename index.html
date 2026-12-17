@@ -3992,17 +3992,20 @@ const AlpineShaders = (() => {
     precision highp float;
     layout(location = 0) in vec3 aPos;
     layout(location = 1) in vec3 aNormal;
+    layout(location = 2) in vec3 aTint;
     uniform mat4 uModel;
     uniform mat4 uViewProj;
     uniform mat4 uLightViewProj;
     out vec3 vWorldPos;
     out vec3 vNormal;
     out vec4 vLightPos;
+    out vec3 vTint;
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWorldPos = wp.xyz;
       vNormal = normalize(mat3(uModel) * aNormal);
       vLightPos = uLightViewProj * wp;
+      vTint = aTint;
       gl_Position = uViewProj * wp;
     }
   `.trimStart();
@@ -4012,6 +4015,7 @@ const AlpineShaders = (() => {
     in vec3 vWorldPos;
     in vec3 vNormal;
     in vec4 vLightPos;
+    in vec3 vTint;
 
     uniform vec3 uCamPos;
     uniform vec3 uSunDir;
@@ -4043,7 +4047,8 @@ const AlpineShaders = (() => {
       float fresnel = f0 * f0 * f0;
       float spec = pow(max(dot(N, H), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
 
-      vec3 color = uPartColor * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
+      vec3 baseCol = uPartColor * vTint;
+      vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
       fragColor = vec4(color, 1.0);
@@ -4855,74 +4860,147 @@ const AlpineMeshes = (() => {
 // === src/skier.js ===
 /* src/skier.js — Detailed articulated freeride skier with rich 3D skins, skis, bindings, boots & expressive animations */
 const AlpineSkier = (() => {
-  // Smooth tapered capsule/cylinder mesh (stride 6: pos3 + norm3)
-  function makeLimbMesh(rxBottom, rzBottom, rxTop, rzTop, yBottom, yTop, segs = 10) {
-    const verts = [];
-    const indices = [];
+  // Stride 9: x, y, z, nx, ny, nz, tr, tg, tb (per-vertex tint for rich multi-tone 3D skins)
+  const W = [1, 1, 1];
 
+  function pushV(verts, x, y, z, nx, ny, nz, t = W) {
+    verts.push(x, y, z, nx, ny, nz, t[0], t[1], t[2]);
+  }
+
+  function tintMesh(m, r, g, b) {
+    const out = new Float32Array(m.vertices);
+    for (let i = 0; i < out.length; i += 9) {
+      out[i + 6] *= r; out[i + 7] *= g; out[i + 8] *= b;
+    }
+    return { vertices: out, indices: m.indices };
+  }
+
+  function makeLimbMesh(rxB, rzB, rxT, rzT, yB, yT, segs = 14, t = W) {
+    const verts = [], indices = [];
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
-      const nx = ca, nz = sa;
-      verts.push(ca * rxBottom, yBottom, sa * rzBottom, nx, -0.15, nz);
-      verts.push(ca * rxTop, yTop, sa * rzTop, nx, 0.15, nz);
+      pushV(verts, ca * rxB, yB, sa * rzB, ca, -0.14, sa, t);
+      pushV(verts, ca * rxT, yT, sa * rzT, ca,  0.14, sa, t);
     }
-
     for (let i = 0; i < segs; i++) {
       const b = i * 2;
       indices.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
     }
-
-    const botCenter = verts.length / 6;
-    verts.push(0, yBottom - 0.02, 0, 0, -1, 0);
-    const botRingStart = verts.length / 6;
+    const botCenter = verts.length / 9;
+    pushV(verts, 0, yB - 0.018, 0, 0, -1, 0, t);
+    const botStart = verts.length / 9;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      verts.push(Math.cos(a) * rxBottom, yBottom, Math.sin(a) * rzBottom, 0, -1, 0);
+      pushV(verts, Math.cos(a) * rxB, yB, Math.sin(a) * rzB, 0, -1, 0, t);
     }
-    for (let i = 0; i < segs; i++) {
-      indices.push(botCenter, botRingStart + i, botRingStart + i + 1);
-    }
+    for (let i = 0; i < segs; i++) indices.push(botCenter, botStart + i, botStart + i + 1);
 
-    const topCenter = verts.length / 6;
-    verts.push(0, yTop + 0.02, 0, 0, 1, 0);
-    const topRingStart = verts.length / 6;
+    const topCenter = verts.length / 9;
+    pushV(verts, 0, yT + 0.018, 0, 0, 1, 0, t);
+    const topStart = verts.length / 9;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      verts.push(Math.cos(a) * rxTop, yTop, Math.sin(a) * rzTop, 0, 1, 0);
+      pushV(verts, Math.cos(a) * rxT, yT, Math.sin(a) * rzT, 0, 1, 0, t);
     }
-    for (let i = 0; i < segs; i++) {
-      indices.push(topCenter, topRingStart + i + 1, topRingStart + i);
-    }
-
+    for (let i = 0; i < segs; i++) indices.push(topCenter, topStart + i + 1, topStart + i);
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
-  function makeDomeMesh(rx, ry, rz, oy = 0, rings = 8, slices = 12) {
-    const verts = [];
-    const indices = [];
+  function makeDomeMesh(rx, ry, rz, oy = 0, rings = 10, slices = 16, t = W) {
+    const verts = [], indices = [];
     for (let r = 0; r <= rings; r++) {
-      const v = r / rings;
-      const phi = v * Math.PI;
+      const phi = (r / rings) * Math.PI;
       const sp = Math.sin(phi), cp = Math.cos(phi);
       for (let s = 0; s <= slices; s++) {
         const theta = (s / slices) * Math.PI * 2;
-        const ct = Math.cos(theta), st = Math.sin(theta);
-        const nx = sp * ct, ny = cp, nz = sp * st;
-        verts.push(nx * rx, ny * ry + oy, nz * rz, nx, ny, nz);
+        const nx = sp * Math.cos(theta), ny = cp, nz = sp * Math.sin(theta);
+        pushV(verts, nx * rx, ny * ry + oy, nz * rz, nx, ny, nz, t);
       }
     }
     for (let r = 0; r < rings; r++) {
       for (let s = 0; s < slices; s++) {
-        const a = r * (slices + 1) + s;
-        const b = a + slices + 1;
+        const a = r * (slices + 1) + s, b = a + slices + 1;
         indices.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
-  function makeBoxMesh(cx, cy, cz, sx, sy, sz) {
+  function makeCapsule(rx, rz, y0, y1, segs = 14, t = W) {
+    const domeR = Math.min(rx, rz) * 0.85;
+    return mergeMeshes([
+      makeLimbMesh(rx, rz, rx, rz, y0, y1, segs, t),
+      makeDomeMesh(rx, domeR, rz, y1, 5, segs, t),
+      makeDomeMesh(rx, domeR, rz, y0, 5, segs, t)
+    ]);
+  }
+
+  function makeTorus(R, r, segsR = 18, segsr = 8, t = W) {
+    const verts = [], indices = [];
+    for (let i = 0; i <= segsR; i++) {
+      const u = (i / segsR) * Math.PI * 2;
+      const cu = Math.cos(u), su = Math.sin(u);
+      for (let j = 0; j <= segsr; j++) {
+        const v = (j / segsr) * Math.PI * 2;
+        const cv = Math.cos(v), sv = Math.sin(v);
+        const x = (R + r * cv) * cu, z = (R + r * cv) * su, y = r * sv;
+        pushV(verts, x, y, z, cv * cu, sv, cv * su, t);
+      }
+    }
+    for (let i = 0; i < segsR; i++) {
+      for (let j = 0; j < segsr; j++) {
+        const a = i * (segsr + 1) + j, b = a + segsr + 1;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  function makeCone(rx, rz, y0, y1, segs = 12, t = W) {
+    return makeLimbMesh(rx, rz, 0.004, 0.004, y0, y1, segs, t);
+  }
+
+  // Smooth chamfered/beveled box (eliminates harsh cubic edges)
+  function makeBevelBox(cx, cy, cz, sx, sy, sz, bev = 0.012, t = W) {
+    const b = Math.min(bev, sx * 0.35, sy * 0.35, sz * 0.35);
+    if (b <= 0.001) return makeBoxMesh(cx, cy, cz, sx, sy, sz, t);
+    const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+    const ix = hx - b, iy = hy - b, iz = hz - b;
+    const verts = [], indices = [];
+    const quad = (p0, p1, p2, p3, nx, ny, nz) => {
+      const k = verts.length / 9;
+      pushV(verts, p0[0]+cx, p0[1]+cy, p0[2]+cz, nx, ny, nz, t);
+      pushV(verts, p1[0]+cx, p1[1]+cy, p1[2]+cz, nx, ny, nz, t);
+      pushV(verts, p2[0]+cx, p2[1]+cy, p2[2]+cz, nx, ny, nz, t);
+      pushV(verts, p3[0]+cx, p3[1]+cy, p3[2]+cz, nx, ny, nz, t);
+      indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    // 6 main faces
+    quad([-ix,-iy, hz],[ ix,-iy, hz],[ ix, iy, hz],[-ix, iy, hz], 0, 0, 1);
+    quad([ ix,-iy,-hz],[-ix,-iy,-hz],[-ix, iy,-hz],[ ix, iy,-hz], 0, 0,-1);
+    quad([-hx,-iy,-iz],[-hx,-iy, iz],[-hx, iy, iz],[-hx, iy,-iz],-1, 0, 0);
+    quad([ hx,-iy, iz],[ hx,-iy,-iz],[ hx, iy,-iz],[ hx, iy, iz], 1, 0, 0);
+    quad([-ix, hy, iz],[ ix, hy, iz],[ ix, hy,-iz],[-ix, hy,-iz], 0, 1, 0);
+    quad([-ix,-hy,-iz],[ ix,-hy,-iz],[ ix,-hy, iz],[-ix,-hy, iz], 0,-1, 0);
+    // 12 bevel edges
+    const inv2 = 0.7071;
+    quad([-ix, iy, hz],[ ix, iy, hz],[ ix, hy, iz],[-ix, hy, iz], 0, inv2, inv2);
+    quad([ ix, iy,-hz],[-ix, iy,-hz],[-ix, hy,-iz],[ ix, hy,-iz], 0, inv2,-inv2);
+    quad([-hx, iy,-iz],[-hx, iy, iz],[-ix, hy, iz],[-ix, hy,-iz],-inv2, inv2, 0);
+    quad([ hx, iy, iz],[ hx, iy,-iz],[ ix, hy,-iz],[ ix, hy, iz], inv2, inv2, 0);
+    quad([ ix,-iy, hz],[-ix,-iy, hz],[-ix,-hy, iz],[ ix,-hy, iz], 0,-inv2, inv2);
+    quad([-ix,-iy,-hz],[ ix,-iy,-hz],[ ix,-hy,-iz],[-ix,-hy,-iz], 0,-inv2,-inv2);
+    quad([-hx,-iy, iz],[-hx,-iy,-iz],[-ix,-hy,-iz],[-ix,-hy, iz],-inv2,-inv2, 0);
+    quad([ hx,-iy,-iz],[ hx,-iy, iz],[ ix,-hy, iz],[ ix,-hy,-iz], inv2,-inv2, 0);
+    quad([ hx,-iy, iz],[ hx, iy, iz],[ ix, iy, hz],[ ix,-iy, hz], inv2, 0, inv2);
+    quad([-ix,-iy, hz],[-ix, iy, hz],[-hx, iy, iz],[-hx,-iy, iz],-inv2, 0, inv2);
+    quad([ ix,-iy,-hz],[ ix, iy,-hz],[ hx, iy,-iz],[ hx,-iy,-iz], inv2, 0,-inv2);
+    quad([-hx,-iy,-iz],[-hx, iy,-iz],[-ix, iy,-hz],[-ix,-iy,-hz],-inv2, 0,-inv2);
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+  }
+
+  function makeBoxMesh(cx, cy, cz, sx, sy, sz, t = W) {
     const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
     const faces = [
       { n: [0, 0, 1],  pts: [[-hx,-hy, hz],[ hx,-hy, hz],[ hx, hy, hz],[-hx, hy, hz]] },
@@ -4934,8 +5012,8 @@ const AlpineSkier = (() => {
     ];
     const verts = [], indices = [];
     for (const f of faces) {
-      const b = verts.length / 6;
-      for (const p of f.pts) verts.push(p[0] + cx, p[1] + cy, p[2] + cz, f.n[0], f.n[1], f.n[2]);
+      const b = verts.length / 9;
+      for (const p of f.pts) pushV(verts, p[0] + cx, p[1] + cy, p[2] + cz, f.n[0], f.n[1], f.n[2], t);
       indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
@@ -4952,14 +5030,14 @@ const AlpineSkier = (() => {
       for (let i = 0; i < m.indices.length; i++) indices[io + i] = m.indices[i] + vBase;
       vo += m.vertices.length;
       io += m.indices.length;
-      vBase += m.vertices.length / 6;
+      vBase += m.vertices.length / 9;
     }
     return { vertices: verts, indices };
   }
 
   function translateMesh(m, dx, dy, dz) {
     const out = new Float32Array(m.vertices);
-    for (let i = 0; i < out.length; i += 6) {
+    for (let i = 0; i < out.length; i += 9) {
       out[i] += dx; out[i + 1] += dy; out[i + 2] += dz;
     }
     return { vertices: out, indices: m.indices };
@@ -4967,7 +5045,7 @@ const AlpineSkier = (() => {
 
   function rotMeshZ(m, a) {
     const c = Math.cos(a), sn = Math.sin(a), out = new Float32Array(m.vertices);
-    for (let i = 0; i < out.length; i += 6) {
+    for (let i = 0; i < out.length; i += 9) {
       const x = out[i], y = out[i + 1], nx = out[i + 3], ny = out[i + 4];
       out[i] = x * c - y * sn; out[i + 1] = x * sn + y * c;
       out[i + 3] = nx * c - ny * sn; out[i + 4] = nx * sn + ny * c;
@@ -4977,12 +5055,73 @@ const AlpineSkier = (() => {
 
   function rotMeshX(m, a) {
     const c = Math.cos(a), sn = Math.sin(a), out = new Float32Array(m.vertices);
-    for (let i = 0; i < out.length; i += 6) {
+    for (let i = 0; i < out.length; i += 9) {
       const y = out[i + 1], z = out[i + 2], ny = out[i + 4], nz = out[i + 5];
       out[i + 1] = y * c - z * sn; out[i + 2] = y * sn + z * c;
       out[i + 4] = ny * c - nz * sn; out[i + 5] = ny * sn + nz * c;
     }
     return { vertices: out, indices: m.indices };
+  }
+
+  function rotMeshY(m, a) {
+    const c = Math.cos(a), sn = Math.sin(a), out = new Float32Array(m.vertices);
+    for (let i = 0; i < out.length; i += 9) {
+      const x = out[i], z = out[i + 2], nx = out[i + 3], nz = out[i + 5];
+      out[i] = x * c + z * sn; out[i + 2] = -x * sn + z * c;
+      out[i + 3] = nx * c + nz * sn; out[i + 5] = -nx * sn + nz * c;
+    }
+    return { vertices: out, indices: m.indices };
+  }
+
+  // Smoothly subdivided beveled plank with metallic steel edges & beveled top-sheet
+  function makeSculptedPlank(segs, th = 0.022) {
+    // Subdivide profile for smooth rocker curves
+    const pts = [];
+    for (let i = 0; i < segs.length - 1; i++) {
+      const a = segs[i], b = segs[i + 1];
+      const sub = 2;
+      for (let k = 0; k < sub; k++) {
+        const u = k / sub;
+        pts.push({ z: a.z + (b.z - a.z) * u, y: a.y + (b.y - a.y) * u, w: a.w + (b.w - a.w) * u });
+      }
+    }
+    pts.push(segs[segs.length - 1]);
+
+    const verts = [], indices = [];
+    const topT = [1.0, 1.0, 1.0];
+    const bevelT = [0.88, 0.90, 0.93];
+    const edgeT = [1.18, 1.22, 1.28]; // metallic steel edge pop
+    const baseT = [0.22, 0.24, 0.28]; // P-tex sintered base
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const awi = a.w * 0.72, bwi = b.w * 0.72;
+      const ayb = a.y - th * 0.35, byb = b.y - th * 0.35;
+      const ay0 = a.y - th, by0 = b.y - th;
+      const dz = b.z - a.z, dy = b.y - a.y;
+      const len = Math.hypot(dz, dy) || 1;
+      const ny = -dz / len, nz = dy / len;
+      const nFlipY = ny < 0 ? -ny : ny, nFlipZ = ny < 0 ? -nz : nz;
+
+      const addQ = (p0, p1, p2, p3, nx, ny2, nz2, tc) => {
+        const k = verts.length / 9;
+        pushV(verts, p0[0], p0[1], p0[2], nx, ny2, nz2, tc);
+        pushV(verts, p1[0], p1[1], p1[2], nx, ny2, nz2, tc);
+        pushV(verts, p2[0], p2[1], p2[2], nx, ny2, nz2, tc);
+        pushV(verts, p3[0], p3[1], p3[2], nx, ny2, nz2, tc);
+        indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      };
+      // Crowned top deck
+      addQ([-awi, a.y, a.z], [awi, a.y, a.z], [bwi, b.y, b.z], [-bwi, b.y, b.z], 0, nFlipY, nFlipZ, topT);
+      // Left & right beveled top rails
+      addQ([-a.w, ayb, a.z], [-awi, a.y, a.z], [-bwi, b.y, b.z], [-b.w, byb, b.z], -0.5, 0.86, 0, bevelT);
+      addQ([awi, a.y, a.z], [a.w, ayb, a.z], [b.w, byb, b.z], [bwi, b.y, b.z], 0.5, 0.86, 0, bevelT);
+      // Metallic steel sidewalls
+      addQ([-b.w, by0, b.z], [-a.w, ay0, a.z], [-a.w, ayb, a.z], [-b.w, byb, b.z], -1, 0, 0, edgeT);
+      addQ([a.w, ay0, a.z], [b.w, by0, b.z], [b.w, byb, b.z], [a.w, ayb, a.z], 1, 0, 0, edgeT);
+      // Sintered dark base
+      addQ([-b.w, by0, b.z], [b.w, by0, b.z], [a.w, ay0, a.z], [-a.w, ay0, a.z], 0, -1, 0, baseT);
+    }
+    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
   function makeSkiMesh(shape = 'classic') {
@@ -5002,6 +5141,21 @@ const AlpineSkier = (() => {
         { z:  0.00, y: 0.020, w: 0.045 }, { z: -0.54, y: 0.020, w: 0.056 }, { z: -0.92, y: 0.042, w: 0.052 },
         { z: -1.18, y: 0.105, w: 0.028 }
       ],
+      park: [
+        { z:  1.02, y: 0.140, w: 0.052 }, { z:  0.80, y: 0.042, w: 0.072 }, { z:  0.44, y: 0.020, w: 0.066 },
+        { z:  0.00, y: 0.018, w: 0.062 }, { z: -0.44, y: 0.020, w: 0.066 }, { z: -0.80, y: 0.042, w: 0.072 },
+        { z: -1.02, y: 0.140, w: 0.052 }
+      ],
+      exped: [
+        { z:  0.98, y: 0.095, w: 0.048 }, { z:  0.76, y: 0.030, w: 0.070 }, { z:  0.44, y: 0.020, w: 0.072 },
+        { z:  0.00, y: 0.018, w: 0.065 }, { z: -0.56, y: 0.022, w: 0.076 }, { z: -0.88, y: 0.058, w: 0.074 },
+        { z: -1.12, y: 0.148, w: 0.042 }
+      ],
+      carve_pro: [
+        { z:  1.00, y: 0.045, w: 0.046 }, { z:  0.78, y: 0.022, w: 0.058 }, { z:  0.42, y: 0.020, w: 0.052 },
+        { z:  0.00, y: 0.019, w: 0.044 }, { z: -0.52, y: 0.020, w: 0.060 }, { z: -0.92, y: 0.046, w: 0.056 },
+        { z: -1.20, y: 0.115, w: 0.026 }
+      ],
       winged: [
         { z:  1.00, y: 0.100, w: 0.052 }, { z:  0.76, y: 0.028, w: 0.075 }, { z:  0.40, y: 0.022, w: 0.070 },
         { z:  0.00, y: 0.020, w: 0.062 }, { z: -0.58, y: 0.022, w: 0.082 }, { z: -0.90, y: 0.062, w: 0.072 },
@@ -5013,74 +5167,76 @@ const AlpineSkier = (() => {
         { z: -1.20, y: 0.180, w: 0.032 }
       ]
     };
-    const segs = profiles[shape] || profiles.classic;
-    const verts = [], indices = [];
-    const th = shape === 'fat' ? 0.026 : 0.022;
-    for (let i = 0; i < segs.length - 1; i++) {
-      const a = segs[i], b = segs[i + 1];
-      const faces = [
-        { n: [0, 1, 0], pts: [[-a.w, a.y, a.z], [a.w, a.y, a.z], [b.w, b.y, b.z], [-b.w, b.y, b.z]] },
-        { n: [0,-1, 0], pts: [[-b.w, b.y - th, b.z], [b.w, b.y - th, b.z], [a.w, a.y - th, a.z], [-a.w, a.y - th, a.z]] },
-        { n: [-1, 0, 0], pts: [[-b.w, b.y - th, b.z], [-a.w, a.y - th, a.z], [-a.w, a.y, a.z], [-b.w, b.y, b.z]] },
-        { n: [ 1, 0, 0], pts: [[a.w, a.y - th, a.z], [b.w, b.y - th, b.z], [b.w, b.y, b.z], [a.w, a.y, a.z]] }
-      ];
-      for (const f of faces) {
-        const base = verts.length / 6;
-        for (const pt of f.pts) verts.push(pt[0], pt[1], pt[2], f.n[0], f.n[1], f.n[2]);
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    }
-    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+    return makeSculptedPlank(profiles[shape] || profiles.classic, shape === 'fat' ? 0.026 : 0.022);
   }
 
   function makeSkiAccentMesh(shape) {
-    // Detailed 3D alpine binding (mounting plate + front toe piece + rear heel piece + side rail trim)
+    const dark = [0.48, 0.50, 0.54], metal = [1.22, 1.25, 1.30];
     const baseBinding = [
-      makeBoxMesh(0, 0.029, 0.0,  0.088, 0.016, 0.42),  // binding riser plate
-      makeBoxMesh(0, 0.045, -0.17, 0.076, 0.032, 0.09), // front toe jaw
-      makeBoxMesh(0, 0.052,  0.17, 0.072, 0.044, 0.11), // rear heel tower
-      makeBoxMesh(-0.048, 0.034, 0.12, 0.010, 0.014, 0.12), // left ski brake arm
-      makeBoxMesh( 0.048, 0.034, 0.12, 0.010, 0.014, 0.12)  // right ski brake arm
+      makeBevelBox(0, 0.027, 0.0, 0.084, 0.015, 0.44, 0.005, dark),
+      makeBevelBox(0, 0.043, -0.17, 0.072, 0.032, 0.095, 0.009, W),
+      makeBevelBox(0, 0.048, -0.21, 0.052, 0.018, 0.035, 0.006, metal),
+      makeBevelBox(0, 0.050,  0.17, 0.070, 0.046, 0.115, 0.010, W),
+      makeBevelBox(0, 0.064,  0.22, 0.048, 0.020, 0.050, 0.006, metal),
+      makeCapsule(0.006, 0.006, -0.06, 0.06, 6, metal),
+      translateMesh(rotMeshX(makeCapsule(0.005, 0.005, -0.06, 0.06, 6, metal), Math.PI * 0.5), -0.046, 0.033, 0.12),
+      translateMesh(rotMeshX(makeCapsule(0.005, 0.005, -0.06, 0.06, 6, metal), Math.PI * 0.5),  0.046, 0.033, 0.12)
     ];
     if (shape === 'fat') {
       return mergeMeshes([
         ...baseBinding,
-        makeBoxMesh(0, 0.032, 0.0, 0.145, 0.018, 0.44),
-        makeBoxMesh(0, 0.034, -0.74, 0.165, 0.014, 0.16),
-        makeBoxMesh(0, 0.034,  0.72, 0.155, 0.014, 0.14)
+        makeBevelBox(0, 0.029, 0.0, 0.145, 0.012, 0.46, 0.004, dark),
+        makeBevelBox(0, 0.028, -0.70, 0.145, 0.008, 0.22, 0.004, W),
+        makeBevelBox(0, 0.028,  0.68, 0.140, 0.008, 0.20, 0.004, W)
       ]);
     }
-    if (shape === 'race') {
+    if (shape === 'race' || shape === 'carve_pro') {
       return mergeMeshes([
         ...baseBinding,
-        makeBoxMesh(0, 0.034, 0.02, 0.074, 0.026, 0.62),
-        makeBoxMesh(0, 0.028, -0.84, 0.088, 0.012, 0.22),
-        makeBoxMesh(-0.042, 0.026, -0.10, 0.010, 0.010, 1.35),
-        makeBoxMesh( 0.042, 0.026, -0.10, 0.010, 0.010, 1.35)
+        makeBevelBox(0, 0.032, 0.02, 0.068, 0.022, 0.66, 0.006, dark),
+        makeBevelBox(0, 0.025, -0.45, 0.032, 0.008, 0.92, 0.003, W),
+        makeBevelBox(0, 0.026, -0.92, 0.068, 0.009, 0.22, 0.004, metal)
+      ]);
+    }
+    if (shape === 'park') {
+      return mergeMeshes([
+        ...baseBinding,
+        makeBevelBox(0, 0.025, -0.62, 0.102, 0.008, 0.22, 0.004, W),
+        makeBevelBox(0, 0.025,  0.62, 0.102, 0.008, 0.22, 0.004, W),
+        makeBevelBox(0, 0.025,  0.0,  0.095, 0.007, 0.18, 0.003, W)
+      ]);
+    }
+    if (shape === 'exped') {
+      return mergeMeshes([
+        ...baseBinding,
+        makeBevelBox(0, 0.025, -0.58, 0.112, 0.009, 0.34, 0.004, W),
+        makeBevelBox(0, 0.025,  0.66, 0.108, 0.009, 0.20, 0.004, metal),
+        makeBevelBox(0, 0.028, -0.92, 0.088, 0.010, 0.16, 0.004, metal)
       ]);
     }
     if (shape === 'winged') {
       return mergeMeshes([
         ...baseBinding,
-        makeBoxMesh(0, 0.036, 0, 0.10, 0.024, 0.50),
-        rotMeshZ(makeBoxMesh(-0.09, 0.058, 0.52, 0.016, 0.10, 0.42), 0.48),
-        rotMeshZ(makeBoxMesh( 0.09, 0.058, 0.52, 0.016, 0.10, 0.42), -0.48),
-        rotMeshZ(makeBoxMesh(-0.07, 0.044, -0.66, 0.014, 0.065, 0.28), 0.35),
-        rotMeshZ(makeBoxMesh( 0.07, 0.044, -0.66, 0.014, 0.065, 0.28), -0.35)
+        makeBevelBox(0, 0.032, 0, 0.096, 0.018, 0.52, 0.005, W),
+        rotMeshZ(makeBevelBox(-0.088, 0.056, 0.50, 0.014, 0.095, 0.44, 0.005, W), 0.48),
+        rotMeshZ(makeBevelBox( 0.088, 0.056, 0.50, 0.014, 0.095, 0.44, 0.005, W), -0.48),
+        rotMeshZ(makeBevelBox(-0.068, 0.042, -0.66, 0.012, 0.062, 0.28, 0.004, metal), 0.35),
+        rotMeshZ(makeBevelBox( 0.068, 0.042, -0.66, 0.012, 0.062, 0.28, 0.004, metal), -0.35)
       ]);
     }
     if (shape === 'plasma') {
+      const glow = [1.4, 1.4, 1.4];
       return mergeMeshes([
         ...baseBinding,
-        makeBoxMesh(-0.074, 0.036, -0.05, 0.018, 0.024, 1.54),
-        makeBoxMesh( 0.074, 0.036, -0.05, 0.018, 0.024, 1.54),
-        makeBoxMesh(0, 0.046, 0.60, 0.125, 0.056, 0.26),
-        makeBoxMesh(0, 0.040, -0.78, 0.105, 0.028, 0.24)
+        makeBevelBox(-0.072, 0.034, -0.05, 0.016, 0.020, 1.56, 0.005, glow),
+        makeBevelBox( 0.072, 0.034, -0.05, 0.016, 0.020, 1.56, 0.005, glow),
+        makeBevelBox(0, 0.042, 0.62, 0.115, 0.042, 0.26, 0.010, W),
+        makeBevelBox(0, 0.038, -0.78, 0.095, 0.022, 0.24, 0.006, glow)
       ]);
     }
     return mergeMeshes([
       ...baseBinding,
-      makeBoxMesh(0, 0.026, -0.70, 0.096, 0.010, 0.14)
+      makeBevelBox(0, 0.025, -0.68, 0.094, 0.008, 0.22, 0.004, W)
     ]);
   }
 
@@ -5091,15 +5247,30 @@ const AlpineSkier = (() => {
         { z:  0.00, y: 0.018, w: 0.132 }, { z: -0.42, y: 0.020, w: 0.148 }, { z: -0.68, y: 0.036, w: 0.155 },
         { z: -0.84, y: 0.115, w: 0.115 }
       ],
+      park: [
+        { z:  0.82, y: 0.128, w: 0.124 }, { z:  0.64, y: 0.040, w: 0.158 }, { z:  0.38, y: 0.020, w: 0.146 },
+        { z:  0.00, y: 0.018, w: 0.134 }, { z: -0.38, y: 0.020, w: 0.146 }, { z: -0.64, y: 0.040, w: 0.158 },
+        { z: -0.82, y: 0.128, w: 0.124 }
+      ],
       swallow: [
         { z:  0.80, y: 0.085, w: 0.125 }, { z:  0.62, y: 0.030, w: 0.158 }, { z:  0.34, y: 0.020, w: 0.154 },
         { z:  0.00, y: 0.018, w: 0.146 }, { z: -0.44, y: 0.022, w: 0.168 }, { z: -0.74, y: 0.056, w: 0.174 },
         { z: -0.94, y: 0.155, w: 0.118 }
       ],
+      pow_fish: [
+        { z:  0.76, y: 0.080, w: 0.118 }, { z:  0.56, y: 0.028, w: 0.162 }, { z:  0.28, y: 0.020, w: 0.166 },
+        { z:  0.00, y: 0.018, w: 0.158 }, { z: -0.42, y: 0.024, w: 0.184 }, { z: -0.74, y: 0.068, w: 0.178 },
+        { z: -0.96, y: 0.168, w: 0.102 }
+      ],
       carve: [
         { z:  0.86, y: 0.045, w: 0.126 }, { z:  0.66, y: 0.022, w: 0.136 }, { z:  0.36, y: 0.020, w: 0.128 },
         { z:  0.00, y: 0.018, w: 0.116 }, { z: -0.42, y: 0.020, w: 0.132 }, { z: -0.74, y: 0.038, w: 0.136 },
         { z: -0.94, y: 0.105, w: 0.086 }
+      ],
+      alpine_pro: [
+        { z:  0.88, y: 0.042, w: 0.112 }, { z:  0.66, y: 0.022, w: 0.128 }, { z:  0.36, y: 0.020, w: 0.120 },
+        { z:  0.00, y: 0.018, w: 0.106 }, { z: -0.44, y: 0.020, w: 0.126 }, { z: -0.76, y: 0.042, w: 0.128 },
+        { z: -0.98, y: 0.118, w: 0.072 }
       ],
       winged: [
         { z:  0.86, y: 0.110, w: 0.118 }, { z:  0.66, y: 0.034, w: 0.162 }, { z:  0.36, y: 0.020, w: 0.150 },
@@ -5112,90 +5283,96 @@ const AlpineSkier = (() => {
         { z: -0.94, y: 0.150, w: 0.095 }
       ]
     };
-    const segs = profiles[shape] || profiles.twin;
-    const verts = [], indices = [];
-    const th = 0.022;
-    for (let i = 0; i < segs.length - 1; i++) {
-      const a = segs[i], b = segs[i + 1];
-      const faces = [
-        { n: [0, 1, 0], pts: [[-a.w, a.y, a.z], [a.w, a.y, a.z], [b.w, b.y, b.z], [-b.w, b.y, b.z]] },
-        { n: [0,-1, 0], pts: [[-b.w, b.y - th, b.z], [b.w, b.y - th, b.z], [a.w, a.y - th, a.z], [-a.w, a.y - th, a.z]] },
-        { n: [-1, 0, 0], pts: [[-b.w, b.y - th, b.z], [-a.w, a.y - th, a.z], [-a.w, a.y, a.z], [-b.w, b.y, b.z]] },
-        { n: [ 1, 0, 0], pts: [[a.w, a.y - th, a.z], [b.w, b.y - th, b.z], [b.w, b.y, b.z], [a.w, a.y, a.z]] }
-      ];
-      for (const f of faces) {
-        const base = verts.length / 6;
-        for (const pt of f.pts) verts.push(pt[0], pt[1], pt[2], f.n[0], f.n[1], f.n[2]);
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    }
-    return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
+    return makeSculptedPlank(profiles[shape] || profiles.twin, 0.022);
   }
 
   function makeBoardAccentMesh(shape) {
-    // Dual angled snowboard bindings (baseplates + ankle straps + highbacks)
-    const bindings = [
-      makeBoxMesh(0, 0.032, -0.25, 0.25, 0.020, 0.13), // front binding base
-      makeBoxMesh(-0.11, 0.105, -0.25, 0.026, 0.145, 0.11), // front highback
-      makeBoxMesh(0.01, 0.085, -0.25, 0.18, 0.030, 0.055), // front strap
-      makeBoxMesh(0, 0.032,  0.25, 0.25, 0.020, 0.13), // rear binding base
-      makeBoxMesh(-0.11, 0.105,  0.25, 0.026, 0.145, 0.11), // rear highback
-      makeBoxMesh(0.01, 0.085,  0.25, 0.18, 0.030, 0.055)  // rear strap
+    const metal = [1.22, 1.25, 1.30], pad = [0.45, 0.48, 0.52];
+    const mkBind = (z) => [
+      makeBevelBox(0, 0.030, z, 0.245, 0.018, 0.135, 0.006, pad),
+      makeBevelBox(-0.108, 0.102, z, 0.024, 0.145, 0.112, 0.008, W),
+      makeBevelBox(-0.114, 0.160, z, 0.022, 0.022, 0.090, 0.006, metal),
+      makeBevelBox(0.012, 0.084, z - 0.018, 0.175, 0.026, 0.052, 0.008, W),
+      makeBevelBox(0.050, 0.062, z + 0.038, 0.125, 0.018, 0.032, 0.005, pad)
     ];
+    const bindings = [...mkBind(-0.25), ...mkBind(0.25)];
     if (shape === 'swallow') {
       return mergeMeshes([
         ...bindings,
-        makeBoxMesh(0, 0.034, -0.58, 0.24, 0.012, 0.20),
-        makeBoxMesh(-0.085, 0.042, 0.72, 0.06, 0.022, 0.22), // swallowtail left prong
-        makeBoxMesh( 0.085, 0.042, 0.72, 0.06, 0.022, 0.22)  // swallowtail right prong
+        makeBevelBox(0, 0.032, -0.58, 0.23, 0.010, 0.22, 0.004, W),
+        makeBevelBox(-0.086, 0.042, 0.72, 0.056, 0.020, 0.22, 0.006, W),
+        makeBevelBox( 0.086, 0.042, 0.72, 0.056, 0.020, 0.22, 0.006, W)
       ]);
     }
-    if (shape === 'carve') {
+    if (shape === 'pow_fish') {
       return mergeMeshes([
         ...bindings,
-        makeBoxMesh(0, 0.028, -0.05, 0.065, 0.014, 1.42), // carbon spine
-        makeBoxMesh(-0.125, 0.026, -0.05, 0.012, 0.012, 1.32),
-        makeBoxMesh( 0.125, 0.026, -0.05, 0.012, 0.012, 1.32)
+        makeBevelBox(0, 0.028, -0.02, 0.012, 0.010, 1.56, 0.003, metal),
+        makeBevelBox(0, 0.030, -0.64, 0.24, 0.012, 0.24, 0.005, W),
+        makeBevelBox(0, 0.030,  0.62, 0.20, 0.012, 0.18, 0.005, W)
+      ]);
+    }
+    if (shape === 'carve' || shape === 'alpine_pro') {
+      return mergeMeshes([
+        ...bindings,
+        makeBevelBox(0, 0.027, -0.05, 0.062, 0.012, 1.44, 0.004, W),
+        makeBevelBox(-0.116, 0.026, -0.05, 0.012, 0.010, 1.32, 0.003, metal),
+        makeBevelBox( 0.116, 0.026, -0.05, 0.012, 0.010, 1.32, 0.003, metal)
+      ]);
+    }
+    if (shape === 'park') {
+      return mergeMeshes([
+        ...bindings,
+        makeBevelBox(0, 0.026, -0.56, 0.22, 0.009, 0.18, 0.004, W),
+        makeBevelBox(0, 0.026,  0.56, 0.22, 0.009, 0.18, 0.004, W),
+        makeBevelBox(0, 0.026,  0.00, 0.18, 0.008, 0.16, 0.003, W)
       ]);
     }
     if (shape === 'winged') {
       return mergeMeshes([
         ...bindings,
-        rotMeshZ(makeBoxMesh(-0.165, 0.055, 0.44, 0.018, 0.105, 0.42), 0.48),
-        rotMeshZ(makeBoxMesh( 0.165, 0.055, 0.44, 0.018, 0.105, 0.42), -0.48),
-        makeBoxMesh(0, 0.032, -0.58, 0.18, 0.018, 0.22)
+        rotMeshZ(makeBevelBox(-0.165, 0.055, 0.44, 0.016, 0.102, 0.42, 0.005, W), 0.48),
+        rotMeshZ(makeBevelBox( 0.165, 0.055, 0.44, 0.016, 0.102, 0.42, 0.005, W), -0.48),
+        makeBevelBox(0, 0.030, -0.58, 0.18, 0.014, 0.22, 0.005, W)
       ]);
     }
     if (shape === 'plasma') {
+      const glow = [1.4, 1.4, 1.4];
       return mergeMeshes([
         ...bindings,
-        makeBoxMesh(-0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
-        makeBoxMesh( 0.145, 0.034, -0.02, 0.020, 0.024, 1.36),
-        makeBoxMesh(0, 0.040, -0.64, 0.16, 0.030, 0.20),
-        makeBoxMesh(0, 0.040,  0.60, 0.16, 0.030, 0.20)
+        makeBevelBox(-0.142, 0.032, -0.02, 0.018, 0.020, 1.38, 0.005, glow),
+        makeBevelBox( 0.142, 0.032, -0.02, 0.018, 0.020, 1.38, 0.005, glow),
+        makeBevelBox(0, 0.038, -0.64, 0.16, 0.024, 0.20, 0.006, glow),
+        makeBevelBox(0, 0.038,  0.60, 0.16, 0.024, 0.20, 0.006, glow)
       ]);
     }
     return mergeMeshes([
       ...bindings,
-      makeBoxMesh(0, 0.026, -0.56, 0.21, 0.010, 0.16),
-      makeBoxMesh(0, 0.026,  0.56, 0.21, 0.010, 0.16)
+      makeBevelBox(0, 0.026, -0.56, 0.21, 0.009, 0.16, 0.004, W),
+      makeBevelBox(0, 0.026,  0.56, 0.21, 0.009, 0.16, 0.004, W)
     ]);
   }
 
   function makePoleMesh() {
+    const dark = [0.22, 0.24, 0.28], strap = [0.16, 0.18, 0.22];
     return mergeMeshes([
-      makeLimbMesh(0.010, 0.010, 0.012, 0.012, -1.04, 0.06, 6), // shaft
-      makeLimbMesh(0.020, 0.022, 0.022, 0.024, -0.04, 0.12, 6), // ergonomic grip
-      makeLimbMesh(0.052, 0.052, 0.046, 0.046, -0.94, -0.92, 8) // powder snow basket
+      makeLimbMesh(0.010, 0.010, 0.012, 0.012, -1.04, 0.06, 8, W),
+      makeCapsule(0.021, 0.023, -0.04, 0.11, 10, dark),
+      makeTorus(0.028, 0.005, 10, 6, strap),
+      makeLimbMesh(0.054, 0.054, 0.046, 0.046, -0.94, -0.92, 12, dark),
+      makeCone(0.010, 0.010, -1.06, -1.02, 8, [1.2, 1.2, 1.2])
     ]);
   }
 
   function makeBootShinMesh() {
+    const dark = [0.24, 0.26, 0.30], buckle = [1.18, 1.20, 1.24];
     return mergeMeshes([
-      makeLimbMesh(0.066, 0.076, 0.074, 0.082, -0.34, 0.02, 10), // lower leg + cuff
-      makeBoxMesh(0, -0.365, -0.055, 0.118, 0.105, 0.255),       // rigid ski boot shell
-      makeBoxMesh(0, -0.26,  -0.075, 0.095, 0.032, 0.035),       // upper boot buckle
-      makeBoxMesh(0, -0.32,  -0.085, 0.098, 0.028, 0.035)        // lower boot buckle
+      makeLimbMesh(0.068, 0.078, 0.078, 0.086, -0.34, 0.02, 14, W),
+      makeBevelBox(0, -0.362, -0.055, 0.118, 0.100, 0.255, 0.024, W),
+      makeBevelBox(0, -0.405, -0.055, 0.122, 0.022, 0.260, 0.006, dark),
+      makeBevelBox(0, -0.255, -0.076, 0.098, 0.024, 0.030, 0.006, buckle),
+      makeBevelBox(0, -0.315, -0.086, 0.100, 0.022, 0.030, 0.006, buckle),
+      makeBevelBox(0, -0.18,  -0.010, 0.132, 0.036, 0.155, 0.010, dark)
     ]);
   }
 
@@ -5223,48 +5400,69 @@ const AlpineSkier = (() => {
     const poleCol    = [0.76, 0.80, 0.85];
     const lampCol    = [0.95, 0.96, 0.98];
 
+    const beltMetal = [1.22, 1.24, 1.28], darkTrim = [0.22, 0.24, 0.28], panelShade = [0.82, 0.84, 0.88];
     const root     = createNode('pelvis',    mergeMeshes([
-      makeLimbMesh(0.18, 0.13, 0.19, 0.13, -0.09, 0.11),
-      makeBoxMesh(0, 0.08, 0, 0.39, 0.045, 0.28) // alpine waist belt
+      makeLimbMesh(0.175, 0.125, 0.188, 0.130, -0.09, 0.11, 16, W),
+      makeTorus(0.156, 0.022, 18, 8, darkTrim),
+      makeBevelBox(0, 0.078, -0.135, 0.068, 0.042, 0.022, 0.006, beltMetal)
     ]), pantsCol, 0.14);
-    const torso    = createNode('torso',     makeLimbMesh(0.18, 0.12, 0.215, 0.135, 0.0, 0.50), jacketCol, 0.18);
+    const torso    = createNode('torso',     mergeMeshes([
+      makeLimbMesh(0.178, 0.118, 0.218, 0.136, 0.0, 0.50, 16, W),
+      makeDomeMesh(0.088, 0.065, 0.055, 0.44, 6, 10, panelShade), // shoulder contour
+      makeBevelBox(-0.14, 0.26, -0.01, 0.095, 0.36, 0.18, 0.025, panelShade), // sculpted side panel L
+      makeBevelBox( 0.14, 0.26, -0.01, 0.095, 0.36, 0.18, 0.025, panelShade)  // sculpted side panel R
+    ]), jacketCol, 0.18);
     const collar   = createNode('collar',    mergeMeshes([
-      makeLimbMesh(0.215, 0.135, 0.15, 0.11, 0.41, 0.54),
-      makeBoxMesh(0, 0.25, -0.132, 0.032, 0.44, 0.018), // front jacket zip storm-flap
-      makeBoxMesh(-0.11, 0.33, -0.125, 0.075, 0.065, 0.018), // chest pocket
-      makeBoxMesh( 0.11, 0.33, -0.125, 0.075, 0.065, 0.018)
-    ]), trimCol, 0.20);
+      makeLimbMesh(0.212, 0.132, 0.150, 0.110, 0.41, 0.54, 16, W),
+      makeTorus(0.138, 0.024, 16, 8, W),
+      makeBevelBox(0, 0.25, -0.130, 0.028, 0.43, 0.018, 0.006, beltMetal), // waterproof zip
+      makeBevelBox(-0.105, 0.33, -0.124, 0.072, 0.060, 0.016, 0.005, W),  // chest pocket L
+      makeBevelBox( 0.105, 0.33, -0.124, 0.072, 0.060, 0.016, 0.005, W)   // chest pocket R
+    ]), trimCol, 0.22);
     const backpack = createNode('backpack',  mergeMeshes([
-      makeDomeMesh(0.15, 0.21, 0.10, 0.28),
-      makeBoxMesh(0, 0.36, 0.09, 0.22, 0.04, 0.04), // top compression strap
-      makeBoxMesh(0, 0.18, 0.09, 0.24, 0.04, 0.04)  // lower compression strap
-    ]), packCol, 0.16);
+      makeDomeMesh(0.155, 0.215, 0.105, 0.28, 10, 14, W),
+      makeBevelBox(0, 0.35, 0.09, 0.22, 0.032, 0.036, 0.008, darkTrim),
+      makeBevelBox(0, 0.19, 0.09, 0.24, 0.032, 0.036, 0.008, darkTrim),
+      makeBevelBox(0, 0.28, 0.16, 0.14, 0.14, 0.03, 0.010, panelShade)
+    ]), packCol, 0.18);
     const head     = createNode('head',      mergeMeshes([
-      makeDomeMesh(0.138, 0.148, 0.148, 0.13),
-      makeBoxMesh(0, 0.18, -0.125, 0.17, 0.022, 0.065) // subtle helmet visor lip
-    ]), helmetCol, 0.55);
+      makeDomeMesh(0.140, 0.150, 0.150, 0.13, 12, 18, W),
+      makeBevelBox(0, 0.175, -0.125, 0.165, 0.020, 0.062, 0.007, panelShade),
+      makeBevelBox(-0.045, 0.268, -0.02, 0.026, 0.012, 0.10, 0.004, darkTrim), // vent L
+      makeBevelBox( 0.045, 0.268, -0.02, 0.026, 0.012, 0.10, 0.004, darkTrim)  // vent R
+    ]), helmetCol, 0.58);
     const goggles  = createNode('goggles',   mergeMeshes([
-      makeDomeMesh(0.118, 0.056, 0.062, 0.135),
-      makeBoxMesh(0, 0.135, 0.08, 0.275, 0.038, 0.14) // wrap-around goggle strap
-    ]), goggleCol, 0.95);
+      makeDomeMesh(0.118, 0.056, 0.060, 0.135, 8, 14, [1.18, 1.18, 1.22]), // reflective lens
+      translateMesh(rotMeshX(makeTorus(0.142, 0.018, 18, 8, darkTrim), 0.0), 0, 0.135, 0.105) // wrap strap
+    ]), goggleCol, 0.96);
     const headlamp = createNode('headlamp',  mergeMeshes([
-      makeBoxMesh(0, 0.205, -0.142, 0.072, 0.044, 0.040), // headlamp housing
-      makeDomeMesh(0.022, 0.022, 0.016, 0.205, 6, 8)
-    ]), lampCol, 0.90);
+      makeBevelBox(0, 0.205, -0.142, 0.068, 0.040, 0.036, 0.010, darkTrim),
+      makeDomeMesh(0.021, 0.021, 0.015, 0.205, 8, 10, [1.4, 1.4, 1.4])
+    ]), lampCol, 0.92);
 
-    const lUpperArm = createNode('lUpperArm', makeLimbMesh(0.062, 0.062, 0.074, 0.074, -0.27, 0.02), jacketCol, 0.16);
-    const lForearm  = createNode('lForearm',  makeLimbMesh(0.048, 0.048, 0.058, 0.058, -0.25, 0.02), gloveCol, 0.24);
-    const lPole     = createNode('lPole',     makePoleMesh(), poleCol, 0.80);
+    const cuffT = [0.28, 0.30, 0.34], palmT = [0.82, 0.84, 0.88];
+    const mkArm = () => mergeMeshes([
+      makeLimbMesh(0.062, 0.062, 0.075, 0.075, -0.27, 0.02, 14, W),
+      makeDomeMesh(0.074, 0.055, 0.074, 0.01, 6, 12, panelShade)
+    ]);
+    const mkFore = () => mergeMeshes([
+      makeLimbMesh(0.046, 0.046, 0.058, 0.058, -0.22, 0.02, 14, W),
+      makeCapsule(0.056, 0.058, -0.21, -0.16, 12, cuffT), // glove gauntlet cuff
+      makeDomeMesh(0.048, 0.052, 0.054, -0.25, 8, 12, palmT) // padded ski glove
+    ]);
+    const lUpperArm = createNode('lUpperArm', mkArm(), jacketCol, 0.18);
+    const lForearm  = createNode('lForearm',  mkFore(), gloveCol, 0.26);
+    const lPole     = createNode('lPole',     makePoleMesh(), poleCol, 0.82);
 
-    const rUpperArm = createNode('rUpperArm', makeLimbMesh(0.062, 0.062, 0.074, 0.074, -0.27, 0.02), jacketCol, 0.16);
-    const rForearm  = createNode('rForearm',  makeLimbMesh(0.048, 0.048, 0.058, 0.058, -0.25, 0.02), gloveCol, 0.24);
-    const rPole     = createNode('rPole',     makePoleMesh(), poleCol, 0.80);
+    const rUpperArm = createNode('rUpperArm', mkArm(), jacketCol, 0.18);
+    const rForearm  = createNode('rForearm',  mkFore(), gloveCol, 0.26);
+    const rPole     = createNode('rPole',     makePoleMesh(), poleCol, 0.82);
 
-    const lThigh = createNode('lThigh', makeLimbMesh(0.076, 0.082, 0.092, 0.096, -0.39, 0.02), pantsCol, 0.14);
+    const lThigh = createNode('lThigh', makeLimbMesh(0.076, 0.082, 0.094, 0.098, -0.39, 0.02, 14, W), pantsCol, 0.14);
     const lShin  = createNode('lShin',  makeBootShinMesh(), bootCol, 0.46);
     const lSki   = createNode('lSki',   makeSkiMesh(), skiCol, 0.65);
 
-    const rThigh = createNode('rThigh', makeLimbMesh(0.076, 0.082, 0.092, 0.096, -0.39, 0.02), pantsCol, 0.14);
+    const rThigh = createNode('rThigh', makeLimbMesh(0.076, 0.082, 0.094, 0.098, -0.39, 0.02, 14, W), pantsCol, 0.14);
     const rShin  = createNode('rShin',  makeBootShinMesh(), bootCol, 0.46);
     const rSki   = createNode('rSki',   makeSkiMesh(), skiCol, 0.65);
 
@@ -5313,89 +5511,159 @@ const AlpineSkier = (() => {
     board.children.push(boardAcc);
     root.children.push(board);
 
-    // Rich 3D Character Accessories (toggled per character skin)
-    // 1. Explorateur (knitted beanie cuff + pom-pom + expedition pack with rolled mat & ice-axe)
+    // ===== 11 SCULPTED 3D CHARACTER ARCHETYPES =====
+    const goldT = [1.0, 0.82, 0.28], silverT = [0.85, 0.88, 0.94], woodT = [0.55, 0.34, 0.18], furT = [0.88, 0.86, 0.82];
+    const crimsonT = [0.85, 0.16, 0.22], cyanGlow = [0.25, 1.35, 1.45], flameGlow = [1.4, 0.75, 0.2];
+
+    // 1. Explorateur (knitted beanie cuff + pom-pom + expedition pack with sleeping roll & ice-axe)
     const accPom = createNode('accPom', mergeMeshes([
-      makeDomeMesh(0.058, 0.058, 0.058, 0.295, 6, 8),
-      makeLimbMesh(0.148, 0.155, 0.146, 0.152, 0.15, 0.20, 12) // beanie folded cuff
+      makeDomeMesh(0.058, 0.058, 0.058, 0.295, 8, 12, W),
+      translateMesh(makeTorus(0.136, 0.028, 18, 8, [0.90, 0.92, 0.95]), 0, 0.175, 0)
     ]), [0.94, 0.96, 0.99], 0.14);
     const accRoll = createNode('accRoll', mergeMeshes([
-      makeBoxMesh(0, 0.27, 0.19, 0.34, 0.40, 0.18),
-      translateMesh(rotMeshZ(makeLimbMesh(0.075, 0.075, 0.075, 0.075, -0.23, 0.23, 8), Math.PI * 0.5), 0, 0.50, 0.20), // top sleeping roll
-      rotMeshZ(makeBoxMesh(0.02, 0.26, 0.30, 0.028, 0.66, 0.022), 0.48), // ice-axe shaft
-      rotMeshZ(makeBoxMesh(-0.15, 0.52, 0.30, 0.19, 0.032, 0.026), 0.48) // ice-axe pick
-    ]), [0.78, 0.56, 0.26], 0.18);
+      makeBevelBox(0, 0.27, 0.18, 0.33, 0.38, 0.17, 0.04, W),
+      translateMesh(rotMeshZ(makeCapsule(0.075, 0.075, -0.21, 0.21, 12, [0.32, 0.56, 0.44]), Math.PI * 0.5), 0, 0.49, 0.19),
+      rotMeshZ(makeCapsule(0.014, 0.012, -0.32, 0.32, 8, silverT), 0.48),
+      translateMesh(rotMeshZ(makeBevelBox(0, 0.30, 0.29, 0.19, 0.028, 0.024, 0.006, silverT), 0.48), -0.14, 0.23, 0)
+    ]), [0.78, 0.56, 0.26], 0.22);
     accRoll.localPos = [0, 0.02, 0.02];
 
-    // 2. Pilote (aero dorsal helmet fin + chin guard + twin thruster jetpack with angled wings)
+    // 2. Pilote (aero dorsal helmet fin + chin guard + twin-turbine jetpack with glowing rings & swept wings)
     const accPilotHead = createNode('accPilotHead', mergeMeshes([
-      makeBoxMesh(0, 0.24, 0.02, 0.032, 0.12, 0.25),
-      makeBoxMesh(0, 0.07, -0.125, 0.18, 0.055, 0.07) // aero chin-bar
-    ]), [0.95, 0.50, 0.14], 0.72);
+      makeBevelBox(0, 0.235, 0.02, 0.028, 0.105, 0.23, 0.010, W),
+      makeBevelBox(0, 0.068, -0.125, 0.175, 0.052, 0.065, 0.016, darkTrim)
+    ]), [0.95, 0.50, 0.14], 0.78);
     const accPilotPack = createNode('accPilotPack', mergeMeshes([
-      makeBoxMesh(0, 0.28, 0.17, 0.28, 0.36, 0.13),
-      makeLimbMesh(0.048, 0.048, 0.062, 0.062, 0.02, 0.22, 8),
-      translateMesh(makeLimbMesh(0.048, 0.048, 0.062, 0.062, 0.02, 0.22, 8), -0.095, 0.04, 0.21), // left thruster
-      translateMesh(makeLimbMesh(0.048, 0.048, 0.062, 0.062, 0.02, 0.22, 8),  0.095, 0.04, 0.21), // right thruster
-      rotMeshZ(makeBoxMesh(-0.25, 0.31, 0.20, 0.28, 0.028, 0.24), 0.32),
-      rotMeshZ(makeBoxMesh( 0.25, 0.31, 0.20, 0.28, 0.028, 0.24), -0.32)
-    ]), [0.20, 0.23, 0.28], 0.68);
+      makeBevelBox(0, 0.28, 0.165, 0.27, 0.35, 0.12, 0.03, W),
+      translateMesh(makeLimbMesh(0.050, 0.050, 0.062, 0.062, 0.02, 0.22, 12, silverT), -0.095, 0.04, 0.20),
+      translateMesh(makeLimbMesh(0.050, 0.050, 0.062, 0.062, 0.02, 0.22, 12, silverT),  0.095, 0.04, 0.20),
+      translateMesh(makeTorus(0.045, 0.010, 14, 6, flameGlow), -0.095, 0.03, 0.20),
+      translateMesh(makeTorus(0.045, 0.010, 14, 6, flameGlow),  0.095, 0.03, 0.20),
+      rotMeshZ(makeBevelBox(-0.25, 0.31, 0.19, 0.28, 0.026, 0.22, 0.008, W), 0.32),
+      rotMeshZ(makeBevelBox( 0.25, 0.31, 0.19, 0.28, 0.026, 0.22, 0.008, W), -0.32)
+    ]), [0.20, 0.23, 0.28], 0.72);
 
-    // 3. Ronin Samouraï (kabuto helmet brim + neck guard + gold kuwagata crest + layered pauldrons + twin katanas with tsuba guards)
+    // 3. Ronin Samouraï (curved kabuto + crescent horns + menpo mask + layered sode pauldrons + twin katanas)
     const accKabuto = createNode('accKabuto', mergeMeshes([
-      makeBoxMesh(0, 0.11, 0.04, 0.34, 0.045, 0.31),
-      makeBoxMesh(0, 0.05, 0.14, 0.28, 0.09, 0.045), // shikoro neck guard
-      rotMeshZ(makeBoxMesh(-0.10, 0.28, -0.11, 0.032, 0.22, 0.025), 0.54),
-      rotMeshZ(makeBoxMesh( 0.10, 0.28, -0.11, 0.032, 0.22, 0.025), -0.54),
-      makeDomeMesh(0.035, 0.035, 0.025, 0.20, 6, 8) // central crest emblem
+      makeBevelBox(0, 0.11, 0.04, 0.34, 0.038, 0.31, 0.012, darkTrim),
+      makeBevelBox(0, 0.05, 0.14, 0.28, 0.085, 0.042, 0.012, darkTrim),
+      translateMesh(rotMeshZ(makeCone(0.024, 0.018, 0, 0.23, 10, goldT), 0.54), -0.08, 0.19, -0.11),
+      translateMesh(rotMeshZ(makeCone(0.024, 0.018, 0, 0.23, 10, goldT), -0.54),  0.08, 0.19, -0.11),
+      makeDomeMesh(0.034, 0.034, 0.022, 0.20, 8, 12, goldT),
+      makeBevelBox(0, 0.06, -0.135, 0.14, 0.055, 0.04, 0.014, crimsonT) // menpo mask
     ]), [0.94, 0.76, 0.24], 0.92);
     const accKatanas = createNode('accKatanas', mergeMeshes([
-      rotMeshZ(makeBoxMesh(0, 0.28, 0.18, 0.035, 1.02, 0.024), 0.58),
-      rotMeshZ(makeBoxMesh(0, 0.28, 0.21, 0.035, 1.02, 0.024), -0.58),
-      rotMeshZ(makeBoxMesh(-0.24, 0.53, 0.18, 0.095, 0.022, 0.065), 0.58), // left tsuba guard
-      rotMeshZ(makeBoxMesh( 0.24, 0.53, 0.21, 0.095, 0.022, 0.065), -0.58), // right tsuba guard
-      makeBoxMesh(-0.27, 0.42, 0, 0.15, 0.13, 0.24), // lamellar pauldrons
-      makeBoxMesh( 0.27, 0.42, 0, 0.15, 0.13, 0.24),
-      makeBoxMesh(-0.28, 0.34, 0, 0.14, 0.06, 0.22),
-      makeBoxMesh( 0.28, 0.34, 0, 0.14, 0.06, 0.22)
+      rotMeshZ(makeCapsule(0.016, 0.012, -0.46, 0.52, 8, darkTrim), 0.58),
+      rotMeshZ(makeCapsule(0.016, 0.012, -0.46, 0.52, 8, darkTrim), -0.58),
+      translateMesh(rotMeshZ(makeLimbMesh(0.042, 0.032, 0.042, 0.032, -0.01, 0.01, 10, goldT), 0.58), -0.22, 0.50, 0.18),
+      translateMesh(rotMeshZ(makeLimbMesh(0.042, 0.032, 0.042, 0.032, -0.01, 0.01, 10, goldT), -0.58),  0.22, 0.50, 0.21),
+      makeBevelBox(-0.27, 0.42, 0, 0.14, 0.11, 0.22, 0.022, W),
+      makeBevelBox( 0.27, 0.42, 0, 0.14, 0.11, 0.22, 0.022, W),
+      makeBevelBox(-0.28, 0.34, 0, 0.13, 0.055, 0.20, 0.014, goldT),
+      makeBevelBox( 0.28, 0.34, 0, 0.13, 0.055, 0.20, 0.014, goldT)
     ]), [0.16, 0.17, 0.20], 0.80);
 
-    // 4. Cosmonaute (EVA helmet + neck ring + gold curved visor + PLSS pack with twin O2 tanks, antenna & chest unit)
+    // 4. Cosmonaute (EVA bubble helmet + neck ring + gold visor + PLSS pack with twin O2 tanks & chest module)
     const accAstroHead = createNode('accAstroHead', mergeMeshes([
-      makeDomeMesh(0.168, 0.168, 0.168, 0.14, 8, 12),
-      makeLimbMesh(0.155, 0.155, 0.148, 0.148, 0.0, 0.045, 12) // metal neck ring
-    ]), [0.95, 0.97, 1.0], 0.78);
-    const accAstroVisor = createNode('accAstroVisor', makeDomeMesh(0.138, 0.098, 0.088, 0.145, 8, 10), [0.96, 0.74, 0.20], 1.0);
+      makeDomeMesh(0.168, 0.168, 0.168, 0.14, 10, 16, W),
+      translateMesh(makeTorus(0.148, 0.022, 18, 8, silverT), 0, 0.025, 0)
+    ]), [0.95, 0.97, 1.0], 0.80);
+    const accAstroVisor = createNode('accAstroVisor', makeDomeMesh(0.138, 0.098, 0.088, 0.145, 10, 14, [1.05, 0.95, 0.75]), [0.96, 0.74, 0.20], 1.0);
     accAstroVisor.localPos = [0, 0, -0.105];
     const accAstroPack = createNode('accAstroPack', mergeMeshes([
-      makeBoxMesh(0, 0.28, 0.20, 0.38, 0.48, 0.22),
-      translateMesh(makeLimbMesh(0.062, 0.062, 0.062, 0.062, 0.08, 0.46, 8), -0.11, 0, 0.30), // O2 tank L
-      translateMesh(makeLimbMesh(0.062, 0.062, 0.062, 0.062, 0.08, 0.46, 8),  0.11, 0, 0.30), // O2 tank R
-      makeBoxMesh(0.15, 0.64, 0.24, 0.022, 0.30, 0.022), // comms antenna
-      makeBoxMesh(0, 0.30, -0.155, 0.22, 0.16, 0.075)    // chest control module
-    ]), [0.92, 0.94, 0.98], 0.58);
+      makeBevelBox(0, 0.28, 0.19, 0.36, 0.46, 0.20, 0.04, W),
+      translateMesh(makeCapsule(0.060, 0.060, 0.10, 0.44, 12, silverT), -0.11, 0, 0.29),
+      translateMesh(makeCapsule(0.060, 0.060, 0.10, 0.44, 12, silverT),  0.11, 0, 0.29),
+      makeCapsule(0.010, 0.010, 0.48, 0.78, 8, silverT),
+      makeBevelBox(0, 0.30, -0.155, 0.20, 0.14, 0.065, 0.018, W),
+      makeDomeMesh(0.018, 0.018, 0.012, 0.32, 6, 8, cyanGlow)
+    ]), [0.92, 0.94, 0.98], 0.62);
 
-    // 5. Roi des Sommets (5-point sculpted crown + golden pauldrons + dynamically animated flowing crimson cape)
-    const accCrown = createNode('accCrown', mergeMeshes([
-      makeLimbMesh(0.142, 0.142, 0.150, 0.150, 0.21, 0.27, 10),
-      makeBoxMesh(-0.10, 0.315, -0.10, 0.04, 0.105, 0.04),
-      makeBoxMesh( 0.10, 0.315, -0.10, 0.04, 0.105, 0.04),
-      makeBoxMesh( 0.00, 0.340, -0.115, 0.048, 0.145, 0.048),
-      makeBoxMesh(-0.10, 0.305,  0.10, 0.04, 0.085, 0.04),
-      makeBoxMesh( 0.10, 0.305,  0.10, 0.04, 0.085, 0.04)
-    ]), [0.96, 0.78, 0.22], 0.98);
-    // Cape pivots from upper shoulders (0, 0.46, 0.13) so we can animate its billow in wind/speed!
+    // 5. Roi des Sommets (8-point sculpted golden crown with ruby/sapphire gems + ermine pauldrons + flowing cape)
+    const crownParts = [translateMesh(makeTorus(0.135, 0.022, 18, 8, W), 0, 0.24, 0)];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rx = Math.cos(a) * 0.132, rz = Math.sin(a) * 0.132;
+      const h = (i % 2 === 0) ? 0.12 : 0.08;
+      crownParts.push(translateMesh(makeCone(0.022, 0.022, 0, h, 8, W), rx, 0.25, rz));
+      crownParts.push(makeDomeMesh(0.016, 0.016, 0.016, 0.245, 6, 8, i % 2 === 0 ? [1.2, 0.2, 0.3] : [0.2, 0.7, 1.3]));
+    }
+    const accCrown = createNode('accCrown', mergeMeshes(crownParts), [0.96, 0.78, 0.22], 0.98);
     const accCape = createNode('accCape', mergeMeshes([
-      rotMeshX(makeBoxMesh(0, -0.40, 0.10, 0.48, 0.84, 0.032), 0.18),
-      makeBoxMesh(-0.25, 0.0, -0.13, 0.15, 0.10, 0.22),
-      makeBoxMesh( 0.25, 0.0, -0.13, 0.15, 0.10, 0.22)
-    ]), [0.68, 0.10, 0.16], 0.26);
+      rotMeshX(makeBevelBox(0, -0.40, 0.10, 0.48, 0.84, 0.028, 0.010, W), 0.18),
+      makeBevelBox(-0.25, 0.0, -0.12, 0.15, 0.095, 0.22, 0.026, goldT),
+      makeBevelBox( 0.25, 0.0, -0.12, 0.15, 0.095, 0.22, 0.026, goldT),
+      makeBevelBox(0, 0.02, 0.06, 0.40, 0.08, 0.12, 0.025, furT)
+    ]), [0.68, 0.10, 0.16], 0.28);
     accCape.localPos = [0, 0.45, 0.13];
 
-    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown]) {
+    // 6. Park / Freestyler (oversized beanie/hood + over-ear headphones + neck scarf)
+    const accParkHead = createNode('accParkHead', mergeMeshes([
+      makeDomeMesh(0.152, 0.155, 0.155, 0.145, 10, 14, W),
+      translateMesh(makeTorus(0.148, 0.016, 16, 8, darkTrim), 0, 0.15, 0.01),
+      makeCapsule(0.045, 0.045, 0.09, 0.16, 10, darkTrim), // earcup base
+      translateMesh(makeDomeMesh(0.028, 0.046, 0.046, 0.13, 8, 10, crimsonT), -0.148, 0, 0),
+      translateMesh(makeDomeMesh(0.028, 0.046, 0.046, 0.13, 8, 10, crimsonT),  0.148, 0, 0)
+    ]), [0.18, 0.20, 0.24], 0.35);
+    const accParkPack = createNode('accParkPack', mergeMeshes([
+      makeDomeMesh(0.16, 0.11, 0.12, 0.42, 8, 12, W), // baggy hood fold on back
+      translateMesh(makeTorus(0.165, 0.042, 16, 8, crimsonT), 0, 0.49, 0) // neck gaiter
+    ]), [0.16, 0.18, 0.22], 0.16);
+
+    // 7. Racing (full-face aero chin guard + dorsal aero speed hump + racing chest stripes)
+    const accRaceHead = createNode('accRaceHead', mergeMeshes([
+      makeBevelBox(0, 0.072, -0.125, 0.185, 0.068, 0.085, 0.022, W),
+      makeBevelBox(0, 0.15,  0.115, 0.14, 0.10, 0.14, 0.032, W), // rear aero tail
+      makeBevelBox(0, 0.26,  0.00, 0.045, 0.025, 0.22, 0.010, [1.2, 1.2, 1.2])
+    ]), [0.95, 0.96, 0.98], 0.85);
+    const accRacePack = createNode('accRacePack', mergeMeshes([
+      makeDomeMesh(0.12, 0.22, 0.085, 0.34, 8, 12, W), // aero spine protector
+      makeBevelBox(-0.07, 0.26, -0.126, 0.032, 0.42, 0.016, 0.005, [1.2, 1.2, 1.2]),
+      makeBevelBox( 0.07, 0.26, -0.126, 0.032, 0.42, 0.016, 0.005, [1.2, 1.2, 1.2])
+    ]), [0.14, 0.16, 0.20], 0.72);
+
+    // 8. Cyber Runner (armored LED visor + neon spine rig + shoulder nodes)
+    const accCyberHead = createNode('accCyberHead', mergeMeshes([
+      makeBevelBox(0, 0.135, -0.135, 0.23, 0.048, 0.055, 0.014, cyanGlow),
+      makeBevelBox(0, 0.24,  -0.02, 0.18, 0.032, 0.24, 0.012, darkTrim)
+    ]), [0.18, 0.92, 0.98], 0.98);
+    const accCyberPack = createNode('accCyberPack', mergeMeshes([
+      makeBevelBox(0, 0.26, 0.14, 0.12, 0.40, 0.075, 0.020, darkTrim),
+      makeCapsule(0.018, 0.018, 0.08, 0.44, 8, cyanGlow),
+      makeBevelBox(-0.23, 0.44, 0, 0.09, 0.05, 0.16, 0.016, cyanGlow),
+      makeBevelBox( 0.23, 0.44, 0, 0.09, 0.05, 0.16, 0.016, cyanGlow)
+    ]), [0.18, 0.92, 0.98], 0.95);
+
+    // 9. Viking (fur-lined shoulder mantle + curved horned Norse helmet + round bossed shield on back)
+    const accVikingHead = createNode('accVikingHead', mergeMeshes([
+      translateMesh(makeTorus(0.142, 0.018, 18, 8, silverT), 0, 0.14, 0),
+      translateMesh(rotMeshZ(makeCone(0.030, 0.028, 0, 0.19, 10, furT), 0.72), -0.12, 0.19, 0),
+      translateMesh(rotMeshZ(makeCone(0.030, 0.028, 0, 0.19, 10, furT), -0.72),  0.12, 0.19, 0),
+      makeBevelBox(0, 0.12, -0.138, 0.034, 0.075, 0.024, 0.008, silverT) // nasal guard
+    ]), [0.74, 0.78, 0.84], 0.65);
+    const accVikingPack = createNode('accVikingPack', mergeMeshes([
+      makeBevelBox(0, 0.44, 0.02, 0.50, 0.11, 0.24, 0.038, furT), // fur mantle
+      translateMesh(rotMeshX(makeLimbMesh(0.24, 0.24, 0.24, 0.24, -0.016, 0.016, 18, woodT), Math.PI * 0.5), 0, 0.26, 0.17), // round shield
+      translateMesh(rotMeshX(makeTorus(0.23, 0.018, 18, 8, silverT), Math.PI * 0.5), 0, 0.26, 0.17), // iron rim
+      makeDomeMesh(0.065, 0.065, 0.045, 0.26, 8, 12, silverT) // shield boss
+    ]), [0.68, 0.52, 0.36], 0.42);
+
+    // 10. Shinobi Ninja (wrapped hood & mask + flowing scarf + single back katana)
+    const accNinjaHead = createNode('accNinjaHead', mergeMeshes([
+      makeBevelBox(0, 0.07, -0.128, 0.18, 0.08, 0.065, 0.025, darkTrim), // face mask
+      translateMesh(makeTorus(0.140, 0.016, 18, 8, crimsonT), 0, 0.20, 0) // headband
+    ]), [0.14, 0.15, 0.18], 0.24);
+    const accNinjaPack = createNode('accNinjaPack', mergeMeshes([
+      translateMesh(makeTorus(0.160, 0.036, 16, 8, crimsonT), 0, 0.48, 0), // scarf collar
+      rotMeshZ(makeBevelBox(0.08, 0.36, 0.22, 0.065, 0.32, 0.020, 0.008, crimsonT), -0.35), // scarf tail
+      rotMeshZ(makeCapsule(0.016, 0.012, -0.44, 0.52, 8, darkTrim), 0.52), // single katana
+      translateMesh(rotMeshZ(makeLimbMesh(0.040, 0.030, 0.040, 0.030, -0.01, 0.01, 10, goldT), 0.52), -0.20, 0.48, 0.17)
+    ]), [0.14, 0.15, 0.18], 0.45);
+
+    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead]) {
       n.hidden = true; n.goProHide = true; head.children.push(n);
     }
-    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape]) {
+    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accParkPack, accRacePack, accCyberPack, accVikingPack, accNinjaPack]) {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
@@ -5411,9 +5679,11 @@ const AlpineSkier = (() => {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, node.mesh.indices, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
       gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
       gl.bindVertexArray(null);
       node.vao = vao;
       node.indexCount = node.mesh.indices.length;
@@ -5431,23 +5701,27 @@ const AlpineSkier = (() => {
       const ibo = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      pglCheck: {
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+      }
       gl.bindVertexArray(null);
       return { vao, indexCount: mesh.indices.length };
     }
 
     const skiMeshes = {};
     const skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
       skiMeshes[sh] = uploadMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = uploadMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {};
     const boardAccMeshes = {};
-    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
       boardMeshes[sh] = uploadMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = uploadMesh(makeBoardAccentMesh(sh));
     }
@@ -5679,7 +5953,13 @@ const AlpineSkier = (() => {
       const c = app.char, sk = app.ski, bd = app.board, lv = app.level || 0;
       isBoard = app.gear === 'board';
 
-      const allAcc = [accPom, accRoll, accPilotHead, accPilotPack, accKabuto, accKatanas, accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape];
+      const allAcc = [
+        accPom, accRoll, accPilotHead, accPilotPack, accKabuto, accKatanas,
+        accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape,
+        accParkHead, accParkPack, accRaceHead, accRacePack,
+        accCyberHead, accCyberPack, accVikingHead, accVikingPack,
+        accNinjaHead, accNinjaPack
+      ];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
       goggles.hidden = false;
@@ -5698,10 +5978,15 @@ const AlpineSkier = (() => {
         goggles.color = lv >= 14 ? [0.95, 0.78, 0.26] : c.goggles;
 
         const m = c.model || 'classic';
-        if (m === 'sherpa') { accPom.hidden = false; accRoll.hidden = false; backpack.hidden = true; }
+        if (m === 'park') { accParkHead.hidden = false; accParkPack.hidden = false; backpack.hidden = true; }
+        else if (m === 'racing') { accRaceHead.hidden = false; accRacePack.hidden = false; backpack.hidden = true; }
+        else if (m === 'sherpa') { accPom.hidden = false; accRoll.hidden = false; backpack.hidden = true; }
         else if (m === 'pilote') { accPilotHead.hidden = false; accPilotPack.hidden = false; backpack.hidden = true; }
+        else if (m === 'cyber') { accCyberHead.hidden = false; accCyberPack.hidden = false; backpack.hidden = true; goggles.hidden = true; }
         else if (m === 'samourai') { accKabuto.hidden = false; accKatanas.hidden = false; backpack.hidden = true; }
         else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
+        else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; backpack.hidden = true; }
+        else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; backpack.hidden = true; }
         else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; backpack.hidden = true; }
       }
       if (sk) {
@@ -5805,7 +6090,7 @@ const AlpineSkier = (() => {
   }
 
   function createSkinPreviewer() {
-    const COLS = 4, ROWS = 4, TW = 180, TH = 132;
+    const COLS = 6, ROWS = 5, TW = 180, TH = 132;
     const ATLAS_W = COLS * TW, ATLAS_H = ROWS * TH;
     const cvs = document.createElement('canvas');
     cvs.width = ATLAS_W;
@@ -5833,14 +6118,17 @@ const AlpineSkier = (() => {
       precision highp float;
       layout(location = 0) in vec3 aPos;
       layout(location = 1) in vec3 aNormal;
+      layout(location = 2) in vec3 aTint;
       uniform mat4 uModel;
       uniform mat4 uViewProj;
       out vec3 vWorldPos;
       out vec3 vNormal;
+      out vec3 vTint;
       void main() {
         vec4 wp = uModel * vec4(aPos, 1.0);
         vWorldPos = wp.xyz;
         vNormal = normalize(mat3(uModel) * aNormal);
+        vTint = aTint;
         gl_Position = uViewProj * wp;
       }
     `.trimStart();
@@ -5849,6 +6137,7 @@ const AlpineSkier = (() => {
       precision highp float;
       in vec3 vWorldPos;
       in vec3 vNormal;
+      in vec3 vTint;
       uniform vec3 uCamPos;
       uniform vec3 uPartColor;
       uniform float uPartSpec;
@@ -5865,7 +6154,8 @@ const AlpineSkier = (() => {
         float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
         float fresnel = f0 * f0 * f0;
         float spec = pow(max(dot(N, H1), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.20 + 0.85 * uPartSpec);
-        vec3 col = uPartColor * (hemi * 0.75 + vec3(1.0, 0.97, 0.92) * keyDiff * 0.88 + vec3(0.48, 0.68, 0.95) * fillDiff * 0.38);
+        vec3 baseCol = uPartColor * vTint;
+        vec3 col = baseCol * (hemi * 0.75 + vec3(1.0, 0.97, 0.92) * keyDiff * 0.88 + vec3(0.48, 0.68, 0.95) * fillDiff * 0.38);
         col += vec3(1.0, 0.98, 0.94) * spec + vec3(0.72, 0.84, 1.0) * fresnel * (0.20 + 0.45 * uPartSpec);
         fragColor = vec4(col, 1.0);
       }
@@ -5917,20 +6207,22 @@ const AlpineSkier = (() => {
       pgl.bindBuffer(pgl.ELEMENT_ARRAY_BUFFER, ibo);
       pgl.bufferData(pgl.ELEMENT_ARRAY_BUFFER, mesh.indices, pgl.STATIC_DRAW);
       pgl.enableVertexAttribArray(0);
-      pgl.vertexAttribPointer(0, 3, pgl.FLOAT, false, 24, 0);
+      pgl.vertexAttribPointer(0, 3, pgl.FLOAT, false, 36, 0);
       pgl.enableVertexAttribArray(1);
-      pgl.vertexAttribPointer(1, 3, pgl.FLOAT, false, 24, 12);
+      pgl.vertexAttribPointer(1, 3, pgl.FLOAT, false, 36, 12);
+      pgl.enableVertexAttribArray(2);
+      pgl.vertexAttribPointer(2, 3, pgl.FLOAT, false, 36, 24);
       pgl.bindVertexArray(null);
       return { vao, indexCount: mesh.indices.length };
     }
 
     const skiMeshes = {}, skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
       skiMeshes[sh] = upMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = upMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {}, boardAccMeshes = {};
-    for (const sh of ['twin', 'swallow', 'carve', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
       boardMeshes[sh] = upMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = upMesh(makeBoardAccentMesh(sh));
     }
@@ -9365,53 +9657,84 @@ const AlpineShop = (() => {
     }
   ];
 
-  // 13 Skis 3D (1 starter + 12 skins à débloquer en caisse)
+  // 22 Skis 3D (1 starter + 21 skins à débloquer en caisse)
   const SKI_SKINS = [
     { id: 'alpin',       name: 'Alpin',           tag: 'Freeride classique',      rarity: 'common',    starter: true, shape: 'classic', color: [0.88, 0.34, 0.20], accent: [0.16, 0.19, 0.24], spec: 0.65, hex: '#e05733' },
-    { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic', color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
-    { id: 'sapin_c',     name: 'Forêt Alpine',    tag: 'Vert pin & fixations or', rarity: 'common',    shape: 'classic', color: [0.16, 0.42, 0.28], accent: [0.86, 0.72, 0.30], spec: 0.62, hex: '#296b47' },
-    { id: 'ardoise_c',   name: 'Ardoise',         tag: 'Gris minéral sobre',      rarity: 'common',    shape: 'classic', color: [0.30, 0.34, 0.40], accent: [0.88, 0.92, 0.96], spec: 0.68, hex: '#4d5766' },
-    { id: 'powder',      name: 'Fat Powder',      tag: 'Twin-tip larges',         rarity: 'rare',      shape: 'fat',     color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
-    { id: 'cobalt_r',    name: 'Cobalt Twin',     tag: 'Poudreuse bleu profond',  rarity: 'rare',      shape: 'fat',     color: [0.14, 0.26, 0.72], accent: [0.96, 0.56, 0.18], spec: 0.80, hex: '#2442b8' },
-    { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',    color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
-    { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'classic', color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
-    { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'race',    color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
-    { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',  color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
-    { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',  color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
-    { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',  color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
-    { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',  color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' }
+    { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic',   color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
+    { id: 'sapin_c',     name: 'Forêt Alpine',    tag: 'Vert pin & fixations or', rarity: 'common',    shape: 'classic',   color: [0.16, 0.42, 0.28], accent: [0.86, 0.72, 0.30], spec: 0.62, hex: '#296b47' },
+    { id: 'ardoise_c',   name: 'Ardoise',         tag: 'Gris minéral sobre',      rarity: 'common',    shape: 'classic',   color: [0.30, 0.34, 0.40], accent: [0.88, 0.92, 0.96], spec: 0.68, hex: '#4d5766' },
+    { id: 'craie_c',     name: 'Craie Polaire',   tag: 'Blanc pur & carres noires',rarity: 'common',   shape: 'classic',   color: [0.92, 0.94, 0.97], accent: [0.14, 0.16, 0.20], spec: 0.66, hex: '#ebf0f7' },
+    { id: 'ocre_c',      name: 'Ocre Canyon',     tag: 'Terre cuite & graphite',  rarity: 'common',    shape: 'park',      color: [0.80, 0.46, 0.18], accent: [0.18, 0.20, 0.24], spec: 0.66, hex: '#cc752e' },
+    { id: 'powder',      name: 'Fat Powder',      tag: 'Twin-tip larges',         rarity: 'rare',      shape: 'fat',       color: [0.20, 0.66, 0.94], accent: [0.94, 0.97, 1.00], spec: 0.76, hex: '#33a8f0' },
+    { id: 'cobalt_r',    name: 'Cobalt Twin',     tag: 'Poudreuse bleu profond',  rarity: 'rare',      shape: 'fat',       color: [0.14, 0.26, 0.72], accent: [0.96, 0.56, 0.18], spec: 0.80, hex: '#2442b8' },
+    { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',      color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
+    { id: 'park_lime',   name: 'Park Acide',      tag: 'Double spatule freestyle',rarity: 'rare',      shape: 'park',      color: [0.52, 0.88, 0.16], accent: [0.12, 0.14, 0.18], spec: 0.78, hex: '#85e029' },
+    { id: 'sable_exped', name: 'Dune Expédition', tag: 'Rando alpine renforcée',  rarity: 'rare',      shape: 'exped',     color: [0.76, 0.66, 0.46], accent: [0.20, 0.24, 0.28], spec: 0.70, hex: '#c2a875' },
+    { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'exped',     color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
+    { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'carve_pro', color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
+    { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',    color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
+    { id: 'magenta_p',   name: 'Néon Park',       tag: 'Freestyle rose électrique',rarity: 'epic',     shape: 'park',      color: [0.90, 0.20, 0.58], accent: [0.18, 0.90, 0.94], spec: 0.88, hex: '#e63394' },
+    { id: 'bambou_e',    name: 'Bambou Zen',      tag: 'Fibre naturelle & cuivre',rarity: 'epic',      shape: 'exped',     color: [0.72, 0.62, 0.36], accent: [0.84, 0.42, 0.20], spec: 0.72, hex: '#b89e5c' },
+    { id: 'chrono_e',    name: 'Chrono GP',       tag: 'Aérodynamique coupe du monde', rarity: 'epic', shape: 'carve_pro', color: [0.14, 0.20, 0.38], accent: [0.98, 0.78, 0.16], spec: 0.94, hex: '#243361' },
+    { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',    color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
+    { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',    color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
+    { id: 'chrome_l',    name: 'Mercure Pur',     tag: 'Miroir liquide profilé',  rarity: 'legendary', shape: 'carve_pro', color: [0.88, 0.92, 0.98], accent: [0.12, 0.14, 0.20], spec: 1.00, hex: '#e0ebfa' },
+    { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',    color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' },
+    { id: 'solaire_m',   name: 'Supernova',       tag: 'Rails feu & noyau or',    rarity: 'mythic',    shape: 'plasma',    color: [0.98, 0.42, 0.12], accent: [1.00, 0.88, 0.28], spec: 1.00, hex: '#fa6b1f' }
   ];
 
-  // 12 Snowboards 3D (1 starter + 11 skins à débloquer en caisse)
+  // 22 Snowboards 3D (1 starter + 21 skins à débloquer en caisse)
   const BOARD_SKINS = [
-    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin',    color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
-    { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',    color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
-    { id: 'sb_pin',      name: 'Sapin Nordique',  tag: 'Vert forêt & sangles or',  rarity: 'common',    shape: 'twin',    color: [0.14, 0.36, 0.24], accent: [0.88, 0.72, 0.32], spec: 0.65, hex: '#245c3d' },
-    { id: 'sb_graphite', name: 'Graphite',        tag: 'Finition mate anthracite', rarity: 'common',    shape: 'twin',    color: [0.24, 0.26, 0.30], accent: [0.36, 0.72, 0.96], spec: 0.70, hex: '#3d424d' },
-    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',   rarity: 'rare',      shape: 'swallow', color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
-    { id: 'sb_corail',   name: 'Corail Swallow',  tag: 'Queue fendue corail',      rarity: 'rare',      shape: 'swallow', color: [0.94, 0.42, 0.32], accent: [0.14, 0.18, 0.26], spec: 0.78, hex: '#f06b52' },
-    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',   color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
-    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'twin',    color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
-    { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'carve',   color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
-    { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',  color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
-    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',  color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
-    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',  color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' }
+    { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin', color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
+    { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',       color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
+    { id: 'sb_pin',      name: 'Sapin Nordique',  tag: 'Vert forêt & sangles or',  rarity: 'common',    shape: 'twin',       color: [0.14, 0.36, 0.24], accent: [0.88, 0.72, 0.32], spec: 0.65, hex: '#245c3d' },
+    { id: 'sb_graphite', name: 'Graphite',        tag: 'Finition mate anthracite', rarity: 'common',    shape: 'twin',       color: [0.24, 0.26, 0.30], accent: [0.36, 0.72, 0.96], spec: 0.70, hex: '#3d424d' },
+    { id: 'sb_brique',   name: 'Terracotta Twin', tag: 'Rouge argile & sangles',   rarity: 'common',    shape: 'park',       color: [0.78, 0.30, 0.22], accent: [0.94, 0.88, 0.76], spec: 0.66, hex: '#c74d38' },
+    { id: 'sb_marine',   name: 'Océan Profond',   tag: 'Bleu nuit & blanc',        rarity: 'common',    shape: 'twin',       color: [0.12, 0.22, 0.42], accent: [0.88, 0.94, 0.98], spec: 0.68, hex: '#1f386b' },
+    { id: 'sb_powder',   name: 'Swallowtail',     tag: 'Queue fendue poudreuse',   rarity: 'rare',      shape: 'swallow',    color: [0.18, 0.62, 0.92], accent: [0.95, 0.98, 1.00], spec: 0.78, hex: '#2e9eeb' },
+    { id: 'sb_corail',   name: 'Corail Swallow',  tag: 'Queue fendue corail',      rarity: 'rare',      shape: 'swallow',    color: [0.94, 0.42, 0.32], accent: [0.14, 0.18, 0.26], spec: 0.78, hex: '#f06b52' },
+    { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',      color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
+    { id: 'sb_park_g',   name: 'Street Rail',     tag: 'Twin freestyle asymétrique',rarity: 'rare',     shape: 'park',       color: [0.92, 0.64, 0.14], accent: [0.14, 0.16, 0.20], spec: 0.78, hex: '#eba324' },
+    { id: 'sb_fish',     name: 'Powder Fish',     tag: 'Spade large hors-piste',   rarity: 'rare',      shape: 'pow_fish',   color: [0.14, 0.48, 0.56], accent: [0.96, 0.78, 0.34], spec: 0.80, hex: '#247a8f' },
+    { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'pow_fish',   color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
+    { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'alpine_pro', color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
+    { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',     color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
+    { id: 'sb_neon_p',   name: 'Park Ultraviolet',tag: 'Freestyle violet & cyan',  rarity: 'epic',      shape: 'park',       color: [0.46, 0.16, 0.78], accent: [0.20, 0.92, 0.94], spec: 0.88, hex: '#7529c7' },
+    { id: 'sb_cedre',    name: 'Cèdre Japonais',  tag: 'Swallowtail bois gravé',   rarity: 'epic',      shape: 'swallow',    color: [0.48, 0.24, 0.14], accent: [0.92, 0.26, 0.22], spec: 0.74, hex: '#7a3d24' },
+    { id: 'sb_slalom',   name: 'Slalom Pro',      tag: 'Lame alpine compétition',  rarity: 'epic',      shape: 'alpine_pro', color: [0.88, 0.18, 0.22], accent: [0.96, 0.96, 0.98], spec: 0.94, hex: '#e02e38' },
+    { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',     color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
+    { id: 'sb_obsid',    name: 'Obsidienne',      tag: 'Carve noir & reflets rubis',rarity: 'legendary',shape: 'alpine_pro', color: [0.08, 0.09, 0.12], accent: [0.92, 0.16, 0.28], spec: 1.00, hex: '#14171f' },
+    { id: 'sb_kintsugi', name: 'Kintsugi',        tag: 'Laque noire & veines or',  rarity: 'legendary', shape: 'pow_fish',   color: [0.12, 0.13, 0.16], accent: [0.96, 0.80, 0.26], spec: 0.96, hex: '#1f2129' },
+    { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',     color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' },
+    { id: 'sb_photon',   name: 'Photon Émeraude', tag: 'Rails laser vert & titane',rarity: 'mythic',    shape: 'plasma',     color: [0.10, 0.86, 0.56], accent: [0.88, 0.98, 0.28], spec: 1.00, hex: '#1adb8f' }
   ];
 
-  // 12 Tenues / Personnages 3D (1 starter + 11 skins à débloquer en caisse)
+  // 24 Tenues / Personnages 3D (1 starter + 23 skins à débloquer en caisse)
   const CHAR_SKINS = [
-    { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue classique',        rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
-    { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',   rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
-    { id: 'alpin_vert',   name: 'Chasseur Alpin',   tag: 'Veste sapin & ardoise',  rarity: 'common',    model: 'classic',   jacket: [0.16, 0.42, 0.28], pants: [0.16, 0.18, 0.20], helmet: [0.22, 0.26, 0.24], goggles: [0.92, 0.62, 0.18], hex: '#296b47' },
-    { id: 'alpin_neige',  name: 'Camo Neige',       tag: 'Tenue polaire blanche',  rarity: 'common',    model: 'classic',   jacket: [0.90, 0.93, 0.97], pants: [0.76, 0.80, 0.86], helmet: [0.94, 0.96, 0.99], goggles: [0.18, 0.52, 0.88], hex: '#e5edf7' },
-    { id: 'sherpa',       name: 'Explorateur',      tag: 'Bonnet, piolet & sac',   rarity: 'rare',      model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
-    { id: 'guide_glace',  name: 'Guide Glacier',    tag: 'Bonnet bleu & bivouac',  rarity: 'rare',      model: 'sherpa',    jacket: [0.86, 0.56, 0.16], pants: [0.16, 0.20, 0.28], helmet: [0.18, 0.48, 0.82], goggles: [0.14, 0.18, 0.24], hex: '#db8f29' },
-    { id: 'pilote',       name: 'Pilote',           tag: 'Visière & jetpack',      rarity: 'rare',      model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
-    { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',    rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
-    { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',     rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
-    { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas', rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
-    { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',   rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
-    { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée', rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' }
+    { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue freeride classique', rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
+    { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',     rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
+    { id: 'alpin_vert',   name: 'Chasseur Alpin',   tag: 'Veste sapin & ardoise',    rarity: 'common',    model: 'classic',   jacket: [0.16, 0.42, 0.28], pants: [0.16, 0.18, 0.20], helmet: [0.22, 0.26, 0.24], goggles: [0.92, 0.62, 0.18], hex: '#296b47' },
+    { id: 'alpin_neige',  name: 'Camo Neige',       tag: 'Tenue polaire blanche',    rarity: 'common',    model: 'classic',   jacket: [0.90, 0.93, 0.97], pants: [0.76, 0.80, 0.86], helmet: [0.94, 0.96, 0.99], goggles: [0.18, 0.52, 0.88], hex: '#e5edf7' },
+    { id: 'park_orange',  name: 'Freestyler',       tag: 'Anorak ample & casque audio', rarity: 'common', model: 'park',      jacket: [0.94, 0.48, 0.16], pants: [0.18, 0.20, 0.24], helmet: [0.16, 0.18, 0.22], goggles: [0.22, 0.78, 0.92], hex: '#f07a29' },
+    { id: 'park_menthe',  name: 'Park Menthe',      tag: 'Hoodie oversize & écharpe',rarity: 'common',    model: 'park',      jacket: [0.24, 0.78, 0.64], pants: [0.15, 0.17, 0.22], helmet: [0.92, 0.94, 0.96], goggles: [0.94, 0.32, 0.48], hex: '#3dc7a3' },
+    { id: 'sherpa',       name: 'Explorateur',      tag: 'Bonnet, piolet & sac',     rarity: 'rare',      model: 'sherpa',    jacket: [0.18, 0.44, 0.32], pants: [0.26, 0.22, 0.18], helmet: [0.86, 0.32, 0.20], goggles: [0.20, 0.24, 0.28], hex: '#2e7052' },
+    { id: 'guide_glace',  name: 'Guide Glacier',    tag: 'Bonnet bleu & bivouac',    rarity: 'rare',      model: 'sherpa',    jacket: [0.86, 0.56, 0.16], pants: [0.16, 0.20, 0.28], helmet: [0.18, 0.48, 0.82], goggles: [0.14, 0.18, 0.24], hex: '#db8f29' },
+    { id: 'pilote',       name: 'Pilote',           tag: 'Visière & jetpack',        rarity: 'rare',      model: 'pilote',    jacket: [0.16, 0.20, 0.27], pants: [0.11, 0.13, 0.17], helmet: [0.14, 0.16, 0.20], goggles: [0.95, 0.50, 0.14], hex: '#293345' },
+    { id: 'racer_rouge',  name: 'Coureur Coupe',    tag: 'Combinaison aéro & intégral', rarity: 'rare',   model: 'racing',    jacket: [0.86, 0.14, 0.20], pants: [0.14, 0.15, 0.19], helmet: [0.94, 0.96, 0.98], goggles: [0.14, 0.18, 0.24], hex: '#db2433' },
+    { id: 'racer_bleu',   name: 'Flèche Bleue',     tag: 'Combi vitesse & dorsale',  rarity: 'rare',      model: 'racing',    jacket: [0.14, 0.38, 0.84], pants: [0.12, 0.16, 0.26], helmet: [0.14, 0.38, 0.84], goggles: [0.96, 0.72, 0.16], hex: '#2461d6' },
+    { id: 'park_violet',  name: 'Street Rider',     tag: 'Hoodie mauve & casque',    rarity: 'rare',      model: 'park',      jacket: [0.48, 0.24, 0.76], pants: [0.13, 0.14, 0.18], helmet: [0.16, 0.16, 0.20], goggles: [0.96, 0.82, 0.24], hex: '#7a3dc2' },
+    { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',      rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
+    { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',       rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
+    { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas',   rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
+    { id: 'viking',       name: 'Vikings des Neiges',tag: 'Casque à cornes & bouclier',rarity: 'epic',     model: 'viking',    jacket: [0.36, 0.24, 0.16], pants: [0.18, 0.15, 0.13], helmet: [0.58, 0.62, 0.68], goggles: [0.84, 0.62, 0.24], hex: '#5c3d29' },
+    { id: 'ninja_ombre',  name: 'Shinobi',          tag: 'Cagoule, écharpe & katana',rarity: 'epic',      model: 'ninja',     jacket: [0.11, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.11, 0.12, 0.16], goggles: [0.88, 0.18, 0.24], hex: '#1c1f29' },
+    { id: 'cyber_cyan',   name: 'Cyber Runner',     tag: 'Visière LED & colonne néon',rarity: 'epic',     model: 'cyber',     jacket: [0.14, 0.18, 0.26], pants: [0.10, 0.12, 0.18], helmet: [0.12, 0.15, 0.22], goggles: [0.16, 0.94, 0.98], hex: '#242e42' },
+    { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',     rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
+    { id: 'cosmo_mars',   name: 'Pionnier Mars',    tag: 'Scaphandre cuivre & or',   rarity: 'legendary', model: 'astronaut', jacket: [0.82, 0.36, 0.16], pants: [0.24, 0.22, 0.24], helmet: [0.94, 0.94, 0.96], goggles: [0.98, 0.78, 0.22], hex: '#d15c29' },
+    { id: 'viking_or',    name: 'Jarl Boréal',      tag: 'Armure acier & cape loup', rarity: 'legendary', model: 'viking',    jacket: [0.20, 0.28, 0.36], pants: [0.14, 0.16, 0.20], helmet: [0.82, 0.86, 0.92], goggles: [0.96, 0.76, 0.24], hex: '#33475c' },
+    { id: 'cyber_plasma', name: 'Synthwave 2099',   tag: 'Armure néon magenta',      rarity: 'legendary', model: 'cyber',     jacket: [0.22, 0.12, 0.34], pants: [0.11, 0.09, 0.16], helmet: [0.16, 0.10, 0.24], goggles: [0.98, 0.24, 0.78], hex: '#381f57' },
+    { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée',   rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' },
+    { id: 'empereur_or',  name: 'Empereur Solaire', tag: 'Couronne rubis & cape or', rarity: 'mythic',    model: 'king',      jacket: [0.58, 0.12, 0.18], pants: [0.14, 0.10, 0.14], helmet: [0.94, 0.76, 0.22], goggles: [0.98, 0.84, 0.30], hex: '#941f2e' }
   ];
 
   // Pool global de tous les items droppables en caisse (hors 3 starters offerts)

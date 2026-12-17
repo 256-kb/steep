@@ -774,17 +774,20 @@ const AlpineShaders = (() => {
     precision highp float;
     layout(location = 0) in vec3 aPos;
     layout(location = 1) in vec3 aNormal;
+    layout(location = 2) in vec3 aTint;
     uniform mat4 uModel;
     uniform mat4 uViewProj;
     uniform mat4 uLightViewProj;
     out vec3 vWorldPos;
     out vec3 vNormal;
     out vec4 vLightPos;
+    out vec3 vTint;
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWorldPos = wp.xyz;
       vNormal = normalize(mat3(uModel) * aNormal);
       vLightPos = uLightViewProj * wp;
+      vTint = aTint;
       gl_Position = uViewProj * wp;
     }
   `.trimStart();
@@ -794,6 +797,7 @@ const AlpineShaders = (() => {
     in vec3 vWorldPos;
     in vec3 vNormal;
     in vec4 vLightPos;
+    in vec3 vTint;
 
     uniform vec3 uCamPos;
     uniform vec3 uSunDir;
@@ -825,7 +829,8 @@ const AlpineShaders = (() => {
       float fresnel = f0 * f0 * f0;
       float spec = pow(max(dot(N, H), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
 
-      vec3 color = uPartColor * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
+      vec3 baseCol = uPartColor * vTint;
+      vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
       color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
       fragColor = vec4(color, 1.0);
