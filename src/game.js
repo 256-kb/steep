@@ -95,9 +95,16 @@ const AlpineGame = (() => {
     });
 
     if (!gl) {
-      document.body.innerHTML = '<p style="padding:32px;color:#fff;font-family:sans-serif">WebGL2 est requis pour exécuter ce jeu.</p>';
+      document.body.innerHTML = `<div style="padding:32px;color:#fff;font-family:sans-serif;max-width:520px">
+        <p style="font-size:16px;margin-bottom:12px">WebGL2 est requis pour exécuter ce jeu (ou le processus GPU vient de redémarrer).</p>
+        <button type="button" onclick="try{const s=JSON.parse(localStorage.getItem('poudreuse.settings.v1')||'{}');s.fpsUncapped=0;s.frameGen=0;localStorage.setItem('poudreuse.settings.v1',JSON.stringify(s));}catch(_){}location.reload();" style="padding:10px 16px;border-radius:8px;border:none;background:#38bdf8;color:#081018;font-weight:700;cursor:pointer">Réinitialiser VSync et recharger</button>
+      </div>`;
       return;
     }
+
+    let glLost = false;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { glLost = false; });
 
     const progs = AlpineShaders.buildAllPrograms(gl);
 
@@ -3690,19 +3697,28 @@ const AlpineGame = (() => {
       }
     }
 
-    const fgChan = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
-    if (fgChan) fgChan.port1.onmessage = () => frame(performance.now());
+    let frameScheduled = false, fgSync = null;
     function scheduleNextFrame() {
-      if (settings.fpsUncapped && fgChan && !document.hidden) fgChan.port2.postMessage(null);
-      else requestAnimationFrame(frame);
+      if (gameClosed || frameScheduled) return;
+      frameScheduled = true;
+      if (settings.fpsUncapped && !document.hidden) {
+        setTimeout(() => { frameScheduled = false; frame(performance.now()); }, 0);
+      } else {
+        requestAnimationFrame((t) => { frameScheduled = false; frame(t); });
+      }
     }
 
     function frame(now) {
       if (gameClosed) return;
-      scheduleNextFrame();
-      if (document.hidden) { lastTime = now; return; }
+      if (document.hidden || glLost || gl.isContextLost()) { lastTime = now; scheduleNextFrame(); return; }
+      if (settings.fpsUncapped && fgSync) {
+        const stSync = gl.getSyncParameter(fgSync, gl.SYNC_STATUS);
+        if (stSync === gl.UNSIGNALED) { scheduleNextFrame(); return; }
+        gl.deleteSync(fgSync);
+        fgSync = null;
+      }
       frameCount++;
-      const rawDt = (now - lastTime) * 0.001;
+      const rawDt = Math.max(0, (now - lastTime) * 0.001);
       lastTime = now;
       const dt = Math.min(rawDt, 0.05);
       globalTime += dt;
@@ -4284,9 +4300,18 @@ const AlpineGame = (() => {
       if (!shopEl.modal.classList.contains('hidden')) {
         updateShop3DPreviews(globalTime);
       }
+      if (settings.fpsUncapped) {
+        if (fgSync) gl.deleteSync(fgSync);
+        fgSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+      } else if (fgSync) {
+        gl.deleteSync(fgSync);
+        fgSync = null;
+      }
+      scheduleNextFrame();
     }
 
-    requestAnimationFrame(frame);
+    scheduleNextFrame();
   }
 
   return { boot };
