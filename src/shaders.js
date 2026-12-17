@@ -968,6 +968,39 @@ const AlpineShaders = (() => {
     return prog;
   }
 
+  // 9. ZERO-LATENCY x2 FRAME GENERATION (Depth-aware camera reprojection)
+  const REPROJ_VS = `#version 300 es
+    precision highp float;
+    out vec2 vUv;
+    void main() {
+      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
+      vUv = p * 0.5 + 0.5;
+      gl_Position = vec4(p, 0.0, 1.0);
+    }
+  `.trimStart();
+
+  const REPROJ_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    uniform sampler2D uColorTex;
+    uniform sampler2D uDepthTex;
+    uniform mat4 uReprojMat;
+    uniform int uDoReproj;
+    out vec4 fragColor;
+    void main() {
+      if (uDoReproj == 0) {
+        fragColor = texture(uColorTex, vUv);
+        return;
+      }
+      float d = texture(uDepthTex, vUv).r;
+      vec4 ndc = vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+      vec4 prev = uReprojMat * ndc;
+      vec2 pUv = (prev.xy / max(prev.w, 1e-5)) * 0.5 + 0.5;
+      pUv = clamp(pUv, vec2(0.001), vec2(0.999));
+      fragColor = texture(uColorTex, pUv);
+    }
+  `.trimStart();
+
   function buildAllPrograms(gl) {
     return {
       stamp: createProgram(gl, STAMP_VS, STAMP_FS, 'stamp'),
@@ -979,7 +1012,8 @@ const AlpineShaders = (() => {
       shadowProp: createProgram(gl, SHADOW_PROP_VS, SHADOW_FS, 'shadowProp'),
       skier: createProgram(gl, SKIER_VS, SKIER_FS, 'skier'),
       particle: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'particle'),
-      water: createProgram(gl, WATER_VS, WATER_FS, 'water')
+      water: createProgram(gl, WATER_VS, WATER_FS, 'water'),
+      reproj: createProgram(gl, REPROJ_VS, REPROJ_FS, 'reproj')
     };
   }
 

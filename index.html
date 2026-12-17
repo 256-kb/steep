@@ -2548,7 +2548,7 @@ body.touch-active .voice-btn {
       </aside>
 
       <footer class="menu-bottom">
-        <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter</div>
+        <div class="menu-keys">← → / Q D Virer &nbsp;•&nbsp; ↑ / Z Schuss &nbsp;•&nbsp; ↓ / S Freiner &nbsp;•&nbsp; Espace Sauter &nbsp;•&nbsp; Shift/E Grab &nbsp;•&nbsp; F Tweak</div>
       </footer>
     </section>
 
@@ -2635,6 +2635,20 @@ body.touch-active .voice-btn {
               <button type="button" class="mini-btn active" data-val="0">Auto</button>
               <button type="button" class="mini-btn" data-val="1">Activés</button>
               <button type="button" class="mini-btn" data-val="2">Coupés</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">Génération d’images (0 latence)</span>
+            <div class="set-opts" data-set="frameGen">
+              <button type="button" class="mini-btn active" data-val="0">Désactivé</button>
+              <button type="button" class="mini-btn" data-val="1">x2</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <span class="set-label">FPS / VSync</span>
+            <div class="set-opts" data-set="fpsUncapped">
+              <button type="button" class="mini-btn active" data-val="0">VSync</button>
+              <button type="button" class="mini-btn" data-val="1">Illimités</button>
             </div>
           </div>
           <div class="set-row">
@@ -3227,12 +3241,45 @@ const AlpineMath = (() => {
     return out;
   }
 
+  function mat4Invert(out, a) {
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+    const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+    const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+    const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+    const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10;
+    const b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+    const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+    const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+    const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31;
+    const b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!det) return out;
+    det = 1.0 / det;
+    out[0]  = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+    out[1]  = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+    out[2]  = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+    out[3]  = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+    out[4]  = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+    out[5]  = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+    out[6]  = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+    out[7]  = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+    out[8]  = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+    out[9]  = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+    out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+    out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+    out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det;
+    out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+    out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det;
+    out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+    return out;
+  }
+
   return {
     DEG2RAD, RAD2DEG,
     NOISE_SIZE, NOISE_TABLE,
     clamp, lerp, smoothstep, damp, wrapAngle,
     mulberry32, hash2, noise2D, fbm2D, ridged2D,
-    mat4Create, mat4Identity, mat4Copy, mat4Multiply,
+    mat4Create, mat4Identity, mat4Copy, mat4Multiply, mat4Invert,
     mat4Perspective, mat4Ortho, mat4LookAt,
     mat4Translate, mat4RotateX, mat4RotateY, mat4RotateZ,
     mat4FromBasis
@@ -4211,6 +4258,39 @@ const AlpineShaders = (() => {
     return prog;
   }
 
+  // 9. ZERO-LATENCY x2 FRAME GENERATION (Depth-aware camera reprojection)
+  const REPROJ_VS = `#version 300 es
+    precision highp float;
+    out vec2 vUv;
+    void main() {
+      vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
+      vUv = p * 0.5 + 0.5;
+      gl_Position = vec4(p, 0.0, 1.0);
+    }
+  `.trimStart();
+
+  const REPROJ_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    uniform sampler2D uColorTex;
+    uniform sampler2D uDepthTex;
+    uniform mat4 uReprojMat;
+    uniform int uDoReproj;
+    out vec4 fragColor;
+    void main() {
+      if (uDoReproj == 0) {
+        fragColor = texture(uColorTex, vUv);
+        return;
+      }
+      float d = texture(uDepthTex, vUv).r;
+      vec4 ndc = vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+      vec4 prev = uReprojMat * ndc;
+      vec2 pUv = (prev.xy / max(prev.w, 1e-5)) * 0.5 + 0.5;
+      pUv = clamp(pUv, vec2(0.001), vec2(0.999));
+      fragColor = texture(uColorTex, pUv);
+    }
+  `.trimStart();
+
   function buildAllPrograms(gl) {
     return {
       stamp: createProgram(gl, STAMP_VS, STAMP_FS, 'stamp'),
@@ -4222,7 +4302,8 @@ const AlpineShaders = (() => {
       shadowProp: createProgram(gl, SHADOW_PROP_VS, SHADOW_FS, 'shadowProp'),
       skier: createProgram(gl, SKIER_VS, SKIER_FS, 'skier'),
       particle: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'particle'),
-      water: createProgram(gl, WATER_VS, WATER_FS, 'water')
+      water: createProgram(gl, WATER_VS, WATER_FS, 'water'),
+      reproj: createProgram(gl, REPROJ_VS, REPROJ_FS, 'reproj')
     };
   }
 
@@ -6017,6 +6098,9 @@ const AlpineSkier = (() => {
       anim.tumble     = AlpineMath.damp(anim.tumble, state.tumbling > 0 ? 1.25 : 0, 10, dt);
       anim.airStyle   = AlpineMath.damp(anim.airStyle, targetAirStyle, 9, dt);
       anim.grindBlend = AlpineMath.damp(anim.grindBlend, targetGrind, 14, dt);
+      const gt = (!state.grounded && state.grabType) ? state.grabType : 0;
+      anim.grabBlend  = AlpineMath.damp(anim.grabBlend || 0, gt > 0 ? 1 : 0, 14, dt);
+      const gb = anim.grabBlend;
 
       const pelvisY = 0.89 - anim.knee * 0.24 - state.snowSink * 0.18 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
       root.localPos = [0, pelvisY, 0];
@@ -6029,28 +6113,30 @@ const AlpineSkier = (() => {
         // Sideways snowboard stance (~74° across the board, nose pointing -Z)
         const stanceYaw = 1.28;
         const boardYaw = fAng + (state.brake > 0.2 ? state.brakeYaw : 0);
+        const methodRoll = gt === 1 ? gb * 0.42 : 0;
         root.localRot = [
-          state.tumbling > 0 ? anim.tumble : 0,
+          state.tumbling > 0 ? anim.tumble : (gt === 2 ? gb * -0.24 : (gt === 3 ? gb * 0.24 : 0)),
           boardYaw + stanceYaw,
-          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14)
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14 + methodRoll)
         ];
         // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
-        board.localPos = [0, -(pelvisY - 0.055 + state.snowSink * 0.18), 0];
-        board.localRot = [0, -stanceYaw, -anim.edge * 0.58 * fCos];
+        board.localPos = [0, -(pelvisY - 0.055 + state.snowSink * 0.18 - gb * (gt === 5 ? 0 : 0.14)), 0];
+        board.localRot = [gt === 2 ? gb * 0.28 : (gt === 3 ? gb * -0.28 : 0), -stanceYaw, -anim.edge * 0.58 * fCos + methodRoll * 0.5];
 
         // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)
-        const thighFlex = anim.knee * 0.80;
-        const shinFlex  = -anim.knee * 1.48;
-        lThigh.localRot = [thighFlex,  0.14, -0.24];
-        rThigh.localRot = [thighFlex, -0.14,  0.24];
+        const grabKnee = (gt === 5 ? -0.35 : 0.35) * gb;
+        const thighFlex = anim.knee * 0.80 + grabKnee;
+        const shinFlex  = -anim.knee * 1.48 - grabKnee * 1.3;
+        lThigh.localRot = [thighFlex,  0.14, -0.24 - (gt === 5 ? gb * 0.32 : 0)];
+        rThigh.localRot = [thighFlex, -0.14,  0.24 + (gt === 5 ? gb * 0.32 : 0)];
         lShin.localRot  = [shinFlex, 0,  0.22];
         rShin.localRot  = [shinFlex, 0, -0.22];
 
         // Torso leans onto toe/heel edge; head looks downhill over front shoulder
-        torso.localRot = [anim.lean * 0.65 + anim.edge * 0.42 * fCos, -0.32 + anim.twist * 0.7, -grindSway * 1.1];
+        torso.localRot = [anim.lean * 0.65 + anim.edge * 0.42 * fCos + (gt === 2 ? gb * -0.35 : (gt === 3 ? gb * 0.35 : 0)), -0.32 + anim.twist * 0.7, -grindSway * 1.1];
         head.localRot  = [-anim.lean * 0.40, -0.92 + (state.fakie ? 1.55 : 0) + idleLook, 0];
 
-        // Snowboard balance arms (no poles: wide balance, low tuck, Indy grab reach in air)
+        // Snowboard balance arms (no poles: wide balance, low tuck, distinct grabs in air)
         let tLArmX = 0.16, tRArmX = 0.16, tLArmZ = -0.82, tRArmZ = 0.74, tLFore = 0.35, tRFore = 0.35;
         if (state.grinding) {
           const bal = Math.sin(anim.idleTime * 8.5) * 0.16;
@@ -6058,10 +6144,17 @@ const AlpineSkier = (() => {
         } else if (state.tuck && state.grounded) {
           tLArmX = 0.55; tRArmX = 0.55; tLArmZ = -0.32; tRArmZ = 0.32; tLFore = 0.95; tRFore = 0.95;
         } else if (!state.grounded) {
-          // Stylish Indy / Method grab feel in mid-air
-          tLArmX = 0.65 + anim.airStyle * 0.55; tRArmX = -0.18;
-          tLArmZ = -0.35; tRArmZ = 1.15 + anim.airStyle * 0.25;
-          tLFore = 0.65; tRFore = 0.22;
+          if (gt === 5) {
+            tLArmX = -0.25; tRArmX = -0.25; tLArmZ = -1.38; tRArmZ = 1.38; tLFore = 0.15; tRFore = 0.15;
+          } else if (gt === 2) {
+            tLArmX = 1.15; tRArmX = 0.35; tLArmZ = -0.25; tRArmZ = 0.85; tLFore = 0.45; tRFore = 0.35;
+          } else if (gt === 3) {
+            tLArmX = -0.20; tRArmX = 1.05; tLArmZ = -0.95; tRArmZ = 0.25; tLFore = 0.25; tRFore = 0.55;
+          } else {
+            tLArmX = 0.85 + anim.airStyle * 0.45; tRArmX = -0.22;
+            tLArmZ = -0.30; tRArmZ = 1.20 + anim.airStyle * 0.25;
+            tLFore = 0.72; tRFore = 0.22;
+          }
         } else {
           const sway = Math.sin((state.runTime || anim.idleTime) * 3.4) * 0.08;
           tLArmZ = -0.78 - state.carveAbs * 0.25 + sway;
@@ -6079,26 +6172,28 @@ const AlpineSkier = (() => {
         lForearm.localRot  = [anim.lFore, 0, 0];
         rForearm.localRot  = [anim.rFore, 0, 0];
       } else {
+        const methodRoll = gt === 1 ? gb * 0.48 : 0;
         root.localRot = [
-          state.tumbling > 0 ? anim.tumble : 0,
-          fAng + (state.brake > 0.2 ? state.brakeYaw : 0),
-          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway)
+          state.tumbling > 0 ? anim.tumble : (gt === 2 ? gb * -0.22 : (gt === 3 ? gb * 0.25 : 0)),
+          fAng + (state.brake > 0.2 ? state.brakeYaw : 0) + (gt === 1 ? gb * 0.28 : 0),
+          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway + methodRoll)
         ];
 
-        const thighFlex = anim.knee * 0.86;
-        const shinFlex  = -anim.knee * 1.56;
-        const airSpread = anim.airStyle * 0.12;
-        lThigh.localRot = [thighFlex + airSpread, anim.airStyle * 0.14, -0.02 - airSpread * 0.5];
-        rThigh.localRot = [thighFlex - airSpread * 0.5, -anim.airStyle * 0.14, 0.02 + airSpread * 0.5];
+        const grabKnee = (gt === 5 ? -0.34 : 0.36) * gb;
+        const thighFlex = anim.knee * 0.86 + grabKnee;
+        const shinFlex  = -anim.knee * 1.56 - grabKnee * 1.3;
+        const airSpread = anim.airStyle * 0.12 + (gt === 5 ? gb * 0.42 : 0);
+        lThigh.localRot = [thighFlex + airSpread * 0.4, anim.airStyle * 0.14, -0.02 - airSpread];
+        rThigh.localRot = [thighFlex - airSpread * 0.2, -anim.airStyle * 0.14, 0.02 + airSpread];
         lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
         rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
 
-        const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18;
-        const airCross = anim.airStyle * 0.18;
+        const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18 + (gt === 2 ? gb * 0.24 : (gt === 3 ? gb * -0.28 : 0));
+        const airCross = anim.airStyle * 0.18 + (gt === 1 || gt === 4 ? gb * 0.32 : 0);
         lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
         rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
 
-        torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
+        torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0) + (gt === 2 ? gb * -0.35 : (gt === 3 ? gb * 0.28 : 0)), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
         head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
 
         let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
@@ -6114,13 +6209,23 @@ const AlpineSkier = (() => {
           tLFore = 1.18; tRFore = 1.18;
           tPole  = -2.28;
         } else if (!state.grounded) {
-          tLArmX = 0.45 + anim.airStyle * 0.52;
-          tRArmX = 0.18 - anim.airStyle * 0.15;
-          tLArmZ = -0.52 - anim.airStyle * 0.38;
-          tRArmZ =  0.64 + anim.airStyle * 0.48;
-          tLFore = 0.96 + anim.airStyle * 0.28;
-          tRFore = 0.52;
-          tPole  = -0.85;
+          if (gt === 5) {
+            tLArmX = -0.25; tRArmX = -0.25; tLArmZ = -1.38; tRArmZ = 1.38; tLFore = 0.15; tRFore = 0.15; tPole = -0.35;
+          } else if (gt === 2) {
+            tLArmX = 1.18; tRArmX = 1.18; tLArmZ = -0.22; tRArmZ = 0.22; tLFore = 0.38; tRFore = 0.38; tPole = -1.4;
+          } else if (gt === 3) {
+            tLArmX = -0.55; tRArmX = 0.95; tLArmZ = -0.85; tRArmZ = 0.22; tLFore = 0.35; tRFore = 0.65; tPole = -0.6;
+          } else if (gt === 1 || gt === 4) {
+            tLArmX = 1.05; tRArmX = -0.25; tLArmZ = -0.25; tRArmZ = 1.15; tLFore = 0.62; tRFore = 0.28; tPole = -0.9;
+          } else {
+            tLArmX = 0.45 + anim.airStyle * 0.52;
+            tRArmX = 0.18 - anim.airStyle * 0.15;
+            tLArmZ = -0.52 - anim.airStyle * 0.38;
+            tRArmZ =  0.64 + anim.airStyle * 0.48;
+            tLFore = 0.96 + anim.airStyle * 0.28;
+            tRFore = 0.52;
+            tPole  = -0.85;
+          }
         } else if (state.chargeJump > 0) {
           tLArmX = -0.25 - state.chargeJump * 0.35;
           tRArmX = -0.25 - state.chargeJump * 0.35;
@@ -6913,20 +7018,22 @@ const AlpineTerrain = (() => {
     const scale = (map.kick / 4.2) * hVar;
     const L = 14.0 * scale;
     const sp0 = pisteSplit(z0);
-    const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
+    const maxSpread = Math.min(map.rampSpread * 0.70, pisteHalfW() * 0.42);
+    const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * maxSpread;
     const x0 = centerX(z0) + br0;
-    const spNext = pisteSplit(z0 - 14.0);
-    const brNext = spNext > 4.0 ? (lane >= 0 ? spNext : -spNext) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
-    const xDir = (centerX(z0 - 14.0) + brNext) - x0;
-    const dLen = Math.hypot(xDir, 14.0) || 14.0;
-    const ux = xDir / dLen, uz = -14.0 / dLen;
+    const lookZ = 38.0;
+    const spNext = pisteSplit(z0 - lookZ);
+    const brNext = spNext > 4.0 ? (lane >= 0 ? spNext : -spNext) : lane * maxSpread;
+    const xDir = (centerX(z0 - lookZ) + brNext) - x0;
+    const dLen = Math.hypot(xDir, lookZ) || lookZ;
+    const ux = xDir / dLen, uz = -lookZ / dLen;
     const x1 = x0 + ux * L, z1 = z0 + uz * L;
     const y0 = getBaseHeight(x0, z0, 0);
     const y1 = getBaseHeight(x1, z1, 0);
     const dy = y1 - y0;
     const yaw = Math.atan2(-ux, -uz);
     const pitch = Math.atan2(dy, L);
-    return { x0, y0, z0, y1, scale, L, W: 3.8 * scale, WB: 5.6 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+    return { x0, y0, z0, y1, scale, L, W: 3.8 * scale, WB: 5.6 * scale, yaw, pitch, ux, uz, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
   }
 
   function evalRampSurface(x, z, rx0, ry0, rz0, ry1, scale, yaw, pitch) {
@@ -7304,12 +7411,33 @@ const AlpineTerrain = (() => {
       return false;
     };
 
+    const nearbyRamps = [];
+    if (map.kick > 0) {
+      const rMin = Math.floor((z0 - 85) / map.kickPeriod);
+      const rMax = Math.floor((z0 + CELL_SIZE + 85) / map.kickPeriod);
+      for (let slot = rMin; slot <= rMax; slot++) {
+        const rr = getRampAt(slot);
+        if (rr) nearbyRamps.push(rr);
+      }
+    }
+    const hitsRampCorridor = (px, pz) => {
+      for (let i = 0; i < nearbyRamps.length; i++) {
+        const r = nearbyRamps[i];
+        const dx = px - r.x0, dz = pz - r.z0;
+        const along = dx * r.ux + dz * r.uz;
+        if (along < -8 || along > 72) continue;
+        const perp = Math.abs(dx * -r.uz + dz * r.ux);
+        if (perp < 14.0) return true;
+      }
+      return false;
+    };
+
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
     const treeTries = Math.round(14 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      if (hitsClearZone(x, z)) continue;
+      if (hitsClearZone(x, z) || hitsRampCorridor(x, z)) continue;
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
       let onSplitIsland = false;
@@ -7344,7 +7472,7 @@ const AlpineTerrain = (() => {
     for (let i = 0, nRocks = Math.round(2 * map.rocks); i < nRocks; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      if (hitsClearZone(x, z)) continue;
+      if (hitsClearZone(x, z) || hitsRampCorridor(x, z)) continue;
       if (map.openMountain) {
         if (Math.hypot(x, z) < 50 || openPisteMask(x, z) > 0.15) continue;
       } else {
@@ -7635,10 +7763,15 @@ const AlpinePhysics = (() => {
       snowSink: 0.08,
       snowSinkVel: 0,
 
-      // Airborne rotation
+      // Airborne rotation & tricks
       airTime: 0,
       airSpin: 0,
       airFlip: 0,
+      grabType: 0,
+      grabTime: 0,
+      _grabs: [],
+      comboCount: 0,
+      comboTimer: 0,
       fakie: false,
       fakieAngle: 0,
       grinding: false,
@@ -7651,6 +7784,17 @@ const AlpinePhysics = (() => {
       score: 0,
       runTime: 0
     };
+
+    function awardTrick(label, basePts) {
+      if (basePts <= 0) return;
+      state.comboCount = (state.comboTimer > 0 ? state.comboCount : 0) + 1;
+      state.comboTimer = 4.6;
+      const mult = state.comboCount >= 2 ? Math.min(4.0, 1 + (state.comboCount - 1) * 0.45) : 1;
+      const bonus = state.comboCount >= 2 ? Math.round(basePts * (mult - 1)) + state.comboCount * 100 : 0;
+      const total = basePts + bonus;
+      state.score += total;
+      if (callbacks.onTrick) callbacks.onTrick(label, total, state.comboCount, bonus);
+    }
 
     function reset(atStart = true) {
       const isOpen = AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain;
@@ -7687,6 +7831,11 @@ const AlpinePhysics = (() => {
       state.airTime = 0;
       state.airSpin = 0;
       state.airFlip = 0;
+      state.grabType = 0;
+      state.grabTime = 0;
+      state._grabs.length = 0;
+      state.comboCount = 0;
+      state.comboTimer = 0;
       state.fakie = false;
       state.fakieAngle = 0;
       state.grinding = false;
@@ -7753,8 +7902,7 @@ const AlpinePhysics = (() => {
           state.airFlip = 0;
           if (state.grindTime > 0.22) {
             const pts = Math.round(160 + state.grindTime * 260);
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+            awardTrick(state.grindTime > 0.8 ? 'Boardslide' : '50-50 Grind', pts);
           }
           state.grindTime = 0;
           if (callbacks.onJump) callbacks.onJump();
@@ -7778,11 +7926,10 @@ const AlpinePhysics = (() => {
           state.grindCooldown = 0.3;
           state.grounded = false;
           state.vy = Math.max(state.vy, 1.8);
-          state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+          state.airTime = 0; state.airSpin = 0; state.airFlip = 0; state.grabType = 0; state.grabTime = 0; state._grabs.length = 0;
           if (state.grindTime > 0.22) {
             const pts = Math.round(160 + state.grindTime * 260);
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+            awardTrick(state.grindTime > 0.8 ? 'Boardslide' : '50-50 Grind', pts);
           }
           state.grindTime = 0;
         } else {
@@ -7895,6 +8042,26 @@ const AlpinePhysics = (() => {
         state.airSpin += state.steer * 5.2 * stats.airRot * dt;
         const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
         state.airFlip += flipIn * 4.8 * stats.airRot * dt;
+
+        let gType = 0, gName = '';
+        if (input.grab) {
+          if (input.up) { gType = 2; gName = 'Nose Grab'; }
+          else if (input.down) { gType = 3; gName = 'Tail Grab'; }
+          else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
+          else { gType = 1; gName = 'Method'; }
+        } else if (input.tweak) {
+          gType = 5; gName = 'Spread Eagle';
+        }
+        state.grabType = gType;
+        if (gType > 0) {
+          state.grabTime += dt;
+          if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+        }
+      }
+
+      if (state.grounded && state.comboTimer > 0) {
+        state.comboTimer = Math.max(0, state.comboTimer - dt);
+        if (state.comboTimer <= 0) state.comboCount = 0;
       }
 
       // Integrate position
@@ -7937,7 +8104,7 @@ const AlpinePhysics = (() => {
               state.grindYaw = (state.steer >= 0 ? 1 : -1) * 1.38; // posture de slide à 80°
               state.x = px; state.y = py; state.z = pz;
               state.grounded = true;
-              state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+              state.airTime = 0; state.airSpin = 0; state.airFlip = 0; state.grabType = 0; state.grabTime = 0; state._grabs.length = 0;
               if (callbacks.onRail) callbacks.onRail();
               break outerRail;
             }
@@ -7955,6 +8122,9 @@ const AlpinePhysics = (() => {
           state.airTime = 0;
           state.airSpin = 0;
           state.airFlip = 0;
+          state.grabType = 0;
+          state.grabTime = 0;
+          state._grabs.length = 0;
           if (callbacks.onJump) callbacks.onJump();
         } else {
           state.y = ns.height;
@@ -7992,34 +8162,45 @@ const AlpinePhysics = (() => {
 
         if (flipErr > 1.05 && state.airTime > 0.45) {
           state.tumbling = 1.05;
-        } else if (state.airTime > 0.35) {
+          state.comboCount = 0;
+          state.comboTimer = 0;
+        } else if (state.airTime > 0.32) {
           const halfSpins = Math.floor((Math.abs(state.airSpin) + 0.75) / Math.PI);
           const flips = Math.floor((Math.abs(state.airFlip) + 0.9) / (Math.PI * 2));
           const parts = [];
           let pts = 0;
-          if (halfSpins >= 1) {
-            const deg = halfSpins * 180;
-            pts += halfSpins === 1 ? 80 : halfSpins * 110;
-            parts.push(`${deg}°` + (state.fakie && !wasFakie ? " Switch" : ""));
+          const deg = halfSpins * 180;
+          if (flips >= 1 && halfSpins >= 2) {
+            const styleName = state.airFlip < 0 ? (halfSpins % 2 === 1 ? 'Rodeo' : 'Cork') : 'Misty';
+            pts += flips * 420 + halfSpins * 130;
+            parts.push(`${styleName} ${deg}°` + (flips > 1 ? ` x${flips}` : ''));
+          } else {
+            if (halfSpins >= 1) {
+              pts += halfSpins === 1 ? 90 : halfSpins * 120;
+              parts.push(`${deg}°` + (state.fakie && !wasFakie ? ' Switch' : ''));
+            }
+            if (flips >= 1) {
+              pts += flips * 360;
+              parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+            }
           }
-          if (flips >= 1) {
-            pts += flips * 350;
-            parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+          if (state.grabTime >= 0.16 && state._grabs.length > 0) {
+            pts += state._grabs.length * 160 + Math.round(state.grabTime * 140);
+            for (let g = 0; g < state._grabs.length; g++) parts.push(state._grabs[g]);
           }
           if (state.airTime >= 1.15) {
-            const airPts = Math.round(state.airTime * 90);
-            pts += airPts;
+            pts += Math.round(state.airTime * 95);
             if (!parts.length) parts.push('Big Air');
           }
-          if (pts > 0) {
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick(parts.join(' + '), pts);
-          }
+          if (pts > 0) awardTrick(parts.join(' + '), pts);
         }
 
         state.airTime = 0;
         state.airSpin = 0;
         state.airFlip = 0;
+        state.grabType = 0;
+        state.grabTime = 0;
+        state._grabs.length = 0;
       }
 
       state.speed = Math.hypot(state.vx, state.vy, state.vz);
@@ -10757,7 +10938,8 @@ const AlpineGame = (() => {
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
-      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime'])
+      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime']),
+      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj'])
     };
 
     // 1. Shared CPU/GPU 256x256 R8 Noise Texture
@@ -10958,6 +11140,68 @@ const AlpineGame = (() => {
       shadowSizeNow = sz;
     }
 
+    // Zero-Latency x2 Frame Generation FBO (Color + Depth)
+    let fgFbo = null, fgColorTex = null, fgDepthTex = null, fgW = 0, fgH = 0;
+    let fgPhase = 0, fgHasPrev = false;
+    const fgPrevVP = new Float32Array(16), fgReprojMat = new Float32Array(16);
+    const fgVao = gl.createVertexArray();
+    function ensureFgFbo(w, h) {
+      if (w === fgW && h === fgH && fgFbo) return;
+      if (fgColorTex) gl.deleteTexture(fgColorTex);
+      if (fgDepthTex) gl.deleteTexture(fgDepthTex);
+      if (fgFbo) gl.deleteFramebuffer(fgFbo);
+
+      fgColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fgColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      fgDepthTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fgDepthTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+
+      fgFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fgColorTex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, fgDepthTex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      fgW = w; fgH = h;
+      fgHasPrev = false;
+      fgPhase = 0;
+    }
+
+    function drawReprojPass(doReproj) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.depthMask(false);
+      gl.useProgram(progs.reproj);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fgColorTex);
+      gl.uniform1i(U.reproj.uColorTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fgDepthTex);
+      gl.uniform1i(U.reproj.uDepthTex, 1);
+      gl.uniform1i(U.reproj.uDoReproj, doReproj ? 1 : 0);
+      if (doReproj) gl.uniformMatrix4fv(U.reproj.uReprojMat, false, fgReprojMat);
+      gl.bindVertexArray(fgVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+    }
+
     // Toroidal Clear & Continuous Ski Stamping Helpers
     const remotes = new Map(); // joueurs distants (multijoueur P2P)
     let prevClearX = 0, prevClearZ = -20;
@@ -11151,11 +11395,11 @@ const AlpineGame = (() => {
         const st = physics.state;
         spawnBurst(st.x, st.y, st.z, 10, 3.6, 1.4, 3.2);
       },
-      onTrick: (label, pts) => {
+      onTrick: (label, pts, comboCount = 1, bonus = 0) => {
         awardProgress(pts, pts);
         AlpineAudio.playTrick();
         camFovKick = Math.min(0.10, camFovKick + 0.036);
-        showToast(`${label}  +${pts}`);
+        showToast(comboCount > 1 ? `×${comboCount} COMBO · ${label}  +${pts}` : `${label}  +${pts}`);
         pulseEl(el.score, 'pop');
         const st = physics.state;
         spawnBurst(st.x, st.y + 0.5, st.z, 14, 4.4, 2.2, 4.8);
@@ -11384,7 +11628,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, frameGen: 0, fpsUncapped: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -14073,6 +14317,8 @@ const AlpineGame = (() => {
         up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
         down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
         jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
+        grab:  keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE'),
+        tweak: keys.has('KeyF'),
         axisX, axisY
       };
     }
@@ -14265,9 +14511,16 @@ const AlpineGame = (() => {
       }
     }
 
+    const fgChan = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+    if (fgChan) fgChan.port1.onmessage = () => frame(performance.now());
+    function scheduleNextFrame() {
+      if (settings.fpsUncapped && fgChan && !document.hidden) fgChan.port2.postMessage(null);
+      else requestAnimationFrame(frame);
+    }
+
     function frame(now) {
       if (gameClosed) return;
-      requestAnimationFrame(frame);
+      scheduleNextFrame();
       if (document.hidden) { lastTime = now; return; }
       frameCount++;
       const rawDt = (now - lastTime) * 0.001;
@@ -14554,6 +14807,11 @@ const AlpineGame = (() => {
         cfZ / cfLen
       );
 
+      const useFg = !!settings.frameGen;
+      if (!useFg) { fgHasPrev = false; fgPhase = 0; }
+      const doReprojFrame = useFg && fgHasPrev && fgPhase === 1 && fgW === cw && fgH === ch;
+
+      if (!doReprojFrame) {
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
@@ -14593,6 +14851,12 @@ const AlpineGame = (() => {
       }
 
       // ===== PASS 2: MAIN SCENE (Opaque first -> Early-Z Sky Dome -> Transparent) =====
+      if (useFg) {
+        ensureFgFbo(cw, ch);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -14769,6 +15033,17 @@ const AlpineGame = (() => {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
+      }
+        if (useFg) {
+          fgPrevVP.set(vpMat);
+          fgHasPrev = true;
+          fgPhase = 1;
+          drawReprojPass(false);
+        }
+      } else {
+        fgPhase = 0;
+        AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
+        drawReprojPass(true);
       }
 
       // Pseudos au-dessus des joueurs distants & bots IA

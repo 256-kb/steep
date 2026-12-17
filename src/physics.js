@@ -63,10 +63,15 @@ const AlpinePhysics = (() => {
       snowSink: 0.08,
       snowSinkVel: 0,
 
-      // Airborne rotation
+      // Airborne rotation & tricks
       airTime: 0,
       airSpin: 0,
       airFlip: 0,
+      grabType: 0,
+      grabTime: 0,
+      _grabs: [],
+      comboCount: 0,
+      comboTimer: 0,
       fakie: false,
       fakieAngle: 0,
       grinding: false,
@@ -79,6 +84,17 @@ const AlpinePhysics = (() => {
       score: 0,
       runTime: 0
     };
+
+    function awardTrick(label, basePts) {
+      if (basePts <= 0) return;
+      state.comboCount = (state.comboTimer > 0 ? state.comboCount : 0) + 1;
+      state.comboTimer = 4.6;
+      const mult = state.comboCount >= 2 ? Math.min(4.0, 1 + (state.comboCount - 1) * 0.45) : 1;
+      const bonus = state.comboCount >= 2 ? Math.round(basePts * (mult - 1)) + state.comboCount * 100 : 0;
+      const total = basePts + bonus;
+      state.score += total;
+      if (callbacks.onTrick) callbacks.onTrick(label, total, state.comboCount, bonus);
+    }
 
     function reset(atStart = true) {
       const isOpen = AlpineTerrain.getMap && AlpineTerrain.getMap().openMountain;
@@ -115,6 +131,11 @@ const AlpinePhysics = (() => {
       state.airTime = 0;
       state.airSpin = 0;
       state.airFlip = 0;
+      state.grabType = 0;
+      state.grabTime = 0;
+      state._grabs.length = 0;
+      state.comboCount = 0;
+      state.comboTimer = 0;
       state.fakie = false;
       state.fakieAngle = 0;
       state.grinding = false;
@@ -181,8 +202,7 @@ const AlpinePhysics = (() => {
           state.airFlip = 0;
           if (state.grindTime > 0.22) {
             const pts = Math.round(160 + state.grindTime * 260);
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+            awardTrick(state.grindTime > 0.8 ? 'Boardslide' : '50-50 Grind', pts);
           }
           state.grindTime = 0;
           if (callbacks.onJump) callbacks.onJump();
@@ -206,11 +226,10 @@ const AlpinePhysics = (() => {
           state.grindCooldown = 0.3;
           state.grounded = false;
           state.vy = Math.max(state.vy, 1.8);
-          state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+          state.airTime = 0; state.airSpin = 0; state.airFlip = 0; state.grabType = 0; state.grabTime = 0; state._grabs.length = 0;
           if (state.grindTime > 0.22) {
             const pts = Math.round(160 + state.grindTime * 260);
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick('Rail Slide', pts);
+            awardTrick(state.grindTime > 0.8 ? 'Boardslide' : '50-50 Grind', pts);
           }
           state.grindTime = 0;
         } else {
@@ -323,6 +342,26 @@ const AlpinePhysics = (() => {
         state.airSpin += state.steer * 5.2 * stats.airRot * dt;
         const flipIn = (input.down ? 1 : 0) - (input.up ? 1 : 0) + (input.axisY || 0);
         state.airFlip += flipIn * 4.8 * stats.airRot * dt;
+
+        let gType = 0, gName = '';
+        if (input.grab) {
+          if (input.up) { gType = 2; gName = 'Nose Grab'; }
+          else if (input.down) { gType = 3; gName = 'Tail Grab'; }
+          else if (input.left || input.right) { gType = 4; gName = 'Indy Grab'; }
+          else { gType = 1; gName = 'Method'; }
+        } else if (input.tweak) {
+          gType = 5; gName = 'Spread Eagle';
+        }
+        state.grabType = gType;
+        if (gType > 0) {
+          state.grabTime += dt;
+          if (gName && state._grabs.indexOf(gName) === -1) state._grabs.push(gName);
+        }
+      }
+
+      if (state.grounded && state.comboTimer > 0) {
+        state.comboTimer = Math.max(0, state.comboTimer - dt);
+        if (state.comboTimer <= 0) state.comboCount = 0;
       }
 
       // Integrate position
@@ -365,7 +404,7 @@ const AlpinePhysics = (() => {
               state.grindYaw = (state.steer >= 0 ? 1 : -1) * 1.38; // posture de slide à 80°
               state.x = px; state.y = py; state.z = pz;
               state.grounded = true;
-              state.airTime = 0; state.airSpin = 0; state.airFlip = 0;
+              state.airTime = 0; state.airSpin = 0; state.airFlip = 0; state.grabType = 0; state.grabTime = 0; state._grabs.length = 0;
               if (callbacks.onRail) callbacks.onRail();
               break outerRail;
             }
@@ -383,6 +422,9 @@ const AlpinePhysics = (() => {
           state.airTime = 0;
           state.airSpin = 0;
           state.airFlip = 0;
+          state.grabType = 0;
+          state.grabTime = 0;
+          state._grabs.length = 0;
           if (callbacks.onJump) callbacks.onJump();
         } else {
           state.y = ns.height;
@@ -420,34 +462,45 @@ const AlpinePhysics = (() => {
 
         if (flipErr > 1.05 && state.airTime > 0.45) {
           state.tumbling = 1.05;
-        } else if (state.airTime > 0.35) {
+          state.comboCount = 0;
+          state.comboTimer = 0;
+        } else if (state.airTime > 0.32) {
           const halfSpins = Math.floor((Math.abs(state.airSpin) + 0.75) / Math.PI);
           const flips = Math.floor((Math.abs(state.airFlip) + 0.9) / (Math.PI * 2));
           const parts = [];
           let pts = 0;
-          if (halfSpins >= 1) {
-            const deg = halfSpins * 180;
-            pts += halfSpins === 1 ? 80 : halfSpins * 110;
-            parts.push(`${deg}°` + (state.fakie && !wasFakie ? " Switch" : ""));
+          const deg = halfSpins * 180;
+          if (flips >= 1 && halfSpins >= 2) {
+            const styleName = state.airFlip < 0 ? (halfSpins % 2 === 1 ? 'Rodeo' : 'Cork') : 'Misty';
+            pts += flips * 420 + halfSpins * 130;
+            parts.push(`${styleName} ${deg}°` + (flips > 1 ? ` x${flips}` : ''));
+          } else {
+            if (halfSpins >= 1) {
+              pts += halfSpins === 1 ? 90 : halfSpins * 120;
+              parts.push(`${deg}°` + (state.fakie && !wasFakie ? ' Switch' : ''));
+            }
+            if (flips >= 1) {
+              pts += flips * 360;
+              parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+            }
           }
-          if (flips >= 1) {
-            pts += flips * 350;
-            parts.push((state.airFlip < 0 ? 'Backflip' : 'Frontflip') + (flips > 1 ? ` x${flips}` : ''));
+          if (state.grabTime >= 0.16 && state._grabs.length > 0) {
+            pts += state._grabs.length * 160 + Math.round(state.grabTime * 140);
+            for (let g = 0; g < state._grabs.length; g++) parts.push(state._grabs[g]);
           }
           if (state.airTime >= 1.15) {
-            const airPts = Math.round(state.airTime * 90);
-            pts += airPts;
+            pts += Math.round(state.airTime * 95);
             if (!parts.length) parts.push('Big Air');
           }
-          if (pts > 0) {
-            state.score += pts;
-            if (callbacks.onTrick) callbacks.onTrick(parts.join(' + '), pts);
-          }
+          if (pts > 0) awardTrick(parts.join(' + '), pts);
         }
 
         state.airTime = 0;
         state.airSpin = 0;
         state.airFlip = 0;
+        state.grabType = 0;
+        state.grabTime = 0;
+        state._grabs.length = 0;
       }
 
       state.speed = Math.hypot(state.vx, state.vy, state.vz);

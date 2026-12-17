@@ -258,20 +258,22 @@ const AlpineTerrain = (() => {
     const scale = (map.kick / 4.2) * hVar;
     const L = 14.0 * scale;
     const sp0 = pisteSplit(z0);
-    const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
+    const maxSpread = Math.min(map.rampSpread * 0.70, pisteHalfW() * 0.42);
+    const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * maxSpread;
     const x0 = centerX(z0) + br0;
-    const spNext = pisteSplit(z0 - 14.0);
-    const brNext = spNext > 4.0 ? (lane >= 0 ? spNext : -spNext) : lane * Math.min(map.rampSpread, pisteHalfW() * 0.55);
-    const xDir = (centerX(z0 - 14.0) + brNext) - x0;
-    const dLen = Math.hypot(xDir, 14.0) || 14.0;
-    const ux = xDir / dLen, uz = -14.0 / dLen;
+    const lookZ = 38.0;
+    const spNext = pisteSplit(z0 - lookZ);
+    const brNext = spNext > 4.0 ? (lane >= 0 ? spNext : -spNext) : lane * maxSpread;
+    const xDir = (centerX(z0 - lookZ) + brNext) - x0;
+    const dLen = Math.hypot(xDir, lookZ) || lookZ;
+    const ux = xDir / dLen, uz = -lookZ / dLen;
     const x1 = x0 + ux * L, z1 = z0 + uz * L;
     const y0 = getBaseHeight(x0, z0, 0);
     const y1 = getBaseHeight(x1, z1, 0);
     const dy = y1 - y0;
     const yaw = Math.atan2(-ux, -uz);
     const pitch = Math.atan2(dy, L);
-    return { x0, y0, z0, y1, scale, L, W: 3.8 * scale, WB: 5.6 * scale, yaw, pitch, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
+    return { x0, y0, z0, y1, scale, L, W: 3.8 * scale, WB: 5.6 * scale, yaw, pitch, ux, uz, cosY: Math.cos(yaw), sinY: Math.sin(yaw) };
   }
 
   function evalRampSurface(x, z, rx0, ry0, rz0, ry1, scale, yaw, pitch) {
@@ -649,12 +651,33 @@ const AlpineTerrain = (() => {
       return false;
     };
 
+    const nearbyRamps = [];
+    if (map.kick > 0) {
+      const rMin = Math.floor((z0 - 85) / map.kickPeriod);
+      const rMax = Math.floor((z0 + CELL_SIZE + 85) / map.kickPeriod);
+      for (let slot = rMin; slot <= rMax; slot++) {
+        const rr = getRampAt(slot);
+        if (rr) nearbyRamps.push(rr);
+      }
+    }
+    const hitsRampCorridor = (px, pz) => {
+      for (let i = 0; i < nearbyRamps.length; i++) {
+        const r = nearbyRamps[i];
+        const dx = px - r.x0, dz = pz - r.z0;
+        const along = dx * r.ux + dz * r.uz;
+        if (along < -8 || along > 72) continue;
+        const perp = Math.abs(dx * -r.uz + dz * r.ux);
+        if (perp < 14.0) return true;
+      }
+      return false;
+    };
+
     // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
     const treeTries = Math.round(14 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      if (hitsClearZone(x, z)) continue;
+      if (hitsClearZone(x, z) || hitsRampCorridor(x, z)) continue;
       const rSum = Math.hypot(x, z);
       const distCenter = map.openMountain ? 999 : Math.abs(x - centerX(z));
       let onSplitIsland = false;
@@ -689,7 +712,7 @@ const AlpineTerrain = (() => {
     for (let i = 0, nRocks = Math.round(2 * map.rocks); i < nRocks; i++) {
       const x = x0 + rng() * CELL_SIZE;
       const z = z0 + rng() * CELL_SIZE;
-      if (hitsClearZone(x, z)) continue;
+      if (hitsClearZone(x, z) || hitsRampCorridor(x, z)) continue;
       if (map.openMountain) {
         if (Math.hypot(x, z) < 50 || openPisteMask(x, z) > 0.15) continue;
       } else {

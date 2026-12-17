@@ -117,7 +117,8 @@ const AlpineGame = (() => {
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
-      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime'])
+      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime']),
+      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj'])
     };
 
     // 1. Shared CPU/GPU 256x256 R8 Noise Texture
@@ -318,6 +319,68 @@ const AlpineGame = (() => {
       shadowSizeNow = sz;
     }
 
+    // Zero-Latency x2 Frame Generation FBO (Color + Depth)
+    let fgFbo = null, fgColorTex = null, fgDepthTex = null, fgW = 0, fgH = 0;
+    let fgPhase = 0, fgHasPrev = false;
+    const fgPrevVP = new Float32Array(16), fgReprojMat = new Float32Array(16);
+    const fgVao = gl.createVertexArray();
+    function ensureFgFbo(w, h) {
+      if (w === fgW && h === fgH && fgFbo) return;
+      if (fgColorTex) gl.deleteTexture(fgColorTex);
+      if (fgDepthTex) gl.deleteTexture(fgDepthTex);
+      if (fgFbo) gl.deleteFramebuffer(fgFbo);
+
+      fgColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fgColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      fgDepthTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fgDepthTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+
+      fgFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fgColorTex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, fgDepthTex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      fgW = w; fgH = h;
+      fgHasPrev = false;
+      fgPhase = 0;
+    }
+
+    function drawReprojPass(doReproj) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.depthMask(false);
+      gl.useProgram(progs.reproj);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fgColorTex);
+      gl.uniform1i(U.reproj.uColorTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fgDepthTex);
+      gl.uniform1i(U.reproj.uDepthTex, 1);
+      gl.uniform1i(U.reproj.uDoReproj, doReproj ? 1 : 0);
+      if (doReproj) gl.uniformMatrix4fv(U.reproj.uReprojMat, false, fgReprojMat);
+      gl.bindVertexArray(fgVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+    }
+
     // Toroidal Clear & Continuous Ski Stamping Helpers
     const remotes = new Map(); // joueurs distants (multijoueur P2P)
     let prevClearX = 0, prevClearZ = -20;
@@ -511,11 +574,11 @@ const AlpineGame = (() => {
         const st = physics.state;
         spawnBurst(st.x, st.y, st.z, 10, 3.6, 1.4, 3.2);
       },
-      onTrick: (label, pts) => {
+      onTrick: (label, pts, comboCount = 1, bonus = 0) => {
         awardProgress(pts, pts);
         AlpineAudio.playTrick();
         camFovKick = Math.min(0.10, camFovKick + 0.036);
-        showToast(`${label}  +${pts}`);
+        showToast(comboCount > 1 ? `×${comboCount} COMBO · ${label}  +${pts}` : `${label}  +${pts}`);
         pulseEl(el.score, 'pop');
         const st = physics.state;
         spawnBurst(st.x, st.y + 0.5, st.z, 14, 4.4, 2.2, 4.8);
@@ -744,7 +807,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
+    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, frameGen: 0, fpsUncapped: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -3433,6 +3496,8 @@ const AlpineGame = (() => {
         up:    keys.has('KeyZ') || keys.has('KeyW') || keys.has('ArrowUp') || touchState.up || (mOn && mouseState.tuck),
         down:  keys.has('KeyS') || keys.has('ArrowDown') || touchState.down || (mOn && mouseState.brake),
         jump:  keys.has('Space') || touchState.jump || gpJump || (mOn && mouseState.jump),
+        grab:  keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE'),
+        tweak: keys.has('KeyF'),
         axisX, axisY
       };
     }
@@ -3625,9 +3690,16 @@ const AlpineGame = (() => {
       }
     }
 
+    const fgChan = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+    if (fgChan) fgChan.port1.onmessage = () => frame(performance.now());
+    function scheduleNextFrame() {
+      if (settings.fpsUncapped && fgChan && !document.hidden) fgChan.port2.postMessage(null);
+      else requestAnimationFrame(frame);
+    }
+
     function frame(now) {
       if (gameClosed) return;
-      requestAnimationFrame(frame);
+      scheduleNextFrame();
       if (document.hidden) { lastTime = now; return; }
       frameCount++;
       const rawDt = (now - lastTime) * 0.001;
@@ -3914,6 +3986,11 @@ const AlpineGame = (() => {
         cfZ / cfLen
       );
 
+      const useFg = !!settings.frameGen;
+      if (!useFg) { fgHasPrev = false; fgPhase = 0; }
+      const doReprojFrame = useFg && fgHasPrev && fgPhase === 1 && fgW === cw && fgH === ch;
+
+      if (!doReprojFrame) {
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
       ensureShadowMap(q.shadowSize);
@@ -3953,6 +4030,12 @@ const AlpineGame = (() => {
       }
 
       // ===== PASS 2: MAIN SCENE (Opaque first -> Early-Z Sky Dome -> Transparent) =====
+      if (useFg) {
+        ensureFgFbo(cw, ch);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -4129,6 +4212,17 @@ const AlpineGame = (() => {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
+      }
+        if (useFg) {
+          fgPrevVP.set(vpMat);
+          fgHasPrev = true;
+          fgPhase = 1;
+          drawReprojPass(false);
+        }
+      } else {
+        fgPhase = 0;
+        AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
+        drawReprojPass(true);
       }
 
       // Pseudos au-dessus des joueurs distants & bots IA
