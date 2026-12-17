@@ -177,6 +177,7 @@ const AlpineShop = (() => {
 
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
+    if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
   }
 
   function getLevelInfo(totalXp = save.xp) {

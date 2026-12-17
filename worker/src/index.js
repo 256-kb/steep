@@ -6,9 +6,50 @@ const BLOCKED_LB_UIDS = new Set(["TEST3D", "TTQS7N"]);
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "*"
 };
+
+const PBKDF2_ITER = 100000;
+const MAX_SAVE_CHARS = 200000;
+
+function validAccName(raw) {
+  const n = String(raw || "").replace(/[<>&"'`#]/g, "").trim();
+  if (n.length < 2 || n.length > 14) return "";
+  if (n.toLowerCase() === "skieur") return "";
+  return n;
+}
+
+function accKey(name) {
+  return "acc:" + String(name).toLowerCase();
+}
+
+function toHex(buf) {
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randHex(bytes) {
+  const a = new Uint8Array(bytes);
+  crypto.getRandomValues(a);
+  return toHex(a);
+}
+
+function genUid() {
+  const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const a = new Uint8Array(6);
+  crypto.getRandomValues(a);
+  let s = "";
+  for (let i = 0; i < 6; i++) s += c[a[i] % c.length];
+  return s;
+}
+
+async function hashPass(pass, saltHex) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(String(pass)), "PBKDF2", false, ["deriveBits"]);
+  const salt = new Uint8Array(saltHex.match(/../g).map((h) => parseInt(h, 16)));
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITER }, key, 256);
+  return toHex(bits);
+}
 
 function normCode(raw) {
   return String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
@@ -43,7 +84,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    if (/^\/leaderboard\/?$/i.test(url.pathname)) {
+    if (/^\/(leaderboard|auth)\/?$/i.test(url.pathname)) {
       const id = env.ROOMS.idFromName("__SOCIAL_HUB__");
       const stub = env.ROOMS.get(id);
       return stub.fetch(request);
@@ -264,8 +305,125 @@ export class SkiRoom extends DurableObject {
     }
   }
 
+  async guardName(uid, name) {
+    // Un pseudo de compte ne peut pas être utilisé par un autre joueur
+    const clean = cleanName(name);
+    if (clean === "Skieur") return clean;
+    try {
+      const rec = await this.ctx.storage.get(accKey(clean));
+      if (rec && rec.uid !== uid) return "Skieur";
+    } catch (_) {}
+    return clean;
+  }
+
+  async handleAuth(request) {
+    if (request.method !== "POST") return jsonResponse({ ok: false, error: "method" }, 405);
+    let b;
+    try {
+      const txt = await request.text();
+      if (txt.length > MAX_SAVE_CHARS + 2000) return jsonResponse({ ok: false, error: "too_big" }, 413);
+      b = JSON.parse(txt);
+    } catch (_) {
+      return jsonResponse({ ok: false, error: "bad_json" }, 400);
+    }
+    if (!b || typeof b !== "object") return jsonResponse({ ok: false, error: "bad_json" }, 400);
+    const st = this.ctx.storage;
+    const action = String(b.action || "");
+
+    const cleanSave = (s) => {
+      if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+      const out = JSON.stringify(s);
+      if (out.length > MAX_SAVE_CHARS) return null;
+      return JSON.parse(out);
+    };
+    const publicRec = (rec, token) => ({
+      ok: true,
+      token,
+      name: rec.name,
+      uid: rec.uid,
+      ts: rec.ts || 0,
+      save: rec.save || null
+    });
+    const newToken = async (key) => {
+      const token = randHex(24);
+      await st.put("tok:" + token, key);
+      return token;
+    };
+
+    if (action === "check") {
+      const name = validAccName(b.name);
+      if (!name) return jsonResponse({ ok: false, error: "bad_name" });
+      const rec = await st.get(accKey(name));
+      return jsonResponse({ ok: true, available: !rec });
+    }
+
+    if (action === "register") {
+      const name = validAccName(b.name);
+      const pass = String(b.pass || "");
+      if (!name) return jsonResponse({ ok: false, error: "bad_name" });
+      if (pass.length < 4 || pass.length > 64) return jsonResponse({ ok: false, error: "bad_pass" });
+      const key = accKey(name);
+      if (await st.get(key)) return jsonResponse({ ok: false, error: "name_taken" });
+      let uid = normCode(b.uid);
+      if (uid.length < 4 || uid.length > 12 || BLOCKED_LB_UIDS.has(uid) || (await st.get("uid:" + uid))) uid = genUid();
+      while (await st.get("uid:" + uid)) uid = genUid();
+      const salt = randHex(16);
+      const rec = {
+        name,
+        uid,
+        salt,
+        hash: await hashPass(pass, salt),
+        save: cleanSave(b.save),
+        ts: Number(b.ts) || Date.now(),
+        created: Date.now()
+      };
+      await st.put(key, rec);
+      await st.put("uid:" + uid, key);
+      return jsonResponse(publicRec(rec, await newToken(key)));
+    }
+
+    if (action === "login") {
+      const name = validAccName(b.name);
+      if (!name) return jsonResponse({ ok: false, error: "bad_login" });
+      const key = accKey(name);
+      const rec = await st.get(key);
+      if (!rec) return jsonResponse({ ok: false, error: "bad_login" });
+      const h = await hashPass(String(b.pass || ""), rec.salt);
+      if (h !== rec.hash) return jsonResponse({ ok: false, error: "bad_login" });
+      return jsonResponse(publicRec(rec, await newToken(key)));
+    }
+
+    const token = String(b.token || "");
+    const key = token ? await st.get("tok:" + token) : null;
+    const rec = key ? await st.get(key) : null;
+    if (!rec) return jsonResponse({ ok: false, error: "bad_session" }, 401);
+
+    if (action === "session") {
+      return jsonResponse(publicRec(rec, token));
+    }
+    if (action === "save") {
+      const s = cleanSave(b.save);
+      if (!s) return jsonResponse({ ok: false, error: "bad_save" });
+      const ts = Number(b.ts) || Date.now();
+      if (ts >= (rec.ts || 0)) {
+        rec.save = s;
+        rec.ts = ts;
+        await st.put(key, rec);
+      }
+      return jsonResponse({ ok: true, ts: rec.ts });
+    }
+    if (action === "logout") {
+      await st.delete("tok:" + token);
+      return jsonResponse({ ok: true });
+    }
+    return jsonResponse({ ok: false, error: "bad_action" }, 400);
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
+    if (/^\/auth\/?$/i.test(url.pathname)) {
+      return this.handleAuth(request);
+    }
     if (/^\/leaderboard\/?$/i.test(url.pathname)) {
       const map = await this.loadLeaderboard();
       const payload = this.buildLeaderboardPayload(map, 250);
@@ -464,7 +622,7 @@ export class SkiRoom extends DurableObject {
     if (m.t === "auth") {
       const uid = normCode(m.uid);
       if (uid.length < 4 || uid.length > 12) return;
-      const name = cleanName(m.name);
+      const name = await this.guardName(uid, m.name);
       const plv = Math.max(1, Math.min(999, Number(m.plv) | 0 || 1));
       const pts = Math.max(0, Math.min(999999999, Math.floor(Number(m.pts) || 0)));
       const state = m.state === "play" ? "play" : "menu";
@@ -497,9 +655,10 @@ export class SkiRoom extends DurableObject {
 
     if (m.t === "status") {
       const rawPts = m.pts !== undefined ? Math.floor(Number(m.pts) || 0) : (att.pts || 0);
+      const guardedName = m.name ? await this.guardName(att.uid, m.name) : att.name;
       const nextAtt = {
         ...att,
-        name: m.name ? cleanName(m.name) : att.name,
+        name: guardedName,
         plv: m.plv !== undefined ? Math.max(1, Math.min(999, Number(m.plv) | 0 || 1)) : att.plv,
         pts: Math.max(0, Math.min(999999999, rawPts)),
         state: m.state === "play" ? "play" : "menu",

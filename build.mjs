@@ -12,6 +12,7 @@ const modules = [
   'src/physics.js',
   'src/audio.js',
   'src/net.js',
+  'src/account.js',
   'src/voice.js',
   'src/social.js',
   'src/shop.js',

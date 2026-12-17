@@ -1270,6 +1270,23 @@ body.touch-active .voice-btn {
   padding-top: 2px;
 }
 .name-code-lbl { font-size: 12px; color: var(--ink-dim); }
+.name-card { max-height: 92dvh; overflow-y: auto; }
+.acct-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.acct-head { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+.acct-status { font-size: 13px; color: var(--ink-dim); }
+.acct-status strong { color: #fff; font-weight: 600; }
+.acct-form { display: flex; flex-direction: column; gap: 8px; }
+.acct-btns { display: flex; gap: 8px; }
+.acct-btns .mini-btn { flex: 1; }
+.acct-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.acct-chip { display: inline-flex; align-items: center; gap: 4px; }
+.acct-hint { font-size: 11px; color: var(--ink-muted); line-height: 1.4; }
 
 .friends-card { width: min(94vw, 520px); max-height: min(90dvh, 520px); }
 .friends-add-bar {
@@ -2605,6 +2622,21 @@ body.touch-active .voice-btn {
           <button type="button" class="mini-btn" id="name-copy-code">Copier</button>
         </div>
         <div class="mp-status" id="name-err"></div>
+        <div class="acct-box" id="acct-box">
+          <div class="acct-head">Compte</div>
+          <div class="acct-status" id="acct-status"></div>
+          <div class="acct-list" id="acct-list"></div>
+          <div class="acct-form" id="acct-form">
+            <input id="acct-pass" class="mp-input name-input" type="password" maxlength="64" placeholder="Mot de passe (4 car. min.)" autocomplete="off" spellcheck="false" />
+            <div class="acct-btns">
+              <button type="button" class="mini-btn mp-primary" id="acct-create">Créer le compte</button>
+              <button type="button" class="mini-btn" id="acct-login">Se connecter</button>
+            </div>
+          </div>
+          <button type="button" class="mini-btn hidden" id="acct-logout">Se déconnecter</button>
+          <div class="acct-hint" id="acct-hint">Le pseudo ci-dessus devient le nom du compte. Créer un compte enregistre ta progression actuelle en ligne.</div>
+          <div class="mp-status" id="acct-err"></div>
+        </div>
       </div>
     </div>
 
@@ -7884,6 +7916,263 @@ const AlpineNet = (() => {
 })();
 
 
+// === src/account.js ===
+/* src/account.js — Comptes (pseudo + mot de passe), sauvegarde de la progression sur le Worker Cloudflare, multi-comptes */
+const AlpineAccount = (() => {
+  const KEY = 'vertige.acct.v1';
+  const SHOP_KEY = 'poudreuse.save.v1';
+  const SOCIAL_KEY = 'vertige.social.v1';
+  const TS_KEY = 'vertige.acct.ts';
+  const RELOAD_KEY = 'vertige.acct.rl';
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return null; }
+  }
+
+  function loadState() {
+    const d = readJSON(KEY);
+    const st = { cur: '', accounts: {} };
+    if (d && typeof d === 'object') {
+      if (d.accounts && typeof d.accounts === 'object') {
+        for (const [k, v] of Object.entries(d.accounts)) {
+          if (v && typeof v.name === 'string' && typeof v.token === 'string') st.accounts[k] = { name: v.name, token: v.token };
+        }
+      }
+      if (typeof d.cur === 'string' && st.accounts[d.cur]) st.cur = d.cur;
+    }
+    return st;
+  }
+
+  let state = loadState();
+  let pushTimer = 0;
+  let busy = false;
+
+  function persistState() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {}
+  }
+
+  function httpBase() {
+    const base = typeof AlpineNet !== 'undefined' && AlpineNet.getRelayUrl ? AlpineNet.getRelayUrl() : '';
+    if (!base) return '';
+    let b = base;
+    if (b.startsWith('wss://')) b = 'https://' + b.slice(6);
+    else if (b.startsWith('ws://')) b = 'http://' + b.slice(5);
+    // Les tests locaux headless ne doivent jamais toucher la prod
+    if (typeof location !== 'undefined' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && /workers\.dev/i.test(b)) return '';
+    return b;
+  }
+
+  async function api(body, keepalive = false) {
+    const base = httpBase();
+    if (!base) return { ok: false, error: 'offline' };
+    try {
+      const r = await fetch(base + '/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify(body),
+        keepalive: !!keepalive
+      });
+      const j = await r.json();
+      return j && typeof j === 'object' ? j : { ok: false, error: 'network' };
+    } catch (_) {
+      return { ok: false, error: 'network' };
+    }
+  }
+
+  function localTs() { return Number(localStorage.getItem(TS_KEY)) || 0; }
+
+  function snapshot() {
+    const social = readJSON(SOCIAL_KEY) || {};
+    return {
+      shop: readJSON(SHOP_KEY),
+      friends: Array.isArray(social.friends) ? social.friends.slice(0, 50) : []
+    };
+  }
+
+  function currentToken() {
+    return state.cur && state.accounts[state.cur] ? state.accounts[state.cur].token : '';
+  }
+
+  function touch() {
+    try { localStorage.setItem(TS_KEY, String(Date.now())); } catch (_) {}
+    if (!state.cur) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => { push(false); }, 3500);
+  }
+
+  async function push(keepalive) {
+    clearTimeout(pushTimer);
+    pushTimer = 0;
+    const token = currentToken();
+    if (!token) return false;
+    const res = await api({ action: 'save', token, save: snapshot(), ts: localTs() || Date.now() }, keepalive);
+    return !!(res && res.ok);
+  }
+
+  function applyData(res) {
+    const save = res.save || {};
+    if (save.shop && typeof save.shop === 'object') localStorage.setItem(SHOP_KEY, JSON.stringify(save.shop));
+    else localStorage.removeItem(SHOP_KEY);
+    const old = readJSON(SOCIAL_KEY) || {};
+    const same = old.uid === res.uid;
+    const social = {
+      uid: res.uid,
+      name: res.name,
+      friends: Array.isArray(save.friends) ? save.friends : [],
+      requests: same && Array.isArray(old.requests) ? old.requests : [],
+      dms: same && old.dms && typeof old.dms === 'object' ? old.dms : {},
+      unread: same && old.unread && typeof old.unread === 'object' ? old.unread : {}
+    };
+    localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
+    localStorage.setItem('poudreuse.name', res.name);
+    localStorage.setItem(TS_KEY, String(res.ts || 0));
+  }
+
+  function reload() {
+    try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch (_) {}
+    setTimeout(() => location.reload(), 60);
+  }
+
+  async function check(name) {
+    const r = await api({ action: 'check', name });
+    return r;
+  }
+
+  async function register(name, pass) {
+    if (busy) return { ok: false, error: 'busy' };
+    busy = true;
+    try {
+      const social = readJSON(SOCIAL_KEY) || {};
+      const prevCur = state.cur;
+      if (prevCur) await push(false);
+      const res = await api({ action: 'register', name, pass, uid: social.uid, save: snapshot(), ts: Date.now() });
+      if (!res.ok) return res;
+      const key = res.name.toLowerCase();
+      state.accounts[key] = { name: res.name, token: res.token };
+      state.cur = key;
+      persistState();
+      // La progression locale vient d'être importée : on garde les données actuelles et on adopte le pseudo du compte
+      applyData({ ...res, save: res.save || snapshot() });
+      reload();
+      return res;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function login(name, pass) {
+    if (busy) return { ok: false, error: 'busy' };
+    busy = true;
+    try {
+      if (state.cur) await push(false);
+      const res = await api({ action: 'login', name, pass });
+      if (!res.ok) return res;
+      const key = res.name.toLowerCase();
+      state.accounts[key] = { name: res.name, token: res.token };
+      state.cur = key;
+      persistState();
+      applyData(res);
+      reload();
+      return res;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function switchTo(name) {
+    if (busy) return { ok: false, error: 'busy' };
+    const key = String(name || '').toLowerCase();
+    const acc = state.accounts[key];
+    if (!acc || key === state.cur) return { ok: false, error: 'bad_session' };
+    busy = true;
+    try {
+      if (state.cur) await push(false);
+      const res = await api({ action: 'session', token: acc.token });
+      if (!res.ok) {
+        if (res.error === 'bad_session') { delete state.accounts[key]; persistState(); }
+        return res;
+      }
+      state.cur = key;
+      persistState();
+      applyData(res);
+      reload();
+      return res;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function logout() {
+    if (busy || !state.cur) return { ok: false };
+    busy = true;
+    try {
+      await push(false);
+      state.cur = '';
+      persistState();
+      // Retour en invité : appareil remis à zéro (nouveau code ami)
+      try {
+        localStorage.removeItem(SHOP_KEY);
+        localStorage.removeItem(SOCIAL_KEY);
+        localStorage.removeItem('poudreuse.name');
+        localStorage.removeItem(TS_KEY);
+      } catch (_) {}
+      reload();
+      return { ok: true };
+    } finally {
+      busy = false;
+    }
+  }
+
+  function forget(name) {
+    const key = String(name || '').toLowerCase();
+    if (key === state.cur) return false;
+    delete state.accounts[key];
+    persistState();
+    return true;
+  }
+
+  // Au démarrage : récupère la progression serveur si elle est plus récente, sinon pousse la locale
+  async function init() {
+    const token = currentToken();
+    if (!token) return;
+    const res = await api({ action: 'session', token });
+    if (!res.ok) {
+      if (res.error === 'bad_session') { state.cur = ''; persistState(); }
+      return;
+    }
+    const lts = localTs();
+    if ((res.ts || 0) > lts) {
+      let recent = 0;
+      try { recent = Number(sessionStorage.getItem(RELOAD_KEY)) || 0; } catch (_) {}
+      if (Date.now() - recent < 15000) return;
+      applyData(res);
+      reload();
+    } else if (lts > (res.ts || 0)) {
+      push(false);
+    }
+  }
+
+  try {
+    window.addEventListener('pagehide', () => { if (currentToken() && pushTimer) push(true); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && currentToken() && pushTimer) push(true); });
+  } catch (_) {}
+
+  return {
+    init,
+    touch,
+    check,
+    register,
+    login,
+    switchTo,
+    logout,
+    forget,
+    current: () => (state.cur && state.accounts[state.cur] ? state.accounts[state.cur].name : ''),
+    list: () => Object.values(state.accounts).map((a) => a.name),
+    isBusy: () => busy
+  };
+})();
+
+
 // === src/voice.js ===
 /* src/voice.js — Chat vocal léger (12 kHz mono µ-law 8-bit) sur WebSocket port 443.
    Supporte les modes Coupé (0), Appuyer pour parler [V] (1) et Toujours ouvert avec détection vocale (2). */
@@ -8514,6 +8803,7 @@ const AlpineSocial = (() => {
     if (!f) {
       f = { uid, name: cleanName(name) || uid, plv: Math.max(1, Number(plv) | 0 || 1) };
       data.friends.push(f);
+      if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
     } else {
       if (name) f.name = cleanName(name) || f.name;
       if (plv) f.plv = Math.max(1, Number(plv) | 0 || f.plv);
@@ -8802,6 +9092,7 @@ const AlpineSocial = (() => {
     data.friends = data.friends.filter((f) => f.uid !== uid);
     delete data.unread[uid];
     presence.delete(uid);
+    if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
     save();
     sendRaw({ t: 'friends_sync', friends: data.friends.map((x) => x.uid) });
   }
@@ -9075,6 +9366,7 @@ const AlpineShop = (() => {
 
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
+    if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
   }
 
   function getLevelInfo(totalXp = save.xp) {
@@ -11439,6 +11731,15 @@ const AlpineGame = (() => {
       nameCodeShow: document.getElementById('name-code-show'),
       nameCopy: document.getElementById('name-copy-code'),
       nameErr: document.getElementById('name-err'),
+      acctStatus: document.getElementById('acct-status'),
+      acctList: document.getElementById('acct-list'),
+      acctForm: document.getElementById('acct-form'),
+      acctPass: document.getElementById('acct-pass'),
+      acctCreate: document.getElementById('acct-create'),
+      acctLogin: document.getElementById('acct-login'),
+      acctLogout: document.getElementById('acct-logout'),
+      acctHint: document.getElementById('acct-hint'),
+      acctErr: document.getElementById('acct-err'),
       friendsModal: document.getElementById('friends-modal'),
       friendsClose: document.getElementById('friends-close'),
       friendsMyCode: document.getElementById('friends-my-code'),
@@ -11487,25 +11788,104 @@ const AlpineGame = (() => {
       if (mpEl.name && p.rawName) mpEl.name.value = p.rawName;
     }
 
+    function acctErrText(e) {
+      return ({
+        name_taken: 'Ce pseudo est déjà pris par un compte.',
+        bad_name: 'Pseudo invalide (2 à 14 caractères).',
+        bad_pass: 'Mot de passe : 4 caractères minimum.',
+        bad_login: 'Pseudo ou mot de passe incorrect.',
+        network: 'Serveur injoignable, réessaie.',
+        offline: 'Connexion en ligne indisponible ici.',
+        busy: 'Patiente un instant…',
+        bad_session: 'Session expirée, reconnecte-toi.'
+      })[e] || 'Erreur, réessaie.';
+    }
+
+    function renderAcct() {
+      const cur = AlpineAccount.current();
+      if (socialEl.acctStatus) {
+        socialEl.acctStatus.textContent = '';
+        if (cur) {
+          socialEl.acctStatus.append('Connecté : ');
+          const s = document.createElement('strong');
+          s.textContent = cur;
+          socialEl.acctStatus.append(s, ' · progression sauvegardée en ligne');
+        } else {
+          socialEl.acctStatus.textContent = 'Invité · progression sauvegardée uniquement sur cet appareil';
+        }
+      }
+      if (socialEl.acctList) {
+        socialEl.acctList.textContent = '';
+        for (const n of AlpineAccount.list()) {
+          if (cur && n.toLowerCase() === cur.toLowerCase()) continue;
+          const wrap = document.createElement('span');
+          wrap.className = 'acct-chip';
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mini-btn';
+          b.textContent = `Passer à ${n}`;
+          b.addEventListener('click', async () => {
+            if (socialEl.acctErr) socialEl.acctErr.textContent = '';
+            const r = await AlpineAccount.switchTo(n);
+            if (!r.ok && socialEl.acctErr) socialEl.acctErr.textContent = acctErrText(r.error);
+            renderAcct();
+          });
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'mini-btn';
+          x.title = 'Oublier ce compte sur cet appareil';
+          x.textContent = '×';
+          x.addEventListener('click', () => { AlpineAccount.forget(n); renderAcct(); });
+          wrap.append(b, x);
+          socialEl.acctList.appendChild(wrap);
+        }
+      }
+      if (socialEl.acctCreate) socialEl.acctCreate.classList.toggle('hidden', !!cur);
+      if (socialEl.acctLogin) socialEl.acctLogin.textContent = cur ? 'Ajouter un compte' : 'Se connecter';
+      if (socialEl.acctLogout) socialEl.acctLogout.classList.toggle('hidden', !cur);
+      if (socialEl.nameSave) socialEl.nameSave.classList.toggle('hidden', !!cur);
+      if (socialEl.acctHint) {
+        socialEl.acctHint.textContent = cur
+          ? 'Pour ajouter un autre compte, saisis son pseudo dans le champ ci-dessus et son mot de passe.'
+          : 'Le pseudo ci-dessus devient le nom du compte. Créer un compte enregistre ta progression actuelle en ligne.';
+      }
+    }
+
     function openNameModal(firstVisit) {
       if (!socialEl.nameModal) return;
       const p = AlpineSocial.getProfile();
-      if (socialEl.nameTitle) socialEl.nameTitle.textContent = firstVisit ? 'Bienvenue sur VERTIGE' : 'Changer de pseudo';
+      const cur = AlpineAccount.current();
+      if (socialEl.nameTitle) socialEl.nameTitle.textContent = firstVisit ? 'Bienvenue sur VERTIGE' : (cur ? 'Mon compte' : 'Changer de pseudo');
       if (socialEl.nameSub) socialEl.nameSub.textContent = firstVisit
-        ? 'Choisis ton pseudo de skieur. Tes amis pourront t’ajouter avec ton code.'
+        ? 'Choisis ton pseudo de skieur, ou connecte-toi à ton compte. Tes amis pourront t’ajouter avec ton code.'
         : 'Ton pseudo est visible par tes amis et dans les sessions multijoueur.';
       if (socialEl.nameClose) socialEl.nameClose.classList.toggle('hidden', !!firstVisit);
       if (socialEl.nameErr) socialEl.nameErr.textContent = '';
+      if (socialEl.acctErr) socialEl.acctErr.textContent = '';
+      if (socialEl.acctPass) socialEl.acctPass.value = '';
+      renderAcct();
       if (socialEl.nameInput) {
-        socialEl.nameInput.value = p.rawName || '';
+        socialEl.nameInput.value = cur ? '' : (p.rawName || '');
+        socialEl.nameInput.placeholder = cur ? 'Pseudo d’un autre compte' : 'Ton pseudo (2–14 car.)';
         setTimeout(() => { try { socialEl.nameInput.focus(); socialEl.nameInput.select(); } catch (_) {} }, 40);
       }
       socialEl.nameModal.classList.remove('hidden');
     }
 
-    function submitNameModal() {
+    async function submitNameModal() {
       if (!socialEl.nameInput) return;
-      const saved = AlpineSocial.setName(socialEl.nameInput.value);
+      const wanted = AlpineSocial.cleanName(socialEl.nameInput.value);
+      if (wanted.length < 2) {
+        if (socialEl.nameErr) socialEl.nameErr.textContent = 'Entre un pseudo d’au moins 2 caractères.';
+        return;
+      }
+      // Un pseudo de compte est unique : on vérifie qu'il n'est pas pris
+      const chk = await AlpineAccount.check(wanted);
+      if (chk && chk.ok && chk.available === false) {
+        if (socialEl.nameErr) socialEl.nameErr.textContent = 'Ce pseudo est déjà pris par un compte.';
+        return;
+      }
+      const saved = AlpineSocial.setName(wanted);
       if (!saved) {
         if (socialEl.nameErr) socialEl.nameErr.textContent = 'Entre un pseudo d’au moins 2 caractères.';
         return;
@@ -11516,6 +11896,24 @@ const AlpineGame = (() => {
       if (AlpineNet.isActive()) AlpineNet.sendMeta();
       socialEl.nameModal.classList.add('hidden');
       showToast(`Pseudo : ${saved}`);
+    }
+
+    async function acctAction(kind) {
+      if (socialEl.acctErr) socialEl.acctErr.textContent = '';
+      const name = AlpineSocial.cleanName(socialEl.nameInput ? socialEl.nameInput.value : '');
+      const pass = socialEl.acctPass ? socialEl.acctPass.value : '';
+      if (name.length < 2) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_name'); return; }
+      if (kind === 'create' && pass.length < 4) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_pass'); return; }
+      if (kind === 'login' && !pass) { if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText('bad_login'); return; }
+      if (kind === 'login' && !AlpineAccount.current() &&
+          !confirm('Ta progression actuelle sur cet appareil sera remplacée par celle du compte. Continuer ?')) return;
+      if (socialEl.acctErr) socialEl.acctErr.textContent = 'Connexion…';
+      const r = kind === 'create' ? await AlpineAccount.register(name, pass) : await AlpineAccount.login(name, pass);
+      if (!r || !r.ok) {
+        if (socialEl.acctErr) socialEl.acctErr.textContent = acctErrText(r && r.error);
+        return;
+      }
+      if (socialEl.acctErr) socialEl.acctErr.textContent = kind === 'create' ? 'Compte créé, rechargement…' : 'Connecté, rechargement…';
     }
 
     function refreshFriendsButton() {
@@ -11819,6 +12217,15 @@ const AlpineGame = (() => {
     if (socialEl.btnProfile) socialEl.btnProfile.addEventListener('click', () => openNameModal(false));
     if (socialEl.nameClose) socialEl.nameClose.addEventListener('click', () => socialEl.nameModal.classList.add('hidden'));
     if (socialEl.nameSave) socialEl.nameSave.addEventListener('click', submitNameModal);
+    if (socialEl.acctCreate) socialEl.acctCreate.addEventListener('click', () => acctAction('create'));
+    if (socialEl.acctLogin) socialEl.acctLogin.addEventListener('click', () => acctAction('login'));
+    if (socialEl.acctLogout) socialEl.acctLogout.addEventListener('click', () => {
+      if (confirm('Se déconnecter ? Cet appareil repartira en invité.')) AlpineAccount.logout();
+    });
+    if (socialEl.acctPass) socialEl.acctPass.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') acctAction('login');
+    });
     if (socialEl.nameInput) {
       socialEl.nameInput.addEventListener('keydown', (e) => {
         e.stopPropagation();
@@ -12150,6 +12557,7 @@ const AlpineGame = (() => {
       onInvite: (inv) => showInviteBanner(inv),
       onNotice: (txt) => showToast(txt)
     });
+    if (typeof AlpineAccount !== 'undefined') AlpineAccount.init();
     if (AlpineSocial.needsName() && !urlCode) {
       openNameModal(true);
     }

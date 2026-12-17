@@ -200,6 +200,7 @@ const AlpineSocial = (() => {
     if (!f) {
       f = { uid, name: cleanName(name) || uid, plv: Math.max(1, Number(plv) | 0 || 1) };
       data.friends.push(f);
+      if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
     } else {
       if (name) f.name = cleanName(name) || f.name;
       if (plv) f.plv = Math.max(1, Number(plv) | 0 || f.plv);
@@ -488,6 +489,7 @@ const AlpineSocial = (() => {
     data.friends = data.friends.filter((f) => f.uid !== uid);
     delete data.unread[uid];
     presence.delete(uid);
+    if (typeof AlpineAccount !== 'undefined') AlpineAccount.touch();
     save();
     sendRaw({ t: 'friends_sync', friends: data.friends.map((x) => x.uid) });
   }
