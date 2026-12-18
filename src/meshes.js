@@ -628,11 +628,217 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+  function createPineTreeAAAMesh() {
+    const mb = new MeshBuilder();
+    const barkDark = [0.18, 0.12, 0.08];
+    const barkMid  = [0.25, 0.17, 0.11];
+    const pineDeep = [0.05, 0.14, 0.09];
+    const pineMid  = [0.08, 0.22, 0.13];
+    const pineTip  = [0.12, 0.29, 0.18];
+    const snowCol  = [0.94, 0.97, 1.00];
+    const snowRim  = [0.84, 0.90, 0.97];
+
+    // Detailed trunk with root buttresses
+    mb.addCylinder(0, -2.8, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
+    mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
+    for (let r = 0; r < 4; r++) {
+      const a = (r / 4) * Math.PI * 2 + 0.3;
+      const rx = Math.cos(a) * 0.42, rz = Math.sin(a) * 0.42;
+      mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
+    }
+
+    // 10 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    const tiers = [
+      { yBase: 1.4,  yTip: 4.5,  r: 2.90, segs: 14, droop: 0.62 },
+      { yBase: 2.5,  yTip: 5.6,  r: 2.60, segs: 14, droop: 0.54 },
+      { yBase: 3.6,  yTip: 6.7,  r: 2.28, segs: 12, droop: 0.48 },
+      { yBase: 4.7,  yTip: 7.7,  r: 1.96, segs: 12, droop: 0.42 },
+      { yBase: 5.8,  yTip: 8.6,  r: 1.65, segs: 11, droop: 0.36 },
+      { yBase: 6.8,  yTip: 9.4,  r: 1.35, segs: 10, droop: 0.30 },
+      { yBase: 7.8,  yTip: 10.2, r: 1.05, segs: 9,  droop: 0.24 },
+      { yBase: 8.7,  yTip: 11.0, r: 0.78, segs: 8,  droop: 0.18 },
+      { yBase: 9.6,  yTip: 11.7, r: 0.52, segs: 7,  droop: 0.12 },
+      { yBase: 10.4, yTip: 12.4, r: 0.28, segs: 6,  droop: 0.06 }
+    ];
+
+    for (let t = 0; t < tiers.length; t++) {
+      const tr = tiers[t];
+      const tip = [0, tr.yTip, 0];
+      const under = [0, tr.yBase + 0.18, 0];
+      const lowRing = [], midRing = [], upperRing = [];
+      const tierCol = t >= 6 ? pineTip : pineMid;
+
+      for (let i = 0; i < tr.segs; i++) {
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
+        const jit = Math.sin(i * 2.7 + t * 1.9) * 0.10;
+        const sc = (i % 2 === 0) ? (1.14 + jit) : (0.72 + jit * 0.5);
+        const r = tr.r * sc;
+        const d = tr.droop * sc;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const y0 = tr.yBase - d;
+        lowRing.push([x, y0, z]);
+        const f1 = 0.36;
+        midRing.push([x * (1 - f1), y0 + (tr.yTip - y0) * f1, z * (1 - f1)]);
+        const f2 = 0.68;
+        upperRing.push([x * (1 - f2), y0 + (tr.yTip - y0) * f2 + 0.04, z * (1 - f2)]);
+      }
+
+      for (let i = 0; i < tr.segs; i++) {
+        const j = (i + 1) % tr.segs;
+        mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
+        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], tierCol, 0.09, 0);
+        mb.addQuad(midRing[j], midRing[i], upperRing[i], upperRing[j], snowRim, 0.22, 0);
+        mb.addTriangle(upperRing[j], upperRing[i], tip, snowCol, 0.30, 0);
+      }
+    }
+    return mb.toData();
+  }
+
+  function createRockAAAMesh(seed = 19) {
+    const t = (1 + Math.sqrt(5)) / 2;
+    const baseV = [
+      [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+      [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+      [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+    ];
+    let faces = [
+      [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+      [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+      [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+      [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+    ];
+
+    const verts = baseV.map(v => {
+      const l = Math.hypot(v[0], v[1], v[2]);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    });
+    const cache = new Map();
+    function mid(a, b) {
+      const k = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (cache.has(k)) return cache.get(k);
+      const va = verts[a], vb = verts[b];
+      const x = (va[0] + vb[0]) * 0.5, y = (va[1] + vb[1]) * 0.5, z = (va[2] + vb[2]) * 0.5;
+      const l = Math.hypot(x, y, z) || 1;
+      const idx = verts.length;
+      verts.push([x / l, y / l, z / l]);
+      cache.set(k, idx);
+      return idx;
+    }
+
+    // 2 subdivisions -> 320 fractured facets
+    for (let sub = 0; sub < 2; sub++) {
+      const next = [];
+      for (const [a, b, c] of faces) {
+        const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+        next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      }
+      faces = next;
+    }
+
+    for (let i = 0; i < verts.length; i++) {
+      const v = verts[i];
+      const n1 = AlpineMath.noise2D(v[0] * 2.2 + seed, v[2] * 2.2 - seed);
+      const ridge = 1.0 - Math.abs(AlpineMath.noise2D(v[0] * 4.1 - seed, v[1] * 3.8 + v[2] * 2.9));
+      const strata = Math.sin(v[1] * 7.5 + n1 * 2.5) * 0.08;
+      const scaleXZ = 1.22 + n1 * 0.24 + ridge * 0.16;
+      v[0] *= scaleXZ;
+      v[1] = v[1] * (0.86 + ridge * 0.26) + strata;
+      v[2] *= (1.16 - n1 * 0.16 + ridge * 0.14);
+      if (v[1] < -0.55) v[1] = -0.55;
+    }
+
+    const mb = new MeshBuilder();
+    const dark = [0.19, 0.22, 0.27];
+    const midCol = [0.34, 0.37, 0.42];
+    const light = [0.46, 0.48, 0.52];
+    const snow = [0.94, 0.97, 1.00];
+
+    for (const [ia, ib, ic] of faces) {
+      const p0 = verts[ia], p1 = verts[ib], p2 = verts[ic];
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+      const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+      let ny = uz * vx - ux * vz;
+      const len = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1;
+      ny /= len;
+
+      const avgY = (p0[1] + p1[1] + p2[1]) / 3;
+      const base = avgY > 0.18 ? light : (avgY > -0.15 ? midCol : dark);
+      const sm = AlpineMath.smoothstep(0.46, 0.72, ny);
+      const col = [
+        AlpineMath.lerp(base[0], snow[0], sm),
+        AlpineMath.lerp(base[1], snow[1], sm),
+        AlpineMath.lerp(base[2], snow[2], sm)
+      ];
+      mb.addTriangle(p0, p1, p2, col, sm * 0.28 + 0.08, 0);
+    }
+    return mb.toData();
+  }
+
+  function createChaletAAAMesh() {
+    const mb = new MeshBuilder();
+    const stone = [0.34, 0.37, 0.42];
+    const stoneDark = [0.22, 0.24, 0.28];
+    const wood = [0.44, 0.28, 0.16];
+    const woodDark = [0.24, 0.14, 0.09];
+    const shutter = [0.56, 0.16, 0.14];
+    const snow = [0.95, 0.98, 1.00];
+    const win = [1.0, 0.80, 0.42];
+
+    // Soubassement en pierre de taille avec marches d'entrée
+    mb.addBox(0, 0.75, 0, 7.6, 2.2, 6.2, stone, 0.10, 0, stoneDark);
+    mb.addBox(0, -0.15, 3.4, 2.4, 0.6, 1.1, stoneDark, 0.10, 0);
+    mb.addBox(0, 0.15, 3.1, 2.0, 0.5, 0.8, stone, 0.10, 0);
+
+    // Corps principal en madriers + poutres d'angle
+    mb.addBox(0, 2.95, 0, 6.9, 2.4, 5.5, wood, 0.10, 0);
+    for (const sx of [-3.46, 3.46]) {
+      for (const sz of [-2.76, 2.76]) {
+        mb.addBox(sx, 2.95, sz, 0.28, 2.45, 0.28, woodDark, 0.08, 0);
+      }
+    }
+    // Balcon bois en façade + garde-corps
+    mb.addBox(0, 1.95, 3.15, 7.2, 0.16, 1.0, woodDark, 0.10, 0, snow);
+    mb.addBox(0, 2.72, 3.60, 7.2, 0.10, 0.10, woodDark, 0.10, 0);
+    for (let bx = -3.2; bx <= 3.2; bx += 0.8) {
+      mb.addBox(bx, 2.35, 3.60, 0.09, 0.76, 0.09, woodDark, 0.08, 0);
+    }
+
+    // Pignons triangulaires bois
+    mb.addTriangle([-3.45, 4.15,  2.75], [3.45, 4.15,  2.75], [0, 6.70,  2.75], woodDark, 0.10, 0);
+    mb.addTriangle([ 3.45, 4.15, -2.75], [-3.45, 4.15, -2.75], [0, 6.70, -2.75], woodDark, 0.10, 0);
+
+    // Toit débordant en bois + épaisse couche de neige sculptée
+    const eaveX = 4.35, eaveY = 3.72, ridgeY = 6.95, zF = 3.55, zB = -3.55;
+    mb.addQuad([-eaveX, eaveY, zF], [0, ridgeY, zF], [0, ridgeY, zB], [-eaveX, eaveY, zB], woodDark, 0.08, 0);
+    mb.addQuad([0, ridgeY, zF], [eaveX, eaveY, zF], [eaveX, eaveY, zB], [0, ridgeY, zB], woodDark, 0.08, 0);
+    const sOff = 0.28;
+    mb.addQuad([-eaveX - 0.1, eaveY + sOff, zF + 0.08], [0, ridgeY + sOff, zF + 0.08], [0, ridgeY + sOff, zB - 0.08], [-eaveX - 0.1, eaveY + sOff, zB - 0.08], snow, 0.28, 0);
+    mb.addQuad([0, ridgeY + sOff, zF + 0.08], [eaveX + 0.1, eaveY + sOff, zF + 0.08], [eaveX + 0.1, eaveY + sOff, zB - 0.08], [0, ridgeY + sOff, zB - 0.08], snow, 0.28, 0);
+    // Cheminée en pierre + chapeau neige
+    mb.addBox(1.9, 6.1, -1.2, 0.85, 2.2, 0.85, stone, 0.10, 0);
+    mb.addBox(1.9, 7.25, -1.2, 1.02, 0.18, 1.02, snow, 0.24, 0);
+
+    // Fenêtres chaleureuses éclairées + volets alpins
+    for (const wx of [-1.75, 1.75]) {
+      mb.addBox(wx, 2.95, 2.77, 1.02, 1.02, 0.12, win, 0.45, 1.15);
+      mb.addBox(wx - 0.68, 2.95, 2.78, 0.30, 1.04, 0.10, shutter, 0.12, 0);
+      mb.addBox(wx + 0.68, 2.95, 2.78, 0.30, 1.04, 0.10, shutter, 0.12, 0);
+    }
+    mb.addBox(0, 5.15, 2.77, 0.90, 0.95, 0.12, win, 0.45, 1.15);
+    mb.addBox(0, 2.45, 2.77, 0.96, 1.48, 0.12, woodDark, 0.12, 0);
+
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createPineTreeLodMesh,
+    createPineTreeAAAMesh,
     createRockMesh,
+    createRockAAAMesh,
     createChaletMesh,
+    createChaletAAAMesh,
     createParticleMesh,
     createPylonMesh,
     createChairMesh,

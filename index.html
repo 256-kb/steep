@@ -2590,6 +2590,13 @@ body.touch-active .voice-btn {
         </div>
         <div class="settings-list">
           <div class="set-row">
+            <span class="set-label">Rendu graphique</span>
+            <div class="set-opts" data-set="gfxMode">
+              <button type="button" class="mini-btn" data-val="0">Classique</button>
+              <button type="button" class="mini-btn active" data-val="1">Réaliste (AAA)</button>
+            </div>
+          </div>
+          <div class="set-row">
             <span class="set-label">Qualité</span>
             <div class="set-opts" data-set="quality">
               <button type="button" class="mini-btn" data-val="3">Turbo</button>
@@ -3514,6 +3521,22 @@ const AlpineShaders = (() => {
       float fogAmt = 1.0 - exp(-dist * fogDensity * (0.7 + 0.45 * heightFactor));
       return mix(color, fogColor, clamp(fogAmt, 0.0, 0.97));
     }
+
+    vec3 acesFilm(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    vec3 applyFogAAA(vec3 color, vec3 worldPos, vec3 camPos, vec3 fogColor, float fogDensity, vec3 sunDir, vec3 sunColor) {
+      vec3 ray = worldPos - camPos;
+      float dist = length(ray);
+      vec3 dir = ray / max(dist, 0.001);
+      float heightFactor = exp(-max(worldPos.y - 30.0, 0.0) * 0.0014);
+      float fogAmt = 1.0 - exp(-dist * fogDensity * (0.66 + 0.44 * heightFactor));
+      float sunAmt = max(dot(dir, normalize(sunDir)), 0.0);
+      float mie = sunAmt * sunAmt * sunAmt * sunAmt;
+      vec3 scatterFog = mix(fogColor, fogColor * 0.82 + sunColor * 0.34, mie * 0.65);
+      return mix(color, scatterFog, clamp(fogAmt, 0.0, 0.97));
+    }
   `;
 
   // 1. TOROIDAL SNOW STAMP SHADER (Writes depression R and displaced powder berm G)
@@ -3600,6 +3623,7 @@ const AlpineShaders = (() => {
     uniform float uTime;
     uniform float uNightFactor;
     uniform float uWhiteoutFactor;
+    uniform float uRealistic;
     out vec4 fragColor;
 
     float hash12(vec2 p) {
@@ -3662,9 +3686,25 @@ const AlpineShaders = (() => {
         vec2 cUv = dir.xz / (elev + 0.18) * 1.15 + vec2(uTime * 0.004, -uTime * 0.002);
         float c1 = noise2Sky(cUv * 1.4);
         float c2 = noise2Sky(cUv * 3.1 + vec2(4.2, 1.9));
-        float cloud = smoothstep(0.50, 0.82, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.16, elev) * (1.0 - smoothstep(0.45, 0.85, elev));
-        vec3 cloudCol = mix(uHorizonColor * 0.96, uSunColor * 0.98 + vec3(0.18), 0.45 + sunDot * 0.35) * (1.0 - uNightFactor * 0.72);
-        sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
+        if (uRealistic > 0.5) {
+          float c3 = noise2Sky(cUv * 6.8 + vec2(-2.3, 5.1));
+          float density = c1 * 0.56 + c2 * 0.30 + c3 * 0.14;
+          float cloud = smoothstep(0.46, 0.80, density) * smoothstep(0.03, 0.15, elev) * (1.0 - smoothstep(0.42, 0.88, elev));
+          float silver = pow(sunDot, 6.0) * 0.55;
+          vec3 cloudDark = mix(uHorizonColor * 0.78, uZenithColor * 0.92, 0.35);
+          vec3 cloudLit = uSunColor * (1.15 + silver) + vec3(0.22);
+          vec3 cloudCol = mix(cloudDark, cloudLit, smoothstep(0.40, 0.82, c1 + sunDot * 0.25)) * (1.0 - uNightFactor * 0.75);
+          sky = mix(sky, cloudCol, cloud * 0.64 * (1.0 - uWhiteoutFactor * 0.8));
+        } else {
+          float cloud = smoothstep(0.50, 0.82, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.16, elev) * (1.0 - smoothstep(0.45, 0.85, elev));
+          vec3 cloudCol = mix(uHorizonColor * 0.96, uSunColor * 0.98 + vec3(0.18), 0.45 + sunDot * 0.35) * (1.0 - uNightFactor * 0.72);
+          sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
+        }
+      }
+
+      if (uRealistic > 0.5) {
+        vec3 s = sky * 1.12;
+        sky = clamp((s * (2.51 * s + 0.03)) / (s * (2.43 * s + 0.59) + 0.14), 0.0, 1.0);
       }
 
       // Pure atmospheric horizon (real 3D Distant Horizons mountains render over this out to 8.5 km!)
@@ -3784,6 +3824,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -3870,7 +3911,8 @@ const AlpineShaders = (() => {
       }
 
       float cordWave = (distCam < 34.0 && vPisteMask > 0.05) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask : 0.0;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade + rockBump);
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? (snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.16 * (1.0 - vPisteMask * 0.8) * detailFade : 0.0;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.6) * detailFade + rockBump);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
@@ -3897,9 +3939,14 @@ const AlpineShaders = (() => {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
         float g = snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
-        glint = (g4 * g4 * g2) * 0.65 * glintFade;
+        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.15 : 0.65) * glintFade;
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
+      if (uRealistic > 0.5) {
+        // Subsurface snow scattering + cool shadow bounce
+        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * (1.0 - rockMask) * (0.35 + 0.65 * shadow);
+        color += mix(uSkyAmbient, uSunColor, 0.45) * sss * 0.22;
+      }
 
       if (uHeadlampOn > 0.01 && distCam < 72.0) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
@@ -3911,7 +3958,12 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9 * uHeadlampOn;
       }
 
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -3981,6 +4033,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -4025,11 +4078,24 @@ const AlpineShaders = (() => {
         N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
       }
 
+      if (uRealistic > 0.5 && detFade > 0.02) {
+        // Pine needle micro-variation & bark ridges on foliage/trunks
+        float isFoliage = smoothstep(0.02, 0.08, vColor.g - vColor.r) * (1.0 - step(0.15, vMat.y));
+        if (isFoliage > 0.02) {
+          float fn = pNoise(vWorldPos.xz * 3.8 + vec2(vWorldPos.y * 2.1));
+          baseCol *= mix(1.0, mix(0.76, 1.24, fn), isFoliage * detFade);
+          N = normalize(N + vec3((fn - 0.5) * 0.22, 0.0, (fn - 0.5) * 0.22) * isFoliage * detFade);
+        } else if (vColor.r > vColor.g && vColor.g < 0.24 && vMat.y < 0.1) {
+          float bark = pNoise(vec2((vWorldPos.x + vWorldPos.z) * 14.0, vWorldPos.y * 2.4));
+          baseCol *= mix(0.72, 1.18, bark) * detFade + (1.0 - detFade);
+        }
+      }
+
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float spec = pow(max(dot(N, H), 1e-5), 24.0) * vMat.x * 0.35 * shadow;
+      float spec = pow(max(dot(N, H), 1e-5), uRealistic > 0.5 ? mix(24.0, 64.0, vMat.x) : 24.0) * vMat.x * (uRealistic > 0.5 ? 0.52 : 0.35) * shadow;
 
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       if (vMat.y > 0.1) {
@@ -4044,7 +4110,12 @@ const AlpineShaders = (() => {
         color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1 * uHeadlampOn;
       }
 
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -4142,6 +4213,7 @@ const AlpineShaders = (() => {
     uniform sampler2D uShadowMap;
     uniform vec3 uPartColor;
     uniform float uPartSpec;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -4163,7 +4235,14 @@ const AlpineShaders = (() => {
       vec3 baseCol = uPartColor * vTint;
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        float clearcoat = pow(max(dot(N, H), 1e-5), 140.0) * (0.25 + 0.75 * uPartSpec) * shadow;
+        color += uSunColor * clearcoat * 0.55;
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -4233,6 +4312,7 @@ const AlpineShaders = (() => {
     uniform vec3 uFogColor;
     uniform float uFogDensity;
     uniform float uTime;
+    uniform float uRealistic;
     out vec4 fragColor;
 
     vec3 applyFog(vec3 color, vec3 wp, vec3 camPos, vec3 fogCol, float dens) {
@@ -4247,6 +4327,10 @@ const AlpineShaders = (() => {
       // Gentle wind ripples on the alpine lake
       float r1 = sin(uv.x * 1.6 + uTime * 1.7 + uv.y * 0.9) * 0.032;
       float r2 = cos(uv.y * 2.1 - uTime * 1.4 - uv.x * 1.1) * 0.026;
+      if (uRealistic > 0.5) {
+        r1 += sin(uv.x * 4.3 - uTime * 2.3 + uv.y * 2.7) * 0.018;
+        r2 += cos(uv.y * 4.9 + uTime * 2.0 - uv.x * 3.1) * 0.016;
+      }
       vec3 N = normalize(vec3(r1, 1.0, r2));
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 L = normalize(uSunDir);
@@ -4256,13 +4340,17 @@ const AlpineShaders = (() => {
       float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
       float fresnel = pow(max(f0, 1e-5), 3.2);
       vec3 skyRefl = mix(uHorizonColor, uZenithColor, clamp(R.y * 1.6, 0.0, 1.0));
-      float sunGlint = pow(max(dot(R, L), 1e-5), 96.0) * 1.8;
+      float sunGlint = pow(max(dot(R, L), 1e-5), uRealistic > 0.5 ? 160.0 : 96.0) * (uRealistic > 0.5 ? 2.6 : 1.8);
 
       // Translucent emerald-turquoise water body (clearer at shallow shore, deeper in center)
       float depth = smoothstep(1.0, 0.25, vRadial);
       vec3 waterCol = mix(vec3(0.22, 0.56, 0.54), vec3(0.05, 0.26, 0.30), depth);
       vec3 col = mix(waterCol, skyRefl, clamp(0.22 + fresnel * 0.72, 0.0, 0.94)) + uSunColor * sunGlint;
       col = applyFog(col, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        vec3 c = col * 1.10;
+        col = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+      }
 
       // Transparent shallow shoreline fading cleanly into the snow/bed
       float alpha = smoothstep(1.0, 0.78, vRadial) * mix(0.50, 0.86, clamp(depth * 0.65 + fresnel * 0.5, 0.0, 1.0));
@@ -4988,11 +5076,217 @@ const AlpineMeshes = (() => {
     return mb.toData();
   }
 
+  function createPineTreeAAAMesh() {
+    const mb = new MeshBuilder();
+    const barkDark = [0.18, 0.12, 0.08];
+    const barkMid  = [0.25, 0.17, 0.11];
+    const pineDeep = [0.05, 0.14, 0.09];
+    const pineMid  = [0.08, 0.22, 0.13];
+    const pineTip  = [0.12, 0.29, 0.18];
+    const snowCol  = [0.94, 0.97, 1.00];
+    const snowRim  = [0.84, 0.90, 0.97];
+
+    // Detailed trunk with root buttresses
+    mb.addCylinder(0, -2.8, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
+    mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
+    for (let r = 0; r < 4; r++) {
+      const a = (r / 4) * Math.PI * 2 + 0.3;
+      const rx = Math.cos(a) * 0.42, rz = Math.sin(a) * 0.42;
+      mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
+    }
+
+    // 10 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    const tiers = [
+      { yBase: 1.4,  yTip: 4.5,  r: 2.90, segs: 14, droop: 0.62 },
+      { yBase: 2.5,  yTip: 5.6,  r: 2.60, segs: 14, droop: 0.54 },
+      { yBase: 3.6,  yTip: 6.7,  r: 2.28, segs: 12, droop: 0.48 },
+      { yBase: 4.7,  yTip: 7.7,  r: 1.96, segs: 12, droop: 0.42 },
+      { yBase: 5.8,  yTip: 8.6,  r: 1.65, segs: 11, droop: 0.36 },
+      { yBase: 6.8,  yTip: 9.4,  r: 1.35, segs: 10, droop: 0.30 },
+      { yBase: 7.8,  yTip: 10.2, r: 1.05, segs: 9,  droop: 0.24 },
+      { yBase: 8.7,  yTip: 11.0, r: 0.78, segs: 8,  droop: 0.18 },
+      { yBase: 9.6,  yTip: 11.7, r: 0.52, segs: 7,  droop: 0.12 },
+      { yBase: 10.4, yTip: 12.4, r: 0.28, segs: 6,  droop: 0.06 }
+    ];
+
+    for (let t = 0; t < tiers.length; t++) {
+      const tr = tiers[t];
+      const tip = [0, tr.yTip, 0];
+      const under = [0, tr.yBase + 0.18, 0];
+      const lowRing = [], midRing = [], upperRing = [];
+      const tierCol = t >= 6 ? pineTip : pineMid;
+
+      for (let i = 0; i < tr.segs; i++) {
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
+        const jit = Math.sin(i * 2.7 + t * 1.9) * 0.10;
+        const sc = (i % 2 === 0) ? (1.14 + jit) : (0.72 + jit * 0.5);
+        const r = tr.r * sc;
+        const d = tr.droop * sc;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const y0 = tr.yBase - d;
+        lowRing.push([x, y0, z]);
+        const f1 = 0.36;
+        midRing.push([x * (1 - f1), y0 + (tr.yTip - y0) * f1, z * (1 - f1)]);
+        const f2 = 0.68;
+        upperRing.push([x * (1 - f2), y0 + (tr.yTip - y0) * f2 + 0.04, z * (1 - f2)]);
+      }
+
+      for (let i = 0; i < tr.segs; i++) {
+        const j = (i + 1) % tr.segs;
+        mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
+        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], tierCol, 0.09, 0);
+        mb.addQuad(midRing[j], midRing[i], upperRing[i], upperRing[j], snowRim, 0.22, 0);
+        mb.addTriangle(upperRing[j], upperRing[i], tip, snowCol, 0.30, 0);
+      }
+    }
+    return mb.toData();
+  }
+
+  function createRockAAAMesh(seed = 19) {
+    const t = (1 + Math.sqrt(5)) / 2;
+    const baseV = [
+      [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+      [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+      [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+    ];
+    let faces = [
+      [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+      [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+      [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+      [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+    ];
+
+    const verts = baseV.map(v => {
+      const l = Math.hypot(v[0], v[1], v[2]);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    });
+    const cache = new Map();
+    function mid(a, b) {
+      const k = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (cache.has(k)) return cache.get(k);
+      const va = verts[a], vb = verts[b];
+      const x = (va[0] + vb[0]) * 0.5, y = (va[1] + vb[1]) * 0.5, z = (va[2] + vb[2]) * 0.5;
+      const l = Math.hypot(x, y, z) || 1;
+      const idx = verts.length;
+      verts.push([x / l, y / l, z / l]);
+      cache.set(k, idx);
+      return idx;
+    }
+
+    // 2 subdivisions -> 320 fractured facets
+    for (let sub = 0; sub < 2; sub++) {
+      const next = [];
+      for (const [a, b, c] of faces) {
+        const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+        next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      }
+      faces = next;
+    }
+
+    for (let i = 0; i < verts.length; i++) {
+      const v = verts[i];
+      const n1 = AlpineMath.noise2D(v[0] * 2.2 + seed, v[2] * 2.2 - seed);
+      const ridge = 1.0 - Math.abs(AlpineMath.noise2D(v[0] * 4.1 - seed, v[1] * 3.8 + v[2] * 2.9));
+      const strata = Math.sin(v[1] * 7.5 + n1 * 2.5) * 0.08;
+      const scaleXZ = 1.22 + n1 * 0.24 + ridge * 0.16;
+      v[0] *= scaleXZ;
+      v[1] = v[1] * (0.86 + ridge * 0.26) + strata;
+      v[2] *= (1.16 - n1 * 0.16 + ridge * 0.14);
+      if (v[1] < -0.55) v[1] = -0.55;
+    }
+
+    const mb = new MeshBuilder();
+    const dark = [0.19, 0.22, 0.27];
+    const midCol = [0.34, 0.37, 0.42];
+    const light = [0.46, 0.48, 0.52];
+    const snow = [0.94, 0.97, 1.00];
+
+    for (const [ia, ib, ic] of faces) {
+      const p0 = verts[ia], p1 = verts[ib], p2 = verts[ic];
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+      const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+      let ny = uz * vx - ux * vz;
+      const len = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1;
+      ny /= len;
+
+      const avgY = (p0[1] + p1[1] + p2[1]) / 3;
+      const base = avgY > 0.18 ? light : (avgY > -0.15 ? midCol : dark);
+      const sm = AlpineMath.smoothstep(0.46, 0.72, ny);
+      const col = [
+        AlpineMath.lerp(base[0], snow[0], sm),
+        AlpineMath.lerp(base[1], snow[1], sm),
+        AlpineMath.lerp(base[2], snow[2], sm)
+      ];
+      mb.addTriangle(p0, p1, p2, col, sm * 0.28 + 0.08, 0);
+    }
+    return mb.toData();
+  }
+
+  function createChaletAAAMesh() {
+    const mb = new MeshBuilder();
+    const stone = [0.34, 0.37, 0.42];
+    const stoneDark = [0.22, 0.24, 0.28];
+    const wood = [0.44, 0.28, 0.16];
+    const woodDark = [0.24, 0.14, 0.09];
+    const shutter = [0.56, 0.16, 0.14];
+    const snow = [0.95, 0.98, 1.00];
+    const win = [1.0, 0.80, 0.42];
+
+    // Soubassement en pierre de taille avec marches d'entrée
+    mb.addBox(0, 0.75, 0, 7.6, 2.2, 6.2, stone, 0.10, 0, stoneDark);
+    mb.addBox(0, -0.15, 3.4, 2.4, 0.6, 1.1, stoneDark, 0.10, 0);
+    mb.addBox(0, 0.15, 3.1, 2.0, 0.5, 0.8, stone, 0.10, 0);
+
+    // Corps principal en madriers + poutres d'angle
+    mb.addBox(0, 2.95, 0, 6.9, 2.4, 5.5, wood, 0.10, 0);
+    for (const sx of [-3.46, 3.46]) {
+      for (const sz of [-2.76, 2.76]) {
+        mb.addBox(sx, 2.95, sz, 0.28, 2.45, 0.28, woodDark, 0.08, 0);
+      }
+    }
+    // Balcon bois en façade + garde-corps
+    mb.addBox(0, 1.95, 3.15, 7.2, 0.16, 1.0, woodDark, 0.10, 0, snow);
+    mb.addBox(0, 2.72, 3.60, 7.2, 0.10, 0.10, woodDark, 0.10, 0);
+    for (let bx = -3.2; bx <= 3.2; bx += 0.8) {
+      mb.addBox(bx, 2.35, 3.60, 0.09, 0.76, 0.09, woodDark, 0.08, 0);
+    }
+
+    // Pignons triangulaires bois
+    mb.addTriangle([-3.45, 4.15,  2.75], [3.45, 4.15,  2.75], [0, 6.70,  2.75], woodDark, 0.10, 0);
+    mb.addTriangle([ 3.45, 4.15, -2.75], [-3.45, 4.15, -2.75], [0, 6.70, -2.75], woodDark, 0.10, 0);
+
+    // Toit débordant en bois + épaisse couche de neige sculptée
+    const eaveX = 4.35, eaveY = 3.72, ridgeY = 6.95, zF = 3.55, zB = -3.55;
+    mb.addQuad([-eaveX, eaveY, zF], [0, ridgeY, zF], [0, ridgeY, zB], [-eaveX, eaveY, zB], woodDark, 0.08, 0);
+    mb.addQuad([0, ridgeY, zF], [eaveX, eaveY, zF], [eaveX, eaveY, zB], [0, ridgeY, zB], woodDark, 0.08, 0);
+    const sOff = 0.28;
+    mb.addQuad([-eaveX - 0.1, eaveY + sOff, zF + 0.08], [0, ridgeY + sOff, zF + 0.08], [0, ridgeY + sOff, zB - 0.08], [-eaveX - 0.1, eaveY + sOff, zB - 0.08], snow, 0.28, 0);
+    mb.addQuad([0, ridgeY + sOff, zF + 0.08], [eaveX + 0.1, eaveY + sOff, zF + 0.08], [eaveX + 0.1, eaveY + sOff, zB - 0.08], [0, ridgeY + sOff, zB - 0.08], snow, 0.28, 0);
+    // Cheminée en pierre + chapeau neige
+    mb.addBox(1.9, 6.1, -1.2, 0.85, 2.2, 0.85, stone, 0.10, 0);
+    mb.addBox(1.9, 7.25, -1.2, 1.02, 0.18, 1.02, snow, 0.24, 0);
+
+    // Fenêtres chaleureuses éclairées + volets alpins
+    for (const wx of [-1.75, 1.75]) {
+      mb.addBox(wx, 2.95, 2.77, 1.02, 1.02, 0.12, win, 0.45, 1.15);
+      mb.addBox(wx - 0.68, 2.95, 2.78, 0.30, 1.04, 0.10, shutter, 0.12, 0);
+      mb.addBox(wx + 0.68, 2.95, 2.78, 0.30, 1.04, 0.10, shutter, 0.12, 0);
+    }
+    mb.addBox(0, 5.15, 2.77, 0.90, 0.95, 0.12, win, 0.45, 1.15);
+    mb.addBox(0, 2.45, 2.77, 0.96, 1.48, 0.12, woodDark, 0.12, 0);
+
+    return mb.toData();
+  }
+
   return {
     createPineTreeMesh,
     createPineTreeLodMesh,
+    createPineTreeAAAMesh,
     createRockMesh,
+    createRockAAAMesh,
     createChaletMesh,
+    createChaletAAAMesh,
     createParticleMesh,
     createPylonMesh,
     createChairMesh,
@@ -11093,15 +11387,15 @@ const AlpineGame = (() => {
 
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
-      sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
-      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir']),
+      sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor', 'uRealistic']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
-      skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec']),
+      skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec', 'uRealistic']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
-      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime']),
+      water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime', 'uRealistic']),
       reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj'])
     };
 
@@ -11160,39 +11454,51 @@ const AlpineGame = (() => {
     const skierModel = AlpineSkier.buildHierarchy(gl);
     skierModel.setAppearance(AlpineShop.getAppearance());
 
-    function createInstancedProp(meshData, maxCount) {
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      const vbo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, meshData.vertices, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0);
-      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12);
-      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 44, 24);
-      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 44, 36);
-
-      const ibo = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, meshData.indices, gl.STATIC_DRAW);
-
+    function createInstancedProp(meshData, maxCount, aaaMeshData = null) {
       const instData = new Float32Array(maxCount * 8);
       const instVbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
       gl.bufferData(gl.ARRAY_BUFFER, instData.byteLength, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 0);
-      gl.vertexAttribDivisor(4, 1);
-      gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 16);
-      gl.vertexAttribDivisor(5, 1);
-      gl.bindVertexArray(null);
 
-      return { vao, indexCount: meshData.indexCount, instVbo, instData, maxCount, active: 0 };
+      function buildPropVao(md) {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        const vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, md.vertices, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 44, 24);
+        gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 44, 36);
+
+        const ibo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, md.indices, gl.STATIC_DRAW);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
+        gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribDivisor(4, 1);
+        gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, 16);
+        gl.vertexAttribDivisor(5, 1);
+        gl.bindVertexArray(null);
+        return { vao, indexCount: md.indexCount };
+      }
+
+      const classic = buildPropVao(meshData);
+      const aaa = aaaMeshData ? buildPropVao(aaaMeshData) : null;
+      return {
+        vao: classic.vao, indexCount: classic.indexCount,
+        classicVao: classic.vao, classicIndexCount: classic.indexCount,
+        aaaVao: aaa ? aaa.vao : null, aaaIndexCount: aaa ? aaa.indexCount : 0,
+        instVbo, instData, maxCount, active: 0
+      };
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200, AlpineMeshes.createPineTreeAAAMesh()),
       treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600),
-      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520),
-      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520, AlpineMeshes.createRockAAAMesh(19)),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40, AlpineMeshes.createChaletAAAMesh()),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
@@ -11793,7 +12099,7 @@ const AlpineGame = (() => {
     const PARTICLE_MULT = [0.45, 1.0, 1.65];
     const CAM_DYN_MULT  = [0.45, 1.0, 1.45];
 
-    const settings = { quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, frameGen: 0, fpsUncapped: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
+    const settings = { gfxMode: 1, quality: 0, renderDist: 1, shadows: 1, particles: 1, camDyn: 1, mouseCtrl: 0, touchCtrl: 0, frameGen: 0, fpsUncapped: 0, chatOn: 1, voiceMode: 1, voiceVol: 1 };
     try {
       const raw = localStorage.getItem('poudreuse.settings.v1');
       if (raw) Object.assign(settings, JSON.parse(raw));
@@ -11835,6 +12141,15 @@ const AlpineGame = (() => {
       syncSettingsUI();
       if (mode === 'play') showToast(settings.mouseCtrl ? 'Contrôle souris activé (Clic G : Saut • Clic D : Frein)' : 'Contrôle clavier');
     }
+    function syncGfxMode() {
+      const isAAA = !!settings.gfxMode;
+      for (const k of PROP_KEYS) {
+        const pr = props[k];
+        if (!pr || !pr.aaaVao) continue;
+        pr.vao = isAAA ? pr.aaaVao : pr.classicVao;
+        pr.indexCount = isAAA ? pr.aaaIndexCount : pr.classicIndexCount;
+      }
+    }
     function syncSettingsUI() {
       document.querySelectorAll('#settings-modal .set-opts[data-set]').forEach(grp => {
         const k = grp.dataset.set;
@@ -11842,6 +12157,7 @@ const AlpineGame = (() => {
           b.classList.toggle('active', Number(b.dataset.val) === Number(settings[k]));
         });
       });
+      syncGfxMode();
       AlpineVoice.setMode(Number(settings.voiceMode));
       AlpineVoice.setVolume(Number(settings.voiceVol));
       syncMouseUI();
@@ -15068,6 +15384,8 @@ const AlpineGame = (() => {
 
       skierModel.getHeadlampWorld(hlPos, hlDir);
 
+      const realisticVal = settings.gfxMode ? 1.0 : 0.0;
+
       // 2B. Continuous Deformable Powder Terrain
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.CULL_FACE);
@@ -15094,6 +15412,7 @@ const AlpineGame = (() => {
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
+      gl.uniform1f(U.terrain.uRealistic, realisticVal);
 
       gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
       gl.bindVertexArray(terrainGrid.vao);
@@ -15128,6 +15447,7 @@ const AlpineGame = (() => {
       gl.uniform1f(U.prop.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.prop.uHeadlampPos, hlPos);
       gl.uniform3fv(U.prop.uHeadlampDir, hlDir);
+      gl.uniform1f(U.prop.uRealistic, realisticVal);
 
       for (const k of PROP_KEYS) {
         const pr = props[k];
@@ -15155,6 +15475,7 @@ const AlpineGame = (() => {
       gl.uniform1f(U.sky.uTime, globalTime);
       gl.uniform1f(U.sky.uNightFactor, liveTheme.night);
       gl.uniform1f(U.sky.uWhiteoutFactor, liveTheme.whiteout);
+      gl.uniform1f(U.sky.uRealistic, realisticVal);
       gl.bindVertexArray(skyVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindVertexArray(null);
@@ -15178,6 +15499,7 @@ const AlpineGame = (() => {
         gl.uniform3fv(U.water.uFogColor, liveTheme.fogCol);
         gl.uniform1f(U.water.uFogDensity, activeFog);
         gl.uniform1f(U.water.uTime, globalTime);
+        gl.uniform1f(U.water.uRealistic, realisticVal);
         gl.bindVertexArray(waterVao);
         gl.drawElementsInstanced(gl.TRIANGLES, waterDiscIdx.length, gl.UNSIGNED_SHORT, 0, activeWaterLakes);
         gl.bindVertexArray(null);
@@ -15212,6 +15534,7 @@ const AlpineGame = (() => {
       gl.uniform1f(U.skier.uFogDensity, activeFog);
       gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
       gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
+      gl.uniform1f(U.skier.uRealistic, settings.gfxMode ? 1.0 : 0.0);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
       for (const r of remotes.values()) {
         if (!r.active) continue;

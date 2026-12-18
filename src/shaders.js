@@ -183,6 +183,22 @@ const AlpineShaders = (() => {
       float fogAmt = 1.0 - exp(-dist * fogDensity * (0.7 + 0.45 * heightFactor));
       return mix(color, fogColor, clamp(fogAmt, 0.0, 0.97));
     }
+
+    vec3 acesFilm(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+
+    vec3 applyFogAAA(vec3 color, vec3 worldPos, vec3 camPos, vec3 fogColor, float fogDensity, vec3 sunDir, vec3 sunColor) {
+      vec3 ray = worldPos - camPos;
+      float dist = length(ray);
+      vec3 dir = ray / max(dist, 0.001);
+      float heightFactor = exp(-max(worldPos.y - 30.0, 0.0) * 0.0014);
+      float fogAmt = 1.0 - exp(-dist * fogDensity * (0.66 + 0.44 * heightFactor));
+      float sunAmt = max(dot(dir, normalize(sunDir)), 0.0);
+      float mie = sunAmt * sunAmt * sunAmt * sunAmt;
+      vec3 scatterFog = mix(fogColor, fogColor * 0.82 + sunColor * 0.34, mie * 0.65);
+      return mix(color, scatterFog, clamp(fogAmt, 0.0, 0.97));
+    }
   `;
 
   // 1. TOROIDAL SNOW STAMP SHADER (Writes depression R and displaced powder berm G)
@@ -269,6 +285,7 @@ const AlpineShaders = (() => {
     uniform float uTime;
     uniform float uNightFactor;
     uniform float uWhiteoutFactor;
+    uniform float uRealistic;
     out vec4 fragColor;
 
     float hash12(vec2 p) {
@@ -331,9 +348,25 @@ const AlpineShaders = (() => {
         vec2 cUv = dir.xz / (elev + 0.18) * 1.15 + vec2(uTime * 0.004, -uTime * 0.002);
         float c1 = noise2Sky(cUv * 1.4);
         float c2 = noise2Sky(cUv * 3.1 + vec2(4.2, 1.9));
-        float cloud = smoothstep(0.50, 0.82, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.16, elev) * (1.0 - smoothstep(0.45, 0.85, elev));
-        vec3 cloudCol = mix(uHorizonColor * 0.96, uSunColor * 0.98 + vec3(0.18), 0.45 + sunDot * 0.35) * (1.0 - uNightFactor * 0.72);
-        sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
+        if (uRealistic > 0.5) {
+          float c3 = noise2Sky(cUv * 6.8 + vec2(-2.3, 5.1));
+          float density = c1 * 0.56 + c2 * 0.30 + c3 * 0.14;
+          float cloud = smoothstep(0.46, 0.80, density) * smoothstep(0.03, 0.15, elev) * (1.0 - smoothstep(0.42, 0.88, elev));
+          float silver = pow(sunDot, 6.0) * 0.55;
+          vec3 cloudDark = mix(uHorizonColor * 0.78, uZenithColor * 0.92, 0.35);
+          vec3 cloudLit = uSunColor * (1.15 + silver) + vec3(0.22);
+          vec3 cloudCol = mix(cloudDark, cloudLit, smoothstep(0.40, 0.82, c1 + sunDot * 0.25)) * (1.0 - uNightFactor * 0.75);
+          sky = mix(sky, cloudCol, cloud * 0.64 * (1.0 - uWhiteoutFactor * 0.8));
+        } else {
+          float cloud = smoothstep(0.50, 0.82, c1 * 0.68 + c2 * 0.32) * smoothstep(0.03, 0.16, elev) * (1.0 - smoothstep(0.45, 0.85, elev));
+          vec3 cloudCol = mix(uHorizonColor * 0.96, uSunColor * 0.98 + vec3(0.18), 0.45 + sunDot * 0.35) * (1.0 - uNightFactor * 0.72);
+          sky = mix(sky, cloudCol, cloud * 0.48 * (1.0 - uWhiteoutFactor * 0.8));
+        }
+      }
+
+      if (uRealistic > 0.5) {
+        vec3 s = sky * 1.12;
+        sky = clamp((s * (2.51 * s + 0.03)) / (s * (2.43 * s + 0.59) + 0.14), 0.0, 1.0);
       }
 
       // Pure atmospheric horizon (real 3D Distant Horizons mountains render over this out to 8.5 km!)
@@ -453,6 +486,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -539,7 +573,8 @@ const AlpineShaders = (() => {
       }
 
       float cordWave = (distCam < 34.0 && vPisteMask > 0.05) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask : 0.0;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave, 0.0, (n2 - 0.5) * 0.10) * detailFade + rockBump);
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? (snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.16 * (1.0 - vPisteMask * 0.8) * detailFade : 0.0;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.6) * detailFade + rockBump);
 
       vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
       powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
@@ -566,9 +601,14 @@ const AlpineShaders = (() => {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
         float g = snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
-        glint = (g4 * g4 * g2) * 0.65 * glintFade;
+        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.15 : 0.65) * glintFade;
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
+      if (uRealistic > 0.5) {
+        // Subsurface snow scattering + cool shadow bounce
+        float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * (1.0 - rockMask) * (0.35 + 0.65 * shadow);
+        color += mix(uSkyAmbient, uSunColor, 0.45) * sss * 0.22;
+      }
 
       if (uHeadlampOn > 0.01 && distCam < 72.0) {
         vec3 toFrag = vWorldPos - uHeadlampPos;
@@ -580,7 +620,12 @@ const AlpineShaders = (() => {
         color += vec3(1.0, 0.94, 0.84) * albedo * spot * atten * ndotH * 2.9 * uHeadlampOn;
       }
 
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -650,6 +695,7 @@ const AlpineShaders = (() => {
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -694,11 +740,24 @@ const AlpineShaders = (() => {
         N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
       }
 
+      if (uRealistic > 0.5 && detFade > 0.02) {
+        // Pine needle micro-variation & bark ridges on foliage/trunks
+        float isFoliage = smoothstep(0.02, 0.08, vColor.g - vColor.r) * (1.0 - step(0.15, vMat.y));
+        if (isFoliage > 0.02) {
+          float fn = pNoise(vWorldPos.xz * 3.8 + vec2(vWorldPos.y * 2.1));
+          baseCol *= mix(1.0, mix(0.76, 1.24, fn), isFoliage * detFade);
+          N = normalize(N + vec3((fn - 0.5) * 0.22, 0.0, (fn - 0.5) * 0.22) * isFoliage * detFade);
+        } else if (vColor.r > vColor.g && vColor.g < 0.24 && vMat.y < 0.1) {
+          float bark = pNoise(vec2((vWorldPos.x + vWorldPos.z) * 14.0, vWorldPos.y * 2.4));
+          baseCol *= mix(0.72, 1.18, bark) * detFade + (1.0 - detFade);
+        }
+      }
+
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float spec = pow(max(dot(N, H), 1e-5), 24.0) * vMat.x * 0.35 * shadow;
+      float spec = pow(max(dot(N, H), 1e-5), uRealistic > 0.5 ? mix(24.0, 64.0, vMat.x) : 24.0) * vMat.x * (uRealistic > 0.5 ? 0.52 : 0.35) * shadow;
 
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       if (vMat.y > 0.1) {
@@ -713,7 +772,12 @@ const AlpineShaders = (() => {
         color += baseCol * spot * atten * max(dot(N, -dirH), 0.0) * 2.1 * uHeadlampOn;
       }
 
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -811,6 +875,7 @@ const AlpineShaders = (() => {
     uniform sampler2D uShadowMap;
     uniform vec3 uPartColor;
     uniform float uPartSpec;
+    uniform float uRealistic;
 
     out vec4 fragColor;
 
@@ -832,7 +897,14 @@ const AlpineShaders = (() => {
       vec3 baseCol = uPartColor * vTint;
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
       color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
-      color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        float clearcoat = pow(max(dot(N, H), 1e-5), 140.0) * (0.25 + 0.75 * uPartSpec) * shadow;
+        color += uSunColor * clearcoat * 0.55;
+        color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
+        color = acesFilm(color * 1.10);
+      } else {
+        color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      }
       fragColor = vec4(color, 1.0);
     }
   `.trimStart();
@@ -902,6 +974,7 @@ const AlpineShaders = (() => {
     uniform vec3 uFogColor;
     uniform float uFogDensity;
     uniform float uTime;
+    uniform float uRealistic;
     out vec4 fragColor;
 
     vec3 applyFog(vec3 color, vec3 wp, vec3 camPos, vec3 fogCol, float dens) {
@@ -916,6 +989,10 @@ const AlpineShaders = (() => {
       // Gentle wind ripples on the alpine lake
       float r1 = sin(uv.x * 1.6 + uTime * 1.7 + uv.y * 0.9) * 0.032;
       float r2 = cos(uv.y * 2.1 - uTime * 1.4 - uv.x * 1.1) * 0.026;
+      if (uRealistic > 0.5) {
+        r1 += sin(uv.x * 4.3 - uTime * 2.3 + uv.y * 2.7) * 0.018;
+        r2 += cos(uv.y * 4.9 + uTime * 2.0 - uv.x * 3.1) * 0.016;
+      }
       vec3 N = normalize(vec3(r1, 1.0, r2));
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 L = normalize(uSunDir);
@@ -925,13 +1002,17 @@ const AlpineShaders = (() => {
       float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
       float fresnel = pow(max(f0, 1e-5), 3.2);
       vec3 skyRefl = mix(uHorizonColor, uZenithColor, clamp(R.y * 1.6, 0.0, 1.0));
-      float sunGlint = pow(max(dot(R, L), 1e-5), 96.0) * 1.8;
+      float sunGlint = pow(max(dot(R, L), 1e-5), uRealistic > 0.5 ? 160.0 : 96.0) * (uRealistic > 0.5 ? 2.6 : 1.8);
 
       // Translucent emerald-turquoise water body (clearer at shallow shore, deeper in center)
       float depth = smoothstep(1.0, 0.25, vRadial);
       vec3 waterCol = mix(vec3(0.22, 0.56, 0.54), vec3(0.05, 0.26, 0.30), depth);
       vec3 col = mix(waterCol, skyRefl, clamp(0.22 + fresnel * 0.72, 0.0, 0.94)) + uSunColor * sunGlint;
       col = applyFog(col, vWorldPos, uCamPos, uFogColor, uFogDensity);
+      if (uRealistic > 0.5) {
+        vec3 c = col * 1.10;
+        col = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+      }
 
       // Transparent shallow shoreline fading cleanly into the snow/bed
       float alpha = smoothstep(1.0, 0.78, vRadial) * mix(0.50, 0.86, clamp(depth * 0.65 + fresnel * 0.5, 0.0, 1.0));
