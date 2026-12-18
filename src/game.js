@@ -117,12 +117,12 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor', 'uRealistic']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uDetailTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uDetailTex', 'uCamPos', 'uCamFwdXZ', 'uRingParams', 'uRingMeta', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
       prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uDetailTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
-      skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec', 'uRealistic']),
+      skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uDetailTex', 'uPartColor', 'uPartSpec', 'uRealistic']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
       water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime', 'uRealistic']),
       reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj']),
@@ -222,11 +222,9 @@ const AlpineGame = (() => {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    // 4. Follower Terrain Grid + Props + Skier + Particles
-    const terrainGrid = AlpineTerrain.createFollowerGrid(gl);
-    const terrainGridAAA = AlpineTerrain.createFollowerGridAAA(gl);
-    const distantGrid = AlpineTerrain.createDistantGrid(gl);
-    const distantGridAAA = AlpineTerrain.createDistantGridAAA(gl);
+    // 4. World-Locked Nested Clipmap Terrain Rings + Props + Skier + Particles
+    const clipRingsClassic = AlpineTerrain.createClipmapRings(gl, false);
+    const clipRingsAAA = AlpineTerrain.createClipmapRings(gl, true);
     const skierModel = AlpineSkier.buildHierarchy(gl);
     skierModel.setAppearance(AlpineShop.getAppearance());
 
@@ -4253,21 +4251,15 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
       gl.uniform1f(U.terrain.uRealistic, realisticVal);
 
-      const tGrid = settings.gfxMode ? terrainGridAAA : terrainGrid;
-      gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
-      gl.bindVertexArray(tGrid.vao);
-      gl.drawElements(gl.TRIANGLES, tGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.40 km -> 8.40 km!) — skipped in Turbo
-      if (qualityIdx !== 3) {
-        const dGrid = settings.gfxMode ? distantGridAAA : distantGrid;
-        const dStep = dGrid.step || 120;
-        gl.uniform1f(U.terrain.uDistantSkirt, 1.0);
-        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / dStep) * dStep, Math.round(st.z / dStep) * dStep);
-        gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(1.5, 3.0);
-        gl.bindVertexArray(dGrid.vao);
-        gl.drawElements(gl.TRIANGLES, dGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-        gl.disable(gl.POLYGON_OFFSET_FILL);
+      const rings = settings.gfxMode ? clipRingsAAA : clipRingsClassic;
+      for (let ri = 0; ri < rings.length; ri++) {
+        const ring = rings[ri];
+        if (ring.isDistant && qualityIdx === 3) continue;
+        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / ring.step) * ring.step, Math.round(st.z / ring.step) * ring.step);
+        gl.uniform4f(U.terrain.uRingParams, ring.lod, ring.eps, ring.innerTuck, ring.outerSkirt);
+        gl.uniform2f(U.terrain.uRingMeta, ring.mtnShadow, ring.fadeMicro);
+        gl.bindVertexArray(ring.vao);
+        gl.drawElements(gl.TRIANGLES, ring.indexCount, gl.UNSIGNED_SHORT, 0);
       }
       gl.bindVertexArray(null);
 
@@ -4368,6 +4360,7 @@ const AlpineGame = (() => {
       gl.uniformMatrix4fv(U.skier.uViewProj, false, vpMat);
       gl.uniformMatrix4fv(U.skier.uLightViewProj, false, lVpMat);
       gl.uniform1i(U.skier.uShadowMap, 1);
+      gl.uniform1i(U.skier.uDetailTex, 3);
       gl.uniform3fv(U.skier.uCamPos, camPos);
       gl.uniform3f(U.skier.uSunDir, sx, sy, sz);
       gl.uniform3fv(U.skier.uSunColor, liveTheme.sunCol);

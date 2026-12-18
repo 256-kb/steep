@@ -572,6 +572,110 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: idxArr.length, step: STEP };
   }
 
+  // World-Locked Nested Geometry Clipmaps (zero mountain swimming/wobbling at any speed!)
+  function buildClipmapRing(gl, N, step, innerHole, cfg) {
+    const half = (N - 1) / 2;
+    const coords = new Float32Array(N);
+    for (let k = 0; k < N; k++) coords[k] = (k - half) * step;
+
+    const verts = [];
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        const x = coords[c];
+        const onInner = innerHole > 0 && Math.max(Math.abs(x), Math.abs(z)) <= innerHole + 0.01;
+        verts.push(x, z, onInner ? -1.0 : 0.0);
+      }
+    }
+
+    const indices = [];
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        if (innerHole > 0) {
+          const cx = (coords[c] + coords[c + 1]) * 0.5;
+          const cz = (coords[r] + coords[r + 1]) * 0.5;
+          if (Math.abs(cx) < innerHole && Math.abs(cz) < innerHole) continue;
+        }
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices.push(a, d, b, b, d, e);
+      }
+    }
+
+    // Seal outer ring seam with double-sided downward vertical skirts (flag = -2.0)
+    if (cfg.outerSkirt > 0) {
+      const addSkirtEdge = (getIdx) => {
+        const sIdx = [];
+        for (let i = 0; i < N; i++) {
+          const orig = getIdx(i);
+          sIdx.push(verts.length / 3);
+          verts.push(verts[orig * 3], verts[orig * 3 + 1], -2.0);
+        }
+        for (let i = 0; i < N - 1; i++) {
+          const a = getIdx(i), b = getIdx(i + 1), sa = sIdx[i], sb = sIdx[i + 1];
+          indices.push(a, b, sb, a, sb, sa);
+          indices.push(b, a, sa, b, sa, sb);
+        }
+      };
+      addSkirtEdge((i) => i);                     // top edge (r = 0)
+      addSkirtEdge((i) => (N - 1) * N + i);       // bottom edge (r = N-1)
+      addSkirtEdge((i) => i * N);                 // left edge (c = 0)
+      addSkirtEdge((i) => i * N + (N - 1));       // right edge (c = N-1)
+    }
+
+    const vArr = new Float32Array(verts);
+    const iArr = new Uint16Array(indices);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, vArr, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.bindVertexArray(null);
+    return {
+      vao,
+      indexCount: iArr.length,
+      vertCount: vArr.length / 3,
+      step,
+      innerHole,
+      lod: cfg.lod,
+      eps: cfg.eps,
+      innerTuck: cfg.innerTuck,
+      outerSkirt: cfg.outerSkirt,
+      mtnShadow: cfg.mtnShadow,
+      fadeMicro: cfg.fadeMicro,
+      isDistant: !!cfg.isDistant
+    };
+  }
+
+  function createClipmapRings(gl, isAAA) {
+    return [
+      // Ring 0: near deformable powder snow
+      buildClipmapRing(gl, isAAA ? 65 : 49, 0.40, 0, {
+        lod: 0.0, eps: 0.55, innerTuck: 0.0, outerSkirt: 1.2, mtnShadow: 1.0, fadeMicro: 0.0, isDistant: false
+      }),
+      // Ring 1: piste & near forest (fades micro smoothly into Ring 2)
+      buildClipmapRing(gl, isAAA ? 65 : 49, 1.60, isAAA ? 9.6 : 6.4, {
+        lod: 0.0, eps: 0.90, innerTuck: 0.30, outerSkirt: 3.2, mtnShadow: 1.0, fadeMicro: isAAA ? 46.0 : 34.0, isDistant: false
+      }),
+      // Ring 2: valley walls & cliffs (100% world-locked)
+      buildClipmapRing(gl, isAAA ? 65 : 49, 9.60, isAAA ? 38.4 : 28.8, {
+        lod: 999.0, eps: 4.5, innerTuck: 1.6, outerSkirt: 12.0, mtnShadow: 1.0, fadeMicro: 0.0, isDistant: false
+      }),
+      // Ring 3: main alpine massif & peaks (100% world-locked)
+      buildClipmapRing(gl, isAAA ? 65 : 49, 48.0, isAAA ? 240.0 : 192.0, {
+        lod: 999.0, eps: 14.0, innerTuck: 4.5, outerSkirt: 32.0, mtnShadow: 1.0, fadeMicro: 0.0, isDistant: false
+      }),
+      // Ring 4: distant horizons 1.2 km -> 7.7 km (100% world-locked)
+      buildClipmapRing(gl, isAAA ? 81 : 57, 192.0, isAAA ? 1152.0 : 960.0, {
+        lod: 999.0, eps: 32.0, innerTuck: 10.0, outerSkirt: 0.0, mtnShadow: 0.0, fadeMicro: 0.0, isDistant: true
+      })
+    ];
+  }
+
   // Deterministic cell cache for trees, rocks, and chalets along the infinite descent
   const cellCache = new Map();
 
@@ -1048,6 +1152,7 @@ const AlpineTerrain = (() => {
     createFollowerGridAAA,
     createDistantGrid,
     createDistantGridAAA,
+    createClipmapRings,
     gatherCells
   };
 })();

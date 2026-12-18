@@ -539,7 +539,7 @@ const AlpineSkier = (() => {
     ]);
   }
 
-  function makeLoft(rings, segs = 18) {
+  function makeLoft(rings, segs = 22) {
     const verts = [], indices = [];
     const nRings = rings.length;
     for (let r = 0; r < nRings; r++) {
@@ -554,8 +554,12 @@ const AlpineSkier = (() => {
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
         const ca = Math.cos(a), sa = Math.sin(a);
+        const rzUse = sa < 0 ? (cur.frontZ !== undefined ? cur.frontZ : cur.rz) : (cur.backZ !== undefined ? cur.backZ : cur.rz);
+        const chest = (cur.chestSplit && sa < -0.10) ? (Math.sin(Math.abs(ca) * Math.PI) * cur.chestSplit * (-sa)) : 0;
+        const x = ca * cur.rx + ox;
+        const z = sa * rzUse - chest + oz;
         const len = Math.hypot(ca, ny, sa) || 1;
-        pushV(verts, ca * cur.rx + ox, cur.y, sa * cur.rz + oz, ca / len, ny / len, sa / len, t);
+        pushV(verts, x, cur.y, z, ca / len, ny / len, sa / len, t);
       }
     }
     const stride = segs + 1;
@@ -577,35 +581,116 @@ const AlpineSkier = (() => {
     return { vertices: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
+  // Panoramic curved wraparound ski goggle lens facing -Z + sculpted matte frame rim & vent channels
+  function makeCurvedGoggleLens(rad, arcHalf, hHalf, yCenter, zOff, segs = 16, lensTint = W) {
+    const verts = [], indices = [];
+    const frameT = [0.16, 0.17, 0.20];
+    const ventT = [0.32, 0.34, 0.38];
+    // Curved spherical-cylindrical lens shell (outward normal faces -Z)
+    for (let r = 0; r <= 2; r++) {
+      const vf = (r / 2) * 2 - 1; // -1 bottom, 0 center, +1 top
+      const y = yCenter + vf * hHalf;
+      const radCurve = rad * (1.0 - vf * vf * 0.08);
+      for (let i = 0; i <= segs; i++) {
+        const uf = (i / segs) * 2 - 1;
+        const a = uf * arcHalf;
+        const sa = Math.sin(a), ca = Math.cos(a);
+        const x = sa * radCurve;
+        const z = zOff - ca * radCurve;
+        const nLen = Math.hypot(sa, vf * 0.22, -ca) || 1;
+        pushV(verts, x, y, z, sa / nLen, (vf * 0.22) / nLen, -ca / nLen, lensTint);
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < 2; r++) {
+      for (let i = 0; i < segs; i++) {
+        const botI = r * stride + i, botJ = botI + 1;
+        const topI = botI + stride, topJ = topI + 1;
+        indices.push(botI, topI, topJ, botI, topJ, botJ);
+      }
+    }
+    const parts = [{ vertices: new Float32Array(verts), indices: new Uint16Array(indices) }];
+    // Matte sculpted top/bottom vent frame bars wrapping around the lens arc
+    for (const sgn of [-1, 1]) {
+      const fVerts = [], fIdx = [];
+      const y0 = yCenter + sgn * (hHalf + 0.002);
+      const y1 = yCenter + sgn * (hHalf + 0.015);
+      for (let i = 0; i <= segs; i++) {
+        const a = ((i / segs) * 2 - 1) * (arcHalf + 0.05);
+        const sa = Math.sin(a), ca = Math.cos(a);
+        const rOut = rad * 1.015, rIn = rad * 0.88;
+        pushV(fVerts, sa * rOut, y0, zOff - ca * rOut, sa, sgn * 0.4, -ca, frameT);
+        pushV(fVerts, sa * rOut, y1, zOff - ca * rOut, sa, sgn * 0.6, -ca, ventT);
+        pushV(fVerts, sa * rIn,  y1, zOff - ca * rIn,  0, sgn, 0, frameT);
+      }
+      for (let i = 0; i < segs; i++) {
+        const b = i * 3, c = b + 3;
+        if (sgn > 0) {
+          fIdx.push(b, b + 1, c + 1, b, c + 1, c);
+          fIdx.push(b + 1, b + 2, c + 2, b + 1, c + 2, c + 1);
+        } else {
+          fIdx.push(b + 1, b, c, b + 1, c, c + 1);
+          fIdx.push(b + 2, b + 1, c + 1, b + 2, c + 1, c + 2);
+        }
+      }
+      parts.push({ vertices: new Float32Array(fVerts), indices: new Uint16Array(fIdx) });
+    }
+    return mergeMeshes(parts);
+  }
+
   function makeLowerPantMesh() {
-    const gaiter = [0.78, 0.80, 0.84];
+    const gaiter = [0.76, 0.78, 0.82];
+    const cordura = [0.22, 0.24, 0.28];
+    const seam = [0.88, 0.90, 0.94];
     return mergeMeshes([
       makeLoft([
-        { y: -0.28, rx: 0.106, rz: 0.114, t: gaiter }, // snow gaiter cuff flaring over boot
-        { y: -0.18, rx: 0.098, rz: 0.104 },
-        { y: -0.05, rx: 0.102, rz: 0.108 },
-        { y:  0.03, rx: 0.100, rz: 0.104 }
-      ], 16)
+        { y: -0.29, rx: 0.112, rz: 0.120, frontZ: 0.128, t: gaiter }, // flared snow gaiter cuff over boot
+        { y: -0.22, rx: 0.100, rz: 0.108, t: seam },
+        { y: -0.14, rx: 0.108, rz: 0.114, backZ: 0.120 }, // relaxed calf drape
+        { y: -0.04, rx: 0.102, rz: 0.108 },
+        { y:  0.04, rx: 0.104, rz: 0.108 }
+      ], 22),
+      makeBevelBox(-0.088, -0.20, 0.0, 0.022, 0.16, 0.095, 0.008, cordura), // inner Cordura scuff guard
+      makeBevelBox( 0.088, -0.20, 0.0, 0.022, 0.16, 0.095, 0.008, cordura)
     ]);
   }
 
   function makeBootMesh() {
-    const dark = [0.24, 0.26, 0.30], buckle = [1.18, 1.20, 1.24];
+    const dark = [0.22, 0.24, 0.28], buckle = [1.22, 1.24, 1.28], strap = [0.18, 0.20, 0.24];
     return mergeMeshes([
-      makeBevelBox(0, -0.03, -0.015, 0.112, 0.10, 0.145, 0.022, W),    // boot cuff
-      makeBevelBox(0, -0.088, -0.055, 0.116, 0.088, 0.245, 0.024, W),   // boot shell
-      makeBevelBox(0, -0.128, -0.055, 0.120, 0.022, 0.252, 0.006, dark),// lugged sole
-      makeBevelBox(0, -0.025, -0.075, 0.096, 0.020, 0.026, 0.005, buckle),
-      makeBevelBox(0, -0.068, -0.085, 0.098, 0.020, 0.026, 0.005, buckle)
+      // Forward-leaning sculpted freeride boot cuff + power-strap
+      translateMesh(rotMeshX(makeLoft([
+        { y: -0.06, rx: 0.060, rz: 0.072 },
+        { y:  0.00, rx: 0.062, rz: 0.076, backZ: 0.082 },
+        { y:  0.05, rx: 0.066, rz: 0.080 }
+      ], 16), -0.18), 0, -0.015, -0.010),
+      makeBevelBox(0, 0.030, -0.022, 0.132, 0.030, 0.152, 0.008, strap), // top Velcro power strap
+      // Sculpted shell + contoured toe box + DIN toe/heel binding lugs
+      makeLoft([
+        { y: -0.118, rx: 0.060, rz: 0.124, oz: -0.056 },
+        { y: -0.084, rx: 0.062, rz: 0.126, frontZ: 0.136, oz: -0.058 },
+        { y: -0.052, rx: 0.054, rz: 0.104, oz: -0.044 }
+      ], 16),
+      makeBevelBox(0, -0.128, -0.058, 0.120, 0.022, 0.258, 0.006, dark), // lugged Vibram sole
+      makeBevelBox(0, -0.112, -0.186, 0.072, 0.026, 0.036, 0.005, dark), // DIN toe lug
+      makeBevelBox(0, -0.112,  0.068, 0.078, 0.028, 0.036, 0.005, dark), // DIN heel lug
+      // 4 angled metallic micro-buckles
+      rotMeshX(makeBevelBox(0, -0.002, -0.076, 0.104, 0.016, 0.024, 0.004, buckle), 0.12),
+      rotMeshX(makeBevelBox(0, -0.034, -0.080, 0.106, 0.016, 0.024, 0.004, buckle), 0.12),
+      rotMeshX(makeBevelBox(0, -0.066, -0.102, 0.102, 0.016, 0.024, 0.004, buckle), 0.22),
+      rotMeshX(makeBevelBox(0, -0.084, -0.140, 0.092, 0.016, 0.022, 0.004, buckle), 0.22)
     ]);
   }
 
   function makeGloveMesh() {
-    const palm = [0.85, 0.87, 0.90];
+    const palm = [0.78, 0.80, 0.84], armor = [0.28, 0.30, 0.35], cuff = [0.32, 0.34, 0.38];
     return mergeMeshes([
-      makeBevelBox(0, -0.028, -0.006, 0.078, 0.076, 0.088, 0.018, W), // padded back & fingers
-      makeBevelBox(0, -0.038, -0.026, 0.066, 0.052, 0.045, 0.012, palm), // palm grip
-      makeBevelBox(0.038, -0.018, -0.022, 0.030, 0.046, 0.034, 0.010, palm) // thumb
+      makeBevelBox(0,  0.018,  0.002, 0.086, 0.044, 0.096, 0.016, cuff),   // gauntlet cuff
+      makeBevelBox(0, -0.028, -0.006, 0.080, 0.072, 0.090, 0.020, W),      // padded back
+      makeBevelBox(0, -0.010, -0.038, 0.076, 0.022, 0.026, 0.008, armor),  // knuckle armor ridge
+      makeBevelBox(0, -0.048, -0.024, 0.068, 0.048, 0.046, 0.014, palm),   // curved palm & fingers
+      makeBevelBox(0, -0.074, -0.026, 0.062, 0.028, 0.036, 0.010, palm),   // curled fingertips
+      makeBevelBox(0.040, -0.024, -0.026, 0.028, 0.048, 0.034, 0.010, palm) // articulated thumb
     ]);
   }
 
@@ -634,129 +719,178 @@ const AlpineSkier = (() => {
     const lampCol    = [0.95, 0.96, 0.98];
 
     const beltMetal = [1.22, 1.24, 1.28], darkTrim = [0.22, 0.24, 0.28], panelShade = [0.84, 0.86, 0.90];
+    // 1. Pelvis/hips: 22-seg sculpted snow-pants waist with belt loops, snow-skirt hem, rear pockets & buckle
     const root     = createNode('pelvis',    mergeMeshes([
       makeLoft([
-        { y: -0.09, rx: 0.195, rz: 0.140 },
-        { y:  0.00, rx: 0.205, rz: 0.145, oz: 0.006 },
-        { y:  0.10, rx: 0.188, rz: 0.132 }
-      ], 18),
-      makeTorus(0.158, 0.020, 18, 8, darkTrim),
-      makeBevelBox(0, 0.075, -0.136, 0.068, 0.042, 0.020, 0.006, beltMetal)
+        { y: -0.095, rx: 0.198, rz: 0.142, backZ: 0.152 },
+        { y: -0.010, rx: 0.208, rz: 0.146, backZ: 0.158, oz: 0.004 },
+        { y:  0.068, rx: 0.198, rz: 0.136, t: panelShade }, // stitched waist band
+        { y:  0.105, rx: 0.186, rz: 0.130 }
+      ], 22),
+      makeTorus(0.156, 0.018, 22, 8, darkTrim),
+      makeBevelBox(0, 0.072, -0.136, 0.066, 0.040, 0.022, 0.006, beltMetal), // matte tactical buckle
+      makeBevelBox(-0.105, -0.015, 0.145, 0.092, 0.098, 0.020, 0.008, panelShade), // rear pocket L
+      makeBevelBox( 0.105, -0.015, 0.145, 0.092, 0.098, 0.020, 0.008, panelShade), // rear pocket R
+      makeBevelBox(-0.150, 0.072, -0.04, 0.018, 0.050, 0.024, 0.004, darkTrim), // belt loops
+      makeBevelBox( 0.150, 0.072, -0.04, 0.018, 0.050, 0.024, 0.004, darkTrim)
     ]), pantsCol, 0.14);
 
+    // 2. Torso: 24-seg athletic V-taper hardshell/puffer jacket with quilted baffles, shoulder yokes, zips & folded hood
     const torso    = createNode('torso',     mergeMeshes([
       makeLoft([
-        { y: -0.05, rx: 0.198, rz: 0.136 }, // jacket hem overlapping pants
-        { y:  0.04, rx: 0.178, rz: 0.120 }, // waist
-        { y:  0.20, rx: 0.196, rz: 0.128, oz: -0.008 }, // ribcage
-        { y:  0.37, rx: 0.228, rz: 0.138, oz: -0.012 }, // broad chest / lats
-        { y:  0.47, rx: 0.195, rz: 0.118 }, // trapezius / shoulders
-        { y:  0.51, rx: 0.112, rz: 0.094 }  // neck base
-      ], 18),
-      makeBevelBox(-0.145, 0.25, -0.01, 0.082, 0.34, 0.165, 0.024, panelShade),
-      makeBevelBox( 0.145, 0.25, -0.01, 0.082, 0.34, 0.165, 0.024, panelShade)
+        { y: -0.060, rx: 0.204, rz: 0.140, frontZ: 0.142, backZ: 0.146 }, // jacket hem over pants
+        { y:  0.025, rx: 0.184, rz: 0.126, frontZ: 0.130, backZ: 0.134, t: panelShade }, // waist baffle
+        { y:  0.095, rx: 0.194, rz: 0.134, frontZ: 0.140, backZ: 0.136 }, // lower puffer rib
+        { y:  0.175, rx: 0.190, rz: 0.130, frontZ: 0.136, backZ: 0.132, t: panelShade }, // mid seam
+        { y:  0.260, rx: 0.214, rz: 0.138, frontZ: 0.148, backZ: 0.140, chestSplit: 0.016 }, // lower chest baffle
+        { y:  0.345, rx: 0.232, rz: 0.144, frontZ: 0.154, backZ: 0.144, chestSplit: 0.020 }, // broad lats/pecs
+        { y:  0.425, rx: 0.222, rz: 0.134, frontZ: 0.136, backZ: 0.136, t: panelShade }, // upper chest yoke
+        { y:  0.482, rx: 0.182, rz: 0.114, t: darkTrim }, // shoulder trapezius
+        { y:  0.515, rx: 0.114, rz: 0.096 }  // neck base
+      ], 24),
+      makeDomeMesh(0.096, 0.094, 0.094, 0.415, 8, 12, panelShade), // center neck/upper fill
+      translateMesh(makeDomeMesh(0.092, 0.090, 0.090, 0.0, 8, 12, panelShade), -0.206, 0.415, 0.0), // deltoid cap L
+      translateMesh(makeDomeMesh(0.092, 0.090, 0.090, 0.0, 8, 12, panelShade),  0.206, 0.415, 0.0), // deltoid cap R
+      makeBevelBox(-0.150, 0.432, -0.005, 0.132, 0.056, 0.175, 0.018, darkTrim), // contrast shoulder yoke L
+      makeBevelBox( 0.150, 0.432, -0.005, 0.132, 0.056, 0.175, 0.018, darkTrim), // contrast shoulder yoke R
+      makeBevelBox(0, 0.240, -0.148, 0.036, 0.485, 0.018, 0.005, darkTrim), // storm-flap main zipper
+      makeBevelBox(-0.112, 0.305, -0.142, 0.072, 0.020, 0.014, 0.004, beltMetal), // chest zip L
+      makeBevelBox( 0.112, 0.305, -0.142, 0.072, 0.020, 0.014, 0.004, beltMetal), // chest zip R
+      makeBevelBox(-0.130, 0.125, -0.132, 0.078, 0.018, 0.014, 0.004, darkTrim),  // hand pocket zip L
+      makeBevelBox( 0.130, 0.125, -0.132, 0.078, 0.018, 0.014, 0.004, darkTrim),  // hand pocket zip R
+      translateMesh(makeDomeMesh(0.142, 0.068, 0.088, 0.455, 8, 14, darkTrim), 0, 0, 0.105) // folded storm hood behind upper back
     ]), jacketCol, 0.18);
 
+    // 3. Collar: tall fleece-lined storm collar with chin guard & reflective zipper pull
     const collar   = createNode('collar',    mergeMeshes([
       makeLoft([
-        { y: 0.43, rx: 0.165, rz: 0.115 },
-        { y: 0.53, rx: 0.135, rz: 0.105 }
-      ], 16),
-      makeBevelBox(0, 0.24, -0.132, 0.026, 0.44, 0.016, 0.005, beltMetal), // waterproof zip
-      makeBevelBox(-0.105, 0.33, -0.128, 0.072, 0.058, 0.015, 0.005, W),
-      makeBevelBox( 0.105, 0.33, -0.128, 0.072, 0.058, 0.015, 0.005, W)
+        { y: 0.435, rx: 0.168, rz: 0.118, frontZ: 0.126 },
+        { y: 0.505, rx: 0.142, rz: 0.110, frontZ: 0.118, t: panelShade },
+        { y: 0.548, rx: 0.134, rz: 0.106, frontZ: 0.116 }
+      ], 20),
+      makeBevelBox(0, 0.492, -0.116, 0.044, 0.076, 0.022, 0.006, darkTrim),   // chin-guard tab
+      makeBevelBox(0, 0.440, -0.124, 0.016, 0.048, 0.012, 0.004, beltMetal),  // reflective zip pull
+      makeBevelBox(-0.168, 0.255, -0.055, 0.022, 0.16, 0.022, 0.005, darkTrim), // pit vent zip L
+      makeBevelBox( 0.168, 0.255, -0.055, 0.022, 0.16, 0.022, 0.005, darkTrim)  // pit vent zip R
     ]), trimCol, 0.22);
 
-    // Ergonomic flat-backed freeride backpack (wedge profile, NO egg/ball)
+    // 4. Backpack: curved ergonomic freeride avalanche pack hugging the spine (localPos.z = +0.10)
     const backpack = createNode('backpack',  mergeMeshes([
-      makeBevelBox(0, 0.27, 0.095, 0.26, 0.38, 0.115, 0.036, W),
-      makeBevelBox(0, 0.36, 0.145, 0.22, 0.16, 0.045, 0.020, panelShade),
-      makeBevelBox(0, 0.35, 0.155, 0.24, 0.026, 0.024, 0.006, darkTrim),
-      makeBevelBox(0, 0.19, 0.155, 0.24, 0.026, 0.024, 0.006, darkTrim),
-      makeBevelBox(-0.11, 0.28, -0.02, 0.042, 0.36, 0.18, 0.012, darkTrim), // shoulder strap L
-      makeBevelBox( 0.11, 0.28, -0.02, 0.042, 0.36, 0.18, 0.012, darkTrim)  // shoulder strap R
+      makeLoft([
+        { y: 0.095, rx: 0.122, rz: 0.068, backZ: 0.092, oz: 0.058 },
+        { y: 0.215, rx: 0.138, rz: 0.072, backZ: 0.108, oz: 0.062 },
+        { y: 0.355, rx: 0.132, rz: 0.068, backZ: 0.098, oz: 0.056, t: panelShade },
+        { y: 0.455, rx: 0.102, rz: 0.048, backZ: 0.072, oz: 0.036 }
+      ], 18),
+      makeBevelBox(0, 0.355, 0.135, 0.205, 0.145, 0.036, 0.014, darkTrim),  // shovel/probe zip pocket
+      makeBevelBox(0, 0.205, 0.142, 0.215, 0.115, 0.032, 0.012, panelShade),// lower gear compartment
+      rotMeshZ(makeBevelBox(0, 0.295, 0.156, 0.026, 0.28, 0.016, 0.005, darkTrim), 0.42), // diagonal ski-carry loop
+      makeBevelBox(-0.118, 0.285, -0.095, 0.048, 0.36, 0.205, 0.014, darkTrim), // padded shoulder strap L
+      makeBevelBox( 0.118, 0.285, -0.095, 0.048, 0.36, 0.205, 0.014, darkTrim), // padded shoulder strap R
+      makeBevelBox(0, 0.310, -0.215, 0.235, 0.022, 0.022, 0.005, darkTrim),     // sternum strap
+      makeBevelBox(0, 0.310, -0.225, 0.038, 0.026, 0.018, 0.004, beltMetal),    // sternum buckle
+      makeBevelBox(-0.155, 0.095, -0.045, 0.076, 0.066, 0.145, 0.018, darkTrim), // hip stabilizer wing L
+      makeBevelBox( 0.155, 0.095, -0.045, 0.076, 0.066, 0.145, 0.018, darkTrim)  // hip stabilizer wing R
     ]), packCol, 0.18);
 
-    // Sculpted ski helmet shell + ear pads + vents (sits on human head/face, NOT a bowling ball)
+    // 5. Head: 24-seg aerodynamic freeride ski helmet with peak visor, ear pads, chin strap, rear clip & crown vents
     const head     = createNode('head',      mergeMeshes([
       makeLoft([
-        { y: 0.09, rx: 0.128, rz: 0.138, oz: 0.010 },
-        { y: 0.16, rx: 0.138, rz: 0.148, oz: 0.004 },
-        { y: 0.23, rx: 0.128, rz: 0.136 },
-        { y: 0.28, rx: 0.072, rz: 0.078 }
-      ], 18),
-      makeBevelBox(-0.132, 0.105, 0.015, 0.028, 0.088, 0.072, 0.012, darkTrim), // ear pad L
-      makeBevelBox( 0.132, 0.105, 0.015, 0.028, 0.088, 0.072, 0.012, darkTrim), // ear pad R
-      makeBevelBox(0, 0.182, -0.126, 0.165, 0.018, 0.056, 0.006, panelShade),   // helmet brow
-      makeBevelBox(-0.045, 0.268, -0.01, 0.024, 0.010, 0.095, 0.004, darkTrim),
-      makeBevelBox( 0.045, 0.268, -0.01, 0.024, 0.010, 0.095, 0.004, darkTrim)
-    ]), helmetCol, 0.58);
+        { y: 0.088, rx: 0.130, rz: 0.140, backZ: 0.152, oz: 0.008 },
+        { y: 0.160, rx: 0.142, rz: 0.150, backZ: 0.160, oz: 0.004 },
+        { y: 0.232, rx: 0.130, rz: 0.138, backZ: 0.146 },
+        { y: 0.284, rx: 0.076, rz: 0.082 }
+      ], 24),
+      makeBevelBox(-0.136, 0.102, 0.014, 0.032, 0.096, 0.080, 0.014, darkTrim), // sculpted ear pad L
+      makeBevelBox( 0.136, 0.102, 0.014, 0.032, 0.096, 0.080, 0.014, darkTrim), // sculpted ear pad R
+      makeBevelBox(-0.118, 0.042, -0.025, 0.014, 0.095, 0.024, 0.004, darkTrim),// chin strap webbing L
+      makeBevelBox( 0.118, 0.042, -0.025, 0.014, 0.095, 0.024, 0.004, darkTrim),// chin strap webbing R
+      rotMeshX(makeBevelBox(0, 0.188, -0.132, 0.182, 0.016, 0.068, 0.006, panelShade), 0.14), // curved peak visor
+      makeBevelBox(0, 0.136, 0.158, 0.044, 0.054, 0.024, 0.006, darkTrim),      // rear goggle strap clip
+      makeBevelBox(-0.048, 0.270, -0.010, 0.022, 0.012, 0.105, 0.004, darkTrim),// recessed vent slots
+      makeBevelBox( 0.000, 0.276, -0.010, 0.022, 0.012, 0.112, 0.004, darkTrim),
+      makeBevelBox( 0.048, 0.270, -0.010, 0.022, 0.012, 0.105, 0.004, darkTrim)
+    ]), helmetCol, 0.62);
 
-    // Human neck + jawline + lower face under the helmet
+    // 6. Face: sculpted jaw/cheek/nose + dark technical fleece neck-gaiter / balaclava
     const face     = createNode('face',      mergeMeshes([
       makeLoft([
-        { y: -0.03, rx: 0.068, rz: 0.068 }, // neck
-        { y:  0.04, rx: 0.078, rz: 0.088, oz: -0.012 }, // jaw / chin
-        { y:  0.12, rx: 0.104, rz: 0.114, oz: -0.008 }, // cheeks / nose
-        { y:  0.17, rx: 0.102, rz: 0.110 }
-      ], 16),
-      makeBevelBox(0, 0.01, 0.0, 0.165, 0.075, 0.185, 0.025, darkTrim) // neck gaiter collar
-    ]), [0.84, 0.68, 0.56], 0.16);
+        { y: -0.030, rx: 0.072, rz: 0.074, t: darkTrim }, // fleece neck base
+        { y:  0.035, rx: 0.096, rz: 0.106, frontZ: 0.114, oz: -0.008, t: darkTrim }, // balaclava over chin
+        { y:  0.092, rx: 0.106, rz: 0.116, frontZ: 0.122, oz: -0.008, t: darkTrim }, // balaclava over mouth/nose
+        { y:  0.128, rx: 0.104, rz: 0.112, oz: -0.006 }, // cheekbones
+        { y:  0.172, rx: 0.102, rz: 0.108 }
+      ], 20),
+      makeDomeMesh(0.016, 0.018, 0.020, 0.108, 6, 8, darkTrim) // nose bridge contour under goggles
+    ]), [0.84, 0.68, 0.56], 0.14);
 
+    // 7. Goggles: curved panoramic wraparound mirrored visor + elastic woven helmet strap
     const goggles  = createNode('goggles',   mergeMeshes([
-      makeBevelBox(0, 0.135, -0.015, 0.195, 0.062, 0.048, 0.018, [1.18, 1.18, 1.22]),
-      translateMesh(makeTorus(0.136, 0.016, 18, 8, darkTrim), 0, 0.135, 0.108)
+      makeCurvedGoggleLens(0.144, 0.72, 0.042, 0.136, 0.088, 16, [1.08, 1.08, 1.12]),
+      translateMesh(makeTorus(0.142, 0.016, 22, 8, darkTrim), 0, 0.136, 0.114)
     ]), goggleCol, 0.96);
 
     const headlamp = createNode('headlamp',  mergeMeshes([
-      makeBevelBox(0, 0.208, -0.142, 0.064, 0.036, 0.032, 0.010, darkTrim),
-      makeDomeMesh(0.018, 0.018, 0.012, 0.208, 8, 10, [1.4, 1.4, 1.4])
+      makeBevelBox(0, 0.214, -0.146, 0.068, 0.036, 0.034, 0.010, darkTrim),
+      makeDomeMesh(0.018, 0.018, 0.012, 0.214, 8, 10, [1.4, 1.4, 1.4])
     ]), lampCol, 0.92);
 
-    // Sculpted jacket sleeves (upper arm + forearm) + separate padded gloves
-    const mkArm = () => makeLoft([
-      { y: -0.26, rx: 0.064, rz: 0.066 },
-      { y: -0.12, rx: 0.072, rz: 0.074 },
-      { y:  0.00, rx: 0.082, rz: 0.084 },
-      { y:  0.04, rx: 0.068, rz: 0.070 }
-    ], 14);
-    const mkFore = () => mergeMeshes([
+    // 8. Arms & forearms: 20-seg sculpted sleeves with rounded deltoid caps, elbow pads, wrist gauntlets & pass pocket
+    const mkArm = () => mergeMeshes([
       makeLoft([
-        { y: -0.20, rx: 0.056, rz: 0.058 },
-        { y: -0.10, rx: 0.062, rz: 0.064 },
-        { y:  0.02, rx: 0.064, rz: 0.066 }
-      ], 14),
-      makeBevelBox(0, -0.19, 0, 0.112, 0.028, 0.116, 0.008, darkTrim) // wrist cuff strap
+        { y: -0.265, rx: 0.066, rz: 0.068, backZ: 0.072 },
+        { y: -0.145, rx: 0.076, rz: 0.078, t: panelShade },
+        { y: -0.020, rx: 0.088, rz: 0.090 },
+        { y:  0.040, rx: 0.072, rz: 0.074 }
+      ], 20),
+      makeDomeMesh(0.084, 0.076, 0.084, 0.008, 8, 14, panelShade) // rounded deltoid cap sealing shoulder joint
     ]);
+    const mkFore = (isLeft) => {
+      const parts = [
+        makeLoft([
+          { y: -0.205, rx: 0.058, rz: 0.060 },
+          { y: -0.140, rx: 0.064, rz: 0.066, t: panelShade }, // crease fold
+          { y: -0.050, rx: 0.068, rz: 0.070 },
+          { y:  0.025, rx: 0.066, rz: 0.068 }
+        ], 20),
+        makeBevelBox(0, -0.012, 0.058, 0.074, 0.078, 0.028, 0.012, darkTrim), // articulated elbow reinforcement pad
+        makeBevelBox(0, -0.188, 0, 0.118, 0.032, 0.122, 0.008, darkTrim)     // Velcro storm wrist gauntlet
+      ];
+      if (isLeft) parts.push(makeBevelBox(-0.064, -0.118, -0.006, 0.018, 0.056, 0.044, 0.005, darkTrim)); // lift-pass pocket
+      return mergeMeshes(parts);
+    };
     const lUpperArm = createNode('lUpperArm', mkArm(), jacketCol, 0.18);
-    const lForearm  = createNode('lForearm',  mkFore(), jacketCol, 0.18);
+    const lForearm  = createNode('lForearm',  mkFore(true), jacketCol, 0.18);
     const lGlove    = createNode('lGlove',    makeGloveMesh(), gloveCol, 0.26);
     const lPole     = createNode('lPole',     makePoleMesh(), poleCol, 0.82);
 
     const rUpperArm = createNode('rUpperArm', mkArm(), jacketCol, 0.18);
-    const rForearm  = createNode('rForearm',  mkFore(), jacketCol, 0.18);
+    const rForearm  = createNode('rForearm',  mkFore(false), jacketCol, 0.18);
     const rGlove    = createNode('rGlove',    makeGloveMesh(), gloveCol, 0.26);
     const rPole     = createNode('rPole',     makePoleMesh(), poleCol, 0.82);
 
-    // Baggy insulated ski/snowboard pants (thigh + lower pant) + separate alpine ski boots
+    // 9. Legs: 22-seg baggy freeride ski pants with sculpted quad drape, zippered cargo pockets & articulated knee pleats
     const mkThigh = (side) => mergeMeshes([
       makeLoft([
-        { y: -0.39, rx: 0.098, rz: 0.102 },
-        { y: -0.20, rx: 0.112, rz: 0.116 },
-        { y: -0.04, rx: 0.124, rz: 0.126 },
-        { y:  0.04, rx: 0.116, rz: 0.118 }
-      ], 16),
-      makeBevelBox(side * 0.102, -0.18, 0.0, 0.036, 0.135, 0.105, 0.012, panelShade), // cargo pocket
-      makeBevelBox(0, -0.36, -0.088, 0.118, 0.088, 0.032, 0.012, panelShade) // articulated knee pad
+        { y: -0.390, rx: 0.102, rz: 0.108, frontZ: 0.116 },
+        { y: -0.250, rx: 0.116, rz: 0.122, frontZ: 0.128, t: panelShade },
+        { y: -0.110, rx: 0.126, rz: 0.130, frontZ: 0.136 },
+        { y:  0.040, rx: 0.120, rz: 0.122 }
+      ], 22),
+      makeBevelBox(side * 0.112, -0.175, 0.005, 0.040, 0.145, 0.112, 0.014, panelShade), // cargo pocket
+      makeBevelBox(side * 0.130, -0.115, 0.005, 0.014, 0.022, 0.092, 0.004, darkTrim),   // pocket flap zip
+      makeBevelBox(0, -0.352, -0.096, 0.122, 0.092, 0.036, 0.014, panelShade),           // articulated knee gusset
+      makeBevelBox(0, -0.320, -0.110, 0.098, 0.016, 0.016, 0.004, darkTrim),             // upper knee pleat
+      makeBevelBox(0, -0.382, -0.108, 0.098, 0.016, 0.016, 0.004, darkTrim)              // lower knee pleat
     ]);
     const lThigh = createNode('lThigh', mkThigh(-1), pantsCol, 0.14);
     const lShin  = createNode('lShin',  makeLowerPantMesh(), pantsCol, 0.14);
-    const lBoot  = createNode('lBoot',  makeBootMesh(), bootCol, 0.48);
+    const lBoot  = createNode('lBoot',  makeBootMesh(), bootCol, 0.56);
     const lSki   = createNode('lSki',   makeSkiMesh(), skiCol, 0.65);
 
     const rThigh = createNode('rThigh', mkThigh(1), pantsCol, 0.14);
     const rShin  = createNode('rShin',  makeLowerPantMesh(), pantsCol, 0.14);
-    const rBoot  = createNode('rBoot',  makeBootMesh(), bootCol, 0.48);
+    const rBoot  = createNode('rBoot',  makeBootMesh(), bootCol, 0.56);
     const rSki   = createNode('rSki',   makeSkiMesh(), skiCol, 0.65);
 
     root.children.push(torso, lThigh, rThigh);

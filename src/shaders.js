@@ -84,6 +84,28 @@ const AlpineShaders = (() => {
       return (1.0 - smoothstep(8.0, 13.0, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
+    float corridorPisteLat(vec2 xz) {
+      float cx = centerX(xz.y);
+      float sp = corridorSplit(xz.y);
+      float dL = xz.x - (cx - sp);
+      float dR = xz.x - (cx + sp);
+      return abs(dL) < abs(dR) ? dL : dR;
+    }
+
+    float openPisteLat(vec2 xz) {
+      float r = length(xz);
+      float ang = atan(xz.x, -xz.y) - sin(r * 0.0045) * 0.14;
+      float a0 = atan(sin(ang), cos(ang)) * r;
+      float a1 = atan(sin(ang + 1.5708), cos(ang + 1.5708)) * r;
+      float a2 = atan(sin(ang - 1.5708), cos(ang - 1.5708)) * r;
+      float a3 = atan(sin(ang - 3.14159), cos(ang - 3.14159)) * r;
+      float best = a0;
+      if (abs(a1) < abs(best)) best = a1;
+      if (abs(a2) < abs(best)) best = a2;
+      if (abs(a3) < abs(best)) best = a3;
+      return best;
+    }
+
     float mountainHeight(vec2 xz, float lodDist) {
       if (uMapD.w > 0.5) {
         // Vraie montagne alpine à 4 grands versants et 4 arêtes radiales depuis le sommet (0, 0)
@@ -388,7 +410,7 @@ const AlpineShaders = (() => {
   // 3. DEFORMABLE POWDER TERRAIN SHADER (Vertex 3D sinking + Fragment sub-texel trough lighting)
   const TERRAIN_VS = `#version 300 es
     precision highp float;
-    layout(location = 0) in vec2 aLocalXZ; // Continuous non-uniform follower grid
+    layout(location = 0) in vec3 aLocalXZ; // xy = local world offset, z = skirt flag (0 normal, -1 inner tuck, -2 outer skirt)
 
     uniform vec2 uAnchorXZ;
     uniform vec3 uSkierPos;
@@ -397,53 +419,39 @@ const AlpineShaders = (() => {
     uniform vec3 uSunDir;
     uniform sampler2D uNoiseTex;
     uniform sampler2D uSnowDeformTex;
+    uniform vec4 uRingParams; // x: ringLod, y: normalEps, z: innerTuck, w: outerSkirt
+    uniform vec2 uRingMeta;   // x: useMtnShadow, y: fadeMicroOuter
 
     out vec3 vWorldPos;
     out vec3 vBaseNormal;
     uniform vec3 uCamPos;
     uniform vec2 uCamFwdXZ;
-    uniform float uDistantSkirt;
     out float vPowderMask;
     out float vPisteMask;
+    out float vPisteLat;
     out float vMtnShadow;
     out vec4 vLightPos;
 
     ${SHARED_NOISE_GLSL}
 
     void main() {
-      vec2 xz = uAnchorXZ + aLocalXZ;
-      float lodDist = length(xz - uSkierPos.xz);
-      float h = mountainHeight(xz, lodDist);
-      if (uDistantSkirt > 0.5) {
-        float innerBox = max(abs(aLocalXZ.x), abs(aLocalXZ.y));
-        h -= (1.0 - smoothstep(1555.0, 1780.0, innerBox)) * 4.5;
+      vec2 xz = uAnchorXZ + aLocalXZ.xy;
+      float hLod = uRingParams.x;
+      if (uRingMeta.y > 1.0) {
+        float ringBox = max(abs(aLocalXZ.x), abs(aLocalXZ.y));
+        hLod = smoothstep(uRingMeta.y * 0.62, uRingMeta.y, ringBox) * 360.0;
       }
+      float h = mountainHeight(xz, hLod);
 
-      // Sommets largement derrière la caméra (> 920 m) : évite de corrompre les grands triangles visibles
-      float fwdDot = dot(xz - uCamPos.xz, uCamFwdXZ);
-      if (fwdDot < -920.0) {
-        vec3 wp = vec3(xz.x, h, xz.y);
-        vWorldPos = wp;
-        vBaseNormal = vec3(0.0, 1.0, 0.0);
-        vPowderMask = 0.0;
-        vPisteMask = 0.0;
-        vMtnShadow = 1.0;
-        vLightPos = vec4(0.0, 0.0, 2.0, 1.0);
-        gl_Position = uViewProj * vec4(wp, 1.0);
-        return;
-      }
-
-      // Normales verrouillées sur la grille locale (zéro scintillement/ondulation des montagnes au mouvement caméra)
-      float localR = length(aLocalXZ);
-      float eps = uDistantSkirt > 0.5 ? 24.0 : (0.65 + localR * 0.036);
-      float nLod = uDistantSkirt > 0.5 ? 999.0 : (localR > 110.0 ? 999.0 : localR);
-      float hx = mountainHeight(xz + vec2(eps, 0.0), nLod) - h;
-      float hz = mountainHeight(xz + vec2(0.0, eps), nLod) - h;
+      // Normales 100% verrouillées sur le monde (zéro dépendance caméra/vitesse sur les anneaux 2..4!)
+      float eps = uRingParams.y;
+      float hx = mountainHeight(xz + vec2(eps, 0.0), hLod) - h;
+      float hz = mountainHeight(xz + vec2(0.0, eps), hLod) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
       vPisteMask = uMapD.w > 0.5 ? openPisteMask(xz) : corridorPisteMask(xz);
+      vPisteLat  = uMapD.w > 0.5 ? openPisteLat(xz)  : corridorPisteLat(xz);
 
-      // Ombre portée des montagnes uniquement dans les 680m visibles (au-delà, fondue dans le brouillard)
-      if (lodDist < 680.0 && fwdDot > -180.0) {
+      if (uRingMeta.x > 0.5) {
         vec3 sDir = normalize(uSunDir);
         vec2 sXZ = sDir.xz / max(length(sDir.xz), 0.001);
         float sSlope = max(sDir.y, 0.10) / max(length(sDir.xz), 0.15);
@@ -453,19 +461,26 @@ const AlpineShaders = (() => {
         vMtnShadow = 1.0;
       }
 
-      // Powder mask: deep snow on skiable slopes, bare rock on steep walls, zero deformation far away
-      float rockSteep = 1.0 - baseN.y;
-      float snowSlope = smoothstep(0.28, 0.12, rockSteep);
-      float edgeFade = 1.0 - smoothstep(34.0, 46.0, max(abs(xz.x - uSkierPos.x), abs(xz.y - uSkierPos.z)));
-      float powderMask = snowSlope * edgeFade;
-
+      // Déformation 3D uniquement sur les anneaux proches 0 et 1 (hors jupes de couture)
+      float powderMask = 0.0;
       float yOffset = 0.0;
-      if (powderMask > 0.005) {
-        vec2 defUv = fract(xz / 96.0);
-        vec2 def = texture(uSnowDeformTex, defUv).rg;
-        yOffset = (-def.r * 0.52 + def.g * 0.20 * (1.0 - def.r)) * powderMask;
+      if (uRingParams.x < 1.0 && aLocalXZ.z > -0.5) {
+        float rockSteep = 1.0 - baseN.y;
+        float snowSlope = smoothstep(0.28, 0.12, rockSteep);
+        float edgeFade = 1.0 - smoothstep(34.0, 46.0, max(abs(xz.x - uSkierPos.x), abs(xz.y - uSkierPos.z)));
+        powderMask = snowSlope * edgeFade;
+        if (powderMask > 0.005) {
+          vec2 defUv = fract(xz / 96.0);
+          vec2 def = texture(uSnowDeformTex, defUv).rg;
+          yOffset = (-def.r * 0.52 + def.g * 0.20 * (1.0 - def.r)) * powderMask;
+        }
       }
-      vec3 wp = vec3(xz.x, h + yOffset, xz.y);
+
+      float skirtOffset = 0.0;
+      if (aLocalXZ.z < -1.5) skirtOffset = -uRingParams.w;
+      else if (aLocalXZ.z < -0.5) skirtOffset = -uRingParams.z;
+
+      vec3 wp = vec3(xz.x, h + yOffset + skirtOffset, xz.y);
 
       vWorldPos = wp;
       vBaseNormal = baseN;
@@ -481,6 +496,7 @@ const AlpineShaders = (() => {
     in vec3 vBaseNormal;
     in float vPowderMask;
     in float vPisteMask;
+    in float vPisteLat;
     in float vMtnShadow;
     in vec4 vLightPos;
 
@@ -622,21 +638,41 @@ const AlpineShaders = (() => {
         }
       }
 
-      float groomed = smoothstep(0.42, 0.78, vPisteMask) * smoothstep(0.18, 0.05, steep);
+      float groomed = smoothstep(0.38, 0.72, vPisteMask) * smoothstep(0.20, 0.05, steep);
       float offPiste = 1.0 - groomed;
-      float cordWave = (distCam < 34.0 && groomed > 0.01) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.075 * (1.0 - smoothstep(10.0, 34.0, distCam)) * groomed : 0.0;
-      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02)
-        ? ((texture(uDetailTex, uv * vec2(0.08, 0.03)).b - 0.5) * 0.30 + (texture(uDetailTex, uv * 0.016).b - 0.5) * 0.18) * offPiste * detailFade
-        : 0.0;
-      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (texture(uDetailTex, uv * 0.008).r - 0.5) * 0.24 : 0.0;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi + mtnRelief, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.7 + mtnRelief * 0.8) * max(detailFade, uRealistic > 0.5 ? 0.65 : 0.0) + rockBump);
+      float pisteEdge = smoothstep(0.10, 0.46, vPisteMask) * (1.0 - smoothstep(0.46, 0.84, vPisteMask)) * smoothstep(0.20, 0.05, steep);
 
-      vec3 powderCol = mix(vec3(0.87, 0.92, 0.98), vec3(0.97, 0.99, 1.0), n2 * 0.5 + 0.5);
-      if (uRealistic > 0.5 && offPiste > 0.05) {
-        // Deep untouched forest/off-piste powder shading (never looks groomed under trees)
-        powderCol = mix(powderCol, vec3(0.79, 0.86, 0.95), offPiste * (1.0 - n1) * 0.34);
-      }
-      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), groomed * 0.55);
+      // Piste damée : stries de dameuse (corduroy) anti-aliasées alignées sur l'axe + bandes 4.4 m
+      float cordPhase = vPisteLat * 16.0;
+      float cordAA = clamp(1.0 - fwidth(cordPhase) * 0.45, 0.0, 1.0);
+      float cordDist = 1.0 - smoothstep(18.0, 72.0, distCam);
+      float cordSin = sin(cordPhase);
+      float cordWave = cordSin * (uRealistic > 0.5 ? 0.24 : 0.14) * cordAA * cordDist * groomed;
+      float laneFade = 1.0 - smoothstep(45.0, 160.0, distCam);
+      float laneId = floor(vPisteLat / 4.4);
+      float laneAlt = mod(abs(laneId), 2.0);
+      float laneSeam = 1.0 - smoothstep(0.0, 0.10, abs(fract(vPisteLat / 4.4) - 0.5) * 2.0);
+
+      // Hors-piste / sous-bois : congères et sastrugi marqués (zéro damé !)
+      float driftFade = 1.0 - smoothstep(55.0, 195.0, distCam);
+      float driftFine = texture(uDetailTex, uv * vec2(0.085, 0.045)).b;
+      float driftMacro = texture(uDetailTex, uv * 0.020).b;
+      float driftVal = driftFine * 0.58 + driftMacro * 0.42;
+      float sastrugiX = ((driftFine - 0.5) * (uRealistic > 0.5 ? 0.48 : 0.22) + (driftMacro - 0.5) * (uRealistic > 0.5 ? 0.28 : 0.14)) * offPiste * driftFade;
+      float sastrugiZ = ((driftFine - 0.5) * (uRealistic > 0.5 ? 0.38 : 0.18) + (driftMacro - 0.5) * (uRealistic > 0.5 ? 0.24 : 0.12)) * offPiste * driftFade;
+
+      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (texture(uDetailTex, uv * 0.008).r - 0.5) * 0.22 : 0.0;
+      float edgeBump = pisteEdge * (n1 - 0.5) * 0.18 * detailFade;
+      vec3 snowDetailN = normalize(
+        N + troughTilt * 0.85
+        + vec3(cordWave + sastrugiX + (n1 - 0.5) * 0.06 * detailFade + mtnRelief + edgeBump, 0.0, sastrugiZ + (n2 - 0.5) * 0.06 * detailFade + mtnRelief * 0.8)
+        + rockBump
+      );
+
+      vec3 offPisteCol = mix(vec3(0.75, 0.84, 0.95), vec3(0.95, 0.975, 1.0), driftVal);
+      vec3 groomedCol = vec3(0.985, 0.992, 1.0) * (1.0 + cordSin * 0.045 * cordAA * cordDist + mix(-0.024, 0.020, laneAlt) * laneFade - laneSeam * 0.025 * laneFade);
+      vec3 powderCol = mix(offPisteCol, groomedCol, groomed);
+      powderCol = mix(powderCol, vec3(0.84, 0.90, 0.97), pisteEdge * 0.32);
       if (dCenter > 0.004) {
         vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
         powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));
@@ -654,10 +690,8 @@ const AlpineShaders = (() => {
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
-      float rough = uRealistic > 0.5
-        ? mix(mix(0.84, 0.26, groomed), 0.72, rockMask)
-        : mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
-      float spec = (ndh16 * ndh16 * ndh4) * mix(mix(0.22, 0.42, groomed), 0.08, rockMask) * shadow;
+      float rough = mix(mix(0.92, 0.20, groomed), 0.72, rockMask);
+      float spec = (ndh16 * ndh16 * ndh4) * mix(mix(0.10, 0.52, groomed), 0.08, rockMask) * shadow;
       float glint = 0.0;
       if (distCam < 30.0 && rockMask < 0.8 && shadow > 0.1) {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
@@ -666,7 +700,7 @@ const AlpineShaders = (() => {
           : snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
         float grazing = uRealistic > 0.5 ? (0.45 + 0.85 * (1.0 - max(dot(snowDetailN, V), 0.0))) : 1.0;
-        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.20 : 0.65) * grazing * glintFade;
+        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.35 : 0.72) * mix(1.25, 0.55, groomed) * grazing * glintFade;
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
       if (uRealistic > 0.5) {
@@ -1005,12 +1039,14 @@ const AlpineShaders = (() => {
     uniform mat4 uViewProj;
     uniform mat4 uLightViewProj;
     out vec3 vWorldPos;
+    out vec3 vLocalPos;
     out vec3 vNormal;
     out vec4 vLightPos;
     out vec3 vTint;
     void main() {
       vec4 wp = uModel * vec4(aPos, 1.0);
       vWorldPos = wp.xyz;
+      vLocalPos = aPos;
       vNormal = normalize(mat3(uModel) * aNormal);
       vLightPos = uLightViewProj * wp;
       vTint = aTint;
@@ -1021,6 +1057,7 @@ const AlpineShaders = (() => {
   const SKIER_FS = `#version 300 es
     precision highp float;
     in vec3 vWorldPos;
+    in vec3 vLocalPos;
     in vec3 vNormal;
     in vec4 vLightPos;
     in vec3 vTint;
@@ -1035,6 +1072,7 @@ const AlpineShaders = (() => {
     uniform float uShadowTexel;
     uniform int uShadowTaps;
     uniform sampler2D uShadowMap;
+    uniform sampler2D uDetailTex;
     uniform vec3 uPartColor;
     uniform float uPartSpec;
     uniform float uRealistic;
@@ -1052,21 +1090,45 @@ const AlpineShaders = (() => {
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float f0 = clamp(1.0 - dot(N, V), 0.0, 1.0);
+      float f0 = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
       float fresnel = f0 * f0 * f0;
       float spec = pow(max(dot(N, H), 1e-5), mix(18.0, 96.0, uPartSpec)) * (0.15 + 0.8 * uPartSpec) * shadow;
 
       vec3 baseCol = uPartColor * vTint;
-      vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
-      color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
+      vec3 color;
       if (uRealistic > 0.5) {
-        float clearcoat = pow(max(dot(N, H), 1e-5), 140.0) * (0.25 + 0.75 * uPartSpec) * shadow;
-        color += uSunColor * clearcoat * 0.55;
-        vec3 ibl = sampleEnvIBL(reflect(-V, N), uSkyAmbient, uGroundAmbient, uSunColor, L, 1.0 - uPartSpec);
-        color += ibl * (0.04 + 0.48 * fresnel) * (0.15 + 0.85 * uPartSpec);
+        if (uPartSpec < 0.30) {
+          // Technical ripstop ski fabric: micro-weave relief, soft diffuse wrap & Charlie grazing rim sheen
+          float weave = texture(uDetailTex, vLocalPos.xy * 7.5 + vLocalPos.zy * 4.5).r;
+          vec3 fabricN = normalize(N + vec3((weave - 0.5) * 0.14, (weave - 0.5) * 0.10, (weave - 0.5) * 0.14));
+          float fWrap = max((dot(fabricN, L) + 0.28) / 1.28, 0.0);
+          float creviceAO = mix(0.84, 1.04, clamp(vTint.r * 0.33 + vTint.g * 0.34 + vTint.b * 0.33, 0.0, 1.0));
+          float fSpec = pow(max(dot(fabricN, H), 1e-5), 14.0) * (0.06 + 0.18 * uPartSpec) * shadow;
+          vec3 fabricCol = baseCol * mix(0.92, 1.08, weave) * creviceAO;
+          float sheen = pow(f0, 2.2) * (0.28 + 0.35 * max(dot(fabricN, L), 0.0));
+          color = fabricCol * (hemi + uSunColor * mix(fWrap, max(dot(fabricN, L), 0.0), 0.55) * shadow)
+                + uSunColor * fSpec
+                + mix(fabricCol * 1.4, uSkyAmbient + vec3(0.25), 0.45) * sheen * 0.55;
+        } else if (uPartSpec < 0.85) {
+          // Glossy helmet / shell boots / lacquered skis & poles
+          float clearcoat = pow(max(dot(N, H), 1e-5), 140.0) * (0.28 + 0.72 * uPartSpec) * shadow;
+          vec3 ibl = sampleEnvIBL(reflect(-V, N), uSkyAmbient, uGroundAmbient, uSunColor, L, 1.0 - uPartSpec);
+          color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * (spec * 0.85 + clearcoat * 0.62);
+          color += ibl * (0.05 + 0.45 * fresnel) * (0.22 + 0.78 * uPartSpec);
+        } else {
+          // Mirrored panoramic ski goggles / chrome hardware with iridescent gold-cyan Fresnel tint
+          vec3 ibl = sampleEnvIBL(reflect(-V, N), uSkyAmbient, uGroundAmbient, uSunColor, L, 0.06);
+          vec3 irid = mix(vec3(0.18, 0.86, 1.00), vec3(1.00, 0.72, 0.24), clamp(f0 * 1.35, 0.0, 1.0));
+          float mSpec = pow(max(dot(N, H), 1e-5), 180.0) * 1.35 * shadow;
+          color = baseCol * (hemi * 0.45 + uSunColor * ndotl * shadow * 0.35)
+                + ibl * mix(baseCol * 0.8 + 0.25, irid, 0.55) * (0.38 + 0.62 * fresnel)
+                + uSunColor * mSpec;
+        }
         color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
         color = acesFilm(color * 1.10);
       } else {
+        color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
+        color += mix(uSkyAmbient, uSunColor, 0.35) * fresnel * (0.18 + 0.55 * uPartSpec);
         color = applyFog(color, vWorldPos, uCamPos, uFogColor, uFogDensity);
       }
       fragColor = vec4(color, 1.0);
