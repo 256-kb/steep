@@ -7,6 +7,7 @@ const modules = [
   'src/math.js',
   'src/shaders.js',
   'src/meshes.js',
+  'src/assets.js',
   'src/skier.js',
   'src/terrain.js',
   'src/physics.js',

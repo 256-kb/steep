@@ -638,8 +638,8 @@ const AlpineMeshes = (() => {
     const snowCol  = [0.94, 0.97, 1.00];
     const snowRim  = [0.84, 0.90, 0.97];
 
-    // Detailed trunk with root buttresses
-    mb.addCylinder(0, -2.8, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
+    // Detailed trunk with root buttresses (anchored deep down to -3.0m)
+    mb.addCylinder(0, -3.0, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
     mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
     for (let r = 0; r < 4; r++) {
       const a = (r / 4) * Math.PI * 2 + 0.3;
@@ -647,29 +647,24 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 10 organic tiers of crossed radial pine branch planes (procedural alpha-cutout in PROP_FS) + dense inner bough core
+    // 5 organic tiers of crossed radial pine branch planes (~30% lower alpha-cutout overdraw) + inner bough core
     const tiers = [
-      { yBase: 1.5,  yTip: 4.3,  r: 3.15, segs: 8, droop: 0.72 },
-      { yBase: 2.5,  yTip: 5.3,  r: 2.85, segs: 8, droop: 0.64 },
-      { yBase: 3.5,  yTip: 6.3,  r: 2.52, segs: 7, droop: 0.56 },
-      { yBase: 4.5,  yTip: 7.2,  r: 2.20, segs: 7, droop: 0.48 },
-      { yBase: 5.5,  yTip: 8.1,  r: 1.88, segs: 7, droop: 0.40 },
-      { yBase: 6.5,  yTip: 9.0,  r: 1.55, segs: 6, droop: 0.34 },
-      { yBase: 7.5,  yTip: 9.8,  r: 1.24, segs: 6, droop: 0.28 },
-      { yBase: 8.4,  yTip: 10.6, r: 0.94, segs: 5, droop: 0.22 },
-      { yBase: 9.3,  yTip: 11.4, r: 0.66, segs: 5, droop: 0.15 },
-      { yBase: 10.2, yTip: 12.2, r: 0.38, segs: 4, droop: 0.08 }
+      { yBase: 1.5,  yTip: 4.8,  r: 3.12, segs: 5, droop: 0.72 },
+      { yBase: 3.5,  yTip: 6.7,  r: 2.58, segs: 5, droop: 0.56 },
+      { yBase: 5.5,  yTip: 8.6,  r: 2.02, segs: 4, droop: 0.42 },
+      { yBase: 7.5,  yTip: 10.4, r: 1.42, segs: 4, droop: 0.28 },
+      { yBase: 9.4,  yTip: 12.2, r: 0.80, segs: 3, droop: 0.14 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tierCol = t >= 6 ? pineTip : pineMid;
-      // Small inner core cone for silhouette fullness
-      const coreR = tr.r * 0.38;
-      const tip = [0, tr.yTip - 0.3, 0];
-      for (let i = 0; i < 6; i++) {
-        const a0 = (i / 6) * Math.PI * 2 + t * 0.4;
-        const a1 = ((i + 1) / 6) * Math.PI * 2 + t * 0.4;
+      const tierCol = t >= 3 ? pineTip : pineMid;
+      // Small inner core cone for silhouette fullness & clean shadow casting
+      const coreR = tr.r * 0.36;
+      const tip = [0, tr.yTip - 0.25, 0];
+      for (let i = 0; i < 5; i++) {
+        const a0 = (i / 5) * Math.PI * 2 + t * 0.4;
+        const a1 = ((i + 1) / 5) * Math.PI * 2 + t * 0.4;
         mb.addTriangle(
           [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
           [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
@@ -677,7 +672,7 @@ const AlpineMeshes = (() => {
         );
       }
 
-      // Crossed organic branch planes (tagged with emissive = -1.0 for procedural needle alpha-cutout)
+      // Crossed organic branch planes (tagged with emissive = -1.0 for mipmapped needle alpha-cutout)
       const tierFrac = t / (tiers.length - 1);
       for (let i = 0; i < tr.segs; i++) {
         const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
@@ -685,23 +680,55 @@ const AlpineMeshes = (() => {
         const rOut = tr.r * (1.0 + jit);
         const cx = Math.cos(a), cz = Math.sin(a);
         const px = -cz, pz = cx;
-        const hw = rOut * 0.56;
-        const yIn = tr.yBase + 0.45;
+        const hw = rOut * 0.66;
+        const yIn = tr.yBase + 0.50;
         const yOut = tr.yBase - tr.droop;
 
-        // Horizontal-tilted bough card (collects snow on top)
-        const p0 = [cx * 0.12 - px * hw * 0.35, yIn, cz * 0.12 - pz * hw * 0.35];
-        const p1 = [cx * 0.12 + px * hw * 0.35, yIn, cz * 0.12 + pz * hw * 0.35];
+        const p0 = [cx * 0.10 - px * hw * 0.38, yIn, cz * 0.10 - pz * hw * 0.38];
+        const p1 = [cx * 0.10 + px * hw * 0.38, yIn, cz * 0.10 + pz * hw * 0.38];
         const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
         const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
         mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
 
-        // Vertical-tilted cross card for 3D volume from side angles
-        const q0 = [cx * 0.12, yIn + hw * 0.25, cz * 0.12];
-        const q1 = [cx * 0.12, yIn - hw * 0.25, cz * 0.12];
+        const q0 = [cx * 0.10, yIn + hw * 0.28, cz * 0.10];
+        const q1 = [cx * 0.10, yIn - hw * 0.28, cz * 0.10];
         const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
         const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
         mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
+      }
+    }
+    return mb.toData();
+  }
+
+  function createPineTreeLodAAAMesh() {
+    const mb = new MeshBuilder();
+    const trunkCol = [0.20, 0.14, 0.09];
+    const tierCols = [
+      [0.05, 0.14, 0.09],
+      [0.07, 0.19, 0.12],
+      [0.10, 0.24, 0.16],
+      [0.24, 0.36, 0.30] // lightly frosted crown tips (never harsh white cones)
+    ];
+
+    mb.addCylinder(0, -3.2, 2.6, 0, 0.44, 0.19, 4, trunkCol, 0.05, 0);
+    // 2 crossed multi-tier spruce silhouette planes (emissive = 0 -> zero discard, full early-Z on 3,600 far trees)
+    const lodTiers = [
+      { y0: 1.3, y1: 4.5, r0: 2.85, r1: 1.45 },
+      { y0: 3.9, y1: 7.0, r0: 2.30, r1: 1.05 },
+      { y0: 6.4, y1: 9.4, r0: 1.65, r1: 0.62 },
+      { y0: 8.8, y1: 12.1, r0: 1.02, r1: 0.06 }
+    ];
+    for (let i = 0; i < 2; i++) {
+      const a = i * (Math.PI * 0.5);
+      const ux = Math.cos(a), uz = Math.sin(a);
+      for (let t = 0; t < lodTiers.length; t++) {
+        const lt = lodTiers[t];
+        const col = tierCols[t];
+        const p0 = [-ux * lt.r0, lt.y0, -uz * lt.r0];
+        const p1 = [ ux * lt.r0, lt.y0,  uz * lt.r0];
+        const p2 = [ ux * lt.r1, lt.y1,  uz * lt.r1];
+        const p3 = [-ux * lt.r1, lt.y1, -uz * lt.r1];
+        mb.addQuad(p0, p1, p2, p3, col, t === 3 ? 0.16 : 0.06, 0);
       }
     }
     return mb.toData();
@@ -738,8 +765,8 @@ const AlpineMeshes = (() => {
       return idx;
     }
 
-    // 3 subdivisions -> 1,280 fractured facets per boulder
-    for (let sub = 0; sub < 3; sub++) {
+    // 2 subdivisions -> 320 fractured facets per boulder (-75% vertex load; normal detail from triplanar shader)
+    for (let sub = 0; sub < 2; sub++) {
       const next = [];
       for (const [a, b, c] of faces) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
@@ -844,8 +871,10 @@ const AlpineMeshes = (() => {
   }
 
   return {
+    MeshBuilder,
     createPineTreeMesh,
     createPineTreeLodMesh,
+    createPineTreeLodAAAMesh,
     createPineTreeAAAMesh,
     createRockMesh,
     createRockAAAMesh,

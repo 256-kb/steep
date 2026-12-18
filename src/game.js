@@ -117,8 +117,8 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor', 'uRealistic']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
-      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uDetailTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uDetailTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
@@ -138,6 +138,50 @@ const AlpineGame = (() => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    // 1B. Mipmapped & Anisotropic 256x256 RGBA8 Detail Texture for AAA (R: granite, G: fissures, B: sastrugi, A: pine needles)
+    const detailData = new Uint8Array(256 * 256 * 4);
+    const nt = AlpineMath.NOISE_TABLE;
+    const sampleNT = (x, y, freq) => {
+      const fx = (((x * freq) % 256) + 256) % 256;
+      const fy = (((y * freq) % 256) + 256) % 256;
+      const x0 = Math.floor(fx) & 255, y0 = Math.floor(fy) & 255;
+      const x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+      const tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const n00 = nt[y0 * 256 + x0] / 255, n10 = nt[y0 * 256 + x1] / 255;
+      const n01 = nt[y1 * 256 + x0] / 255, n11 = nt[y1 * 256 + x1] / 255;
+      return (n00 * (1 - sx) + n10 * sx) * (1 - sy) + (n01 * (1 - sx) + n11 * sx) * sy;
+    };
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const i = (y * 256 + x) * 4;
+        const g1 = sampleNT(x, y, 0.25) * 0.52 + sampleNT(x, y, 0.5) * 0.30 + sampleNT(x, y, 1.0) * 0.18;
+        const f1 = sampleNT(x + 37, y + 91, 0.25) * 0.55 + sampleNT(x + 13, y + 53, 0.5) * 0.30 + sampleNT(x, y, 1.0) * 0.15;
+        const s1 = sampleNT(x * 0.5, y * 1.5, 0.25) * 0.60 + sampleNT(x, y * 2.0, 0.5) * 0.40;
+        const bough = Math.sin((x / 256) * Math.PI * 16.0 + (y / 256) * Math.PI * 4.0) * 0.5 + 0.5;
+        const needle = sampleNT(x * 1.5, y * 0.75, 0.5) * 0.60 + sampleNT(x, y, 1.0) * 0.40;
+        detailData[i]     = Math.max(0, Math.min(255, Math.round(g1 * 255)));
+        detailData[i + 1] = Math.max(0, Math.min(255, Math.round(f1 * 255)));
+        detailData[i + 2] = Math.max(0, Math.min(255, Math.round(s1 * 255)));
+        detailData[i + 3] = Math.max(0, Math.min(255, Math.round((needle * 0.72 + bough * 0.28) * 255)));
+      }
+    }
+    const detailTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, detailTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, detailData);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (anisoExt) {
+      const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+      gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     // 2. Toroidal 1024x1024 RGBA8 Snow Deformation FBO (R: depression, G: lateral powder berm)
@@ -227,19 +271,19 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200, AlpineMeshes.createPineTreeAAAMesh()),
-      treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600),
-      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520, AlpineMeshes.createRockAAAMesh(19)),
-      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40, AlpineMeshes.createChaletAAAMesh()),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200, AlpineAssets.getPropMesh('pine', 'high')),
+      treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600, AlpineAssets.getPropMesh('pine', 'lod')),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520, AlpineAssets.getPropMesh('rock', 'high')),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40, AlpineAssets.getPropMesh('chalet', 'high')),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
-      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 480),
-      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 520),
-      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
+      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32, AlpineAssets.getPropMesh('checkpoint', 'high')),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 480, AlpineAssets.getPropMesh('marker', 'high')),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 520, AlpineAssets.getPropMesh('sideNet', 'high')),
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120, AlpineAssets.getPropMesh('treeNet', 'high')),
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
@@ -3686,7 +3730,7 @@ const AlpineGame = (() => {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
       const cellZ = Math.floor(cz / AlpineTerrain.CELL_SIZE);
       const dirBin = (fwdX * fwdX + fwdZ * fwdZ) > 0.01 ? Math.round(Math.atan2(fwdX, fwdZ) / (Math.PI * 0.25)) : 9;
-      const key = `${cellX}_${cellZ}_${radius}_${dirBin}_${AlpineTerrain.getMapIndex()}`;
+      const key = `${cellX}_${cellZ}_${radius}_${dirBin}_${AlpineTerrain.getMapIndex()}_${settings.gfxMode}`;
 
       if (key !== lastPropCellKey) {
         lastPropCellKey = key;
@@ -3694,7 +3738,7 @@ const AlpineGame = (() => {
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
         props.treesLod.active = 0;
         activeWaterLakes = 0;
-        const treeLodDist = touchOn ? 130 : 185;
+        const treeLodDist = settings.gfxMode ? (touchOn ? 95 : 135) : (touchOn ? 130 : 185);
         const TREE_LOD_SQ = treeLodDist * treeLodDist;
         for (let i = 0; i < cells.length; i++) {
           const cell = cells[i];
@@ -4094,7 +4138,7 @@ const AlpineGame = (() => {
       const isOpenMtn = AlpineTerrain.getMap().openMountain;
       const fx = st.x + (isOpenMtn ? Math.sin(st.theta) * 14 : 0), fy = st.y, fz = st.z + (isOpenMtn ? -Math.cos(st.theta) * 14 : -16);
       const halfSpan = 42;
-      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.max(q.shadowSize, 2048) : q.shadowSize;
+      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.min(1536, Math.max(q.shadowSize, 1024)) : q.shadowSize;
       AlpineMath.mat4Ortho(lProjMat, -halfSpan, halfSpan, -halfSpan, halfSpan, 10, 260);
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
@@ -4140,18 +4184,18 @@ const AlpineGame = (() => {
         gl.useProgram(progs.shadowStd);
         skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
         for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
-        if (botMgr.bots.length) botMgr.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
+        if (botMgr.bots.length) botMgr.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat, st.x, st.z);
 
         gl.useProgram(progs.shadowProp);
         gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
+        gl.enable(gl.CULL_FACE);
         for (const k of SHADOW_PROP_KEYS) {
           const pr = props[k];
           if (pr.active > 0) {
             const cnt = k === 'trees' ? Math.min(pr.active, 220) : (k === 'rocks' ? Math.min(pr.active, 90) : pr.active);
-            if (k === 'trees') gl.disable(gl.CULL_FACE);
-            else gl.enable(gl.CULL_FACE);
-            gl.bindVertexArray(pr.vao);
-            gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, cnt);
+            const useProxy = k === 'trees' || k === 'rocks';
+            gl.bindVertexArray(useProxy ? pr.classicVao : pr.vao);
+            gl.drawElementsInstanced(gl.TRIANGLES, useProxy ? pr.classicIndexCount : pr.indexCount, gl.UNSIGNED_SHORT, 0, cnt);
           }
         }
         gl.bindVertexArray(null);
@@ -4171,13 +4215,13 @@ const AlpineGame = (() => {
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-      // Texture units: 0 = noiseTex, 1 = shadowTex, 2 = deformTex
+      // Texture units: 0 = noiseTex, 1 = shadowTex, 2 = deformTex, 3 = detailTex
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, deformTex);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, detailTex);
 
       skierModel.getHeadlampWorld(hlPos, hlDir);
-
       const realisticVal = settings.gfxMode ? 1.0 : 0.0;
 
       // 2B. Continuous Deformable Powder Terrain
@@ -4193,6 +4237,7 @@ const AlpineGame = (() => {
       gl.uniform1i(U.terrain.uNoiseTex, 0);
       gl.uniform1i(U.terrain.uShadowMap, 1);
       gl.uniform1i(U.terrain.uSnowDeformTex, 2);
+      gl.uniform1i(U.terrain.uDetailTex, 3);
       gl.uniform3fv(U.terrain.uCamPos, camPos);
       gl.uniform2f(U.terrain.uCamFwdXZ, cfX / cfLen, cfZ / cfLen);
       gl.uniform3f(U.terrain.uSunDir, sx, sy, sz);
@@ -4231,6 +4276,7 @@ const AlpineGame = (() => {
       gl.uniformMatrix4fv(U.prop.uViewProj, false, vpMat);
       gl.uniformMatrix4fv(U.prop.uLightViewProj, false, lVpMat);
       gl.uniform1i(U.prop.uShadowMap, 1);
+      gl.uniform1i(U.prop.uDetailTex, 3);
       gl.uniform3fv(U.prop.uCamPos, camPos);
       gl.uniform3f(U.prop.uSunDir, sx, sy, sz);
       gl.uniform3fv(U.prop.uSunColor, liveTheme.sunCol);
@@ -4249,7 +4295,7 @@ const AlpineGame = (() => {
       for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
-          if (k === 'trees') gl.disable(gl.CULL_FACE);
+          if (k === 'trees' || (k === 'treesLod' && settings.gfxMode)) gl.disable(gl.CULL_FACE);
           else gl.enable(gl.CULL_FACE);
           gl.bindVertexArray(pr.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
@@ -4335,10 +4381,12 @@ const AlpineGame = (() => {
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
       for (const r of remotes.values()) {
         if (!r.active) continue;
+        const rDist = Math.hypot(r.st.x - camPos[0], r.st.y - camPos[1], r.st.z - camPos[2]);
+        if (rDist > 250) continue;
         if (!r.hasSkin) r.model.setTint(r.col, r.ski);
-        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
+        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false, rDist > 48);
       }
-      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
+      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, camPos);
 
       // 2E. Soft Powder Spray Particles (rendered fresh EVERY frame)
       if (activeMaxParticles > 0) {

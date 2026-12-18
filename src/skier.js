@@ -1086,6 +1086,7 @@ const AlpineSkier = (() => {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
+    for (const n of [headlamp, collar, lGlove, rGlove, lPole, rPole, lSkiAcc, rSkiAcc, boardAcc, face, goggles]) n.lodSkip = true;
 
     const allNodes = [];
     function upload(node) {
@@ -1369,11 +1370,12 @@ const AlpineSkier = (() => {
       walk(root, baseMat);
     }
 
-    function render(gl, uModelLoc, uColorLoc, uSpecLoc, skipHeadForGoPro = false) {
+    function render(gl, uModelLoc, uColorLoc, uSpecLoc, skipHeadForGoPro = false, lowLod = false) {
       for (let i = 0; i < allNodes.length; i++) {
         const n = allNodes[i];
         if (n.hidden) continue;
         if (skipHeadForGoPro && n.goProHide) continue;
+        if (lowLod && n.lodSkip) continue;
         gl.uniformMatrix4fv(uModelLoc, false, n.worldMatrix);
         gl.uniform3fv(uColorLoc, n.color);
         gl.uniform1f(uSpecLoc, n.spec);
@@ -1383,10 +1385,11 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(null);
     }
 
-    function renderShadow(gl, uLightMVPLoc, lightViewProjMat) {
+    function renderShadow(gl, uLightMVPLoc, lightViewProjMat, lowLod = false) {
       for (let i = 0; i < allNodes.length; i++) {
         const n = allNodes[i];
         if (n.hidden) continue;
+        if (lowLod && n.lodSkip) continue;
         AlpineMath.mat4Multiply(tempMat, lightViewProjMat, n.worldMatrix);
         gl.uniformMatrix4fv(uLightMVPLoc, false, tempMat);
         gl.bindVertexArray(n.vao);

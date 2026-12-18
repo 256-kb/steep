@@ -433,9 +433,10 @@ const AlpineShaders = (() => {
         return;
       }
 
-      // Normales : au-delà de 90m, on saute les 4 octaves de micro-bruit (invisible de loin, -30% ALU vertex!)
-      float eps = 0.65 + lodDist * 0.042;
-      float nLod = lodDist > 90.0 ? 999.0 : lodDist;
+      // Normales verrouillées sur la grille locale (zéro scintillement/ondulation des montagnes au mouvement caméra)
+      float localR = length(aLocalXZ);
+      float eps = uDistantSkirt > 0.5 ? 24.0 : (0.65 + localR * 0.036);
+      float nLod = uDistantSkirt > 0.5 ? 999.0 : (localR > 110.0 ? 999.0 : localR);
       float hx = mountainHeight(xz + vec2(eps, 0.0), nLod) - h;
       float hz = mountainHeight(xz + vec2(0.0, eps), nLod) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
@@ -494,6 +495,7 @@ const AlpineShaders = (() => {
     uniform int uShadowTaps;
     uniform sampler2D uShadowMap;
     uniform sampler2D uSnowDeformTex;
+    uniform sampler2D uDetailTex;
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
@@ -537,8 +539,13 @@ const AlpineShaders = (() => {
       float detailFade = 1.0 - smoothstep(28.0, 125.0, distCam);
       float n1 = 0.5, n2 = 0.5;
       if (detailFade > 0.02) {
-        n1 = mix(0.5, snoise(uv * 0.22), detailFade);
-        n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+        if (uRealistic > 0.5) {
+          n1 = mix(0.5, texture(uDetailTex, uv * 0.024).b, detailFade);
+          n2 = mix(0.5, texture(uDetailTex, uv * 0.095).r, detailFade);
+        } else {
+          n1 = mix(0.5, snoise(uv * 0.22), detailFade);
+          n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+        }
       }
 
       // Compute exact 3D slope of ski trough & lateral berms only inside near powder window
@@ -563,21 +570,36 @@ const AlpineShaders = (() => {
       vec3 rockBump = vec3(0.0);
       if (steep > 0.075 && vPisteMask < 0.95) {
         float rockDetFade = 1.0 - smoothstep(uRealistic > 0.5 ? 240.0 : 90.0, uRealistic > 0.5 ? 1800.0 : 520.0, distCam);
-        float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
-        float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
+        float macroRock = uRealistic > 0.5
+          ? texture(uDetailTex, uv * 0.0022 + vec2(0.13, -0.21)).r
+          : snoise(uv * 0.018 + vec2(1.3, -2.1));
+        float strataFade = uRealistic > 0.5 ? (1.0 - smoothstep(120.0, 520.0, distCam)) : 1.0;
+        float strata = mix(0.5, sin(vWorldPos.y * 0.35 + macroRock * 5.0) * 0.5 + 0.5, strataFade);
         rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
         if (rockMask > 0.01) {
           float crack, rockGrain;
-          if (uRealistic > 0.5 && rockDetFade > 0.02) {
-            // Triplanar rock sampling (eliminates vertical stretching on steep cliffs)
+          float closeRock = uRealistic > 0.5 ? (1.0 - smoothstep(35.0, 175.0, distCam)) : 0.0;
+          if (uRealistic > 0.5) {
+            // Hardware-mipmapped + anisotropic 3-scale triplanar rock sampling (zero shimmering / gargouillis!)
             vec3 tw = pow(abs(N), vec3(4.0));
             tw /= max(tw.x + tw.y + tw.z, 1e-4);
-            float gX = snoise(vWorldPos.yz * 0.48), gY = snoise(vWorldPos.xz * 0.48), gZ = snoise(vWorldPos.xy * 0.48);
-            rockGrain = gX * tw.x + gY * tw.y + gZ * tw.z;
-            float cX = abs(snoise(vWorldPos.yz * 0.19) - 0.5) * 2.0;
-            float cY = abs(snoise(vWorldPos.xz * 0.19) - 0.5) * 2.0;
-            float cZ = abs(snoise(vWorldPos.xy * 0.19) - 0.5) * 2.0;
-            crack = cX * tw.x + cY * tw.y + cZ * tw.z;
+            vec2 mX = texture(uDetailTex, vWorldPos.yz * 0.012).rg;
+            vec2 mY = texture(uDetailTex, vWorldPos.xz * 0.012).rg;
+            vec2 mZ = texture(uDetailTex, vWorldPos.xy * 0.012).rg;
+            vec2 dX = texture(uDetailTex, vWorldPos.yz * 0.068).rg;
+            vec2 dY = texture(uDetailTex, vWorldPos.xz * 0.068).rg;
+            vec2 dZ = texture(uDetailTex, vWorldPos.xy * 0.068).rg;
+            vec2 tri = (mX * tw.x + mY * tw.y + mZ * tw.z) * 0.38
+                     + (dX * tw.x + dY * tw.y + dZ * tw.z) * 0.62;
+            if (closeRock > 0.02) {
+              vec2 cX = texture(uDetailTex, vWorldPos.yz * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cY = texture(uDetailTex, vWorldPos.xz * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cZ = texture(uDetailTex, vWorldPos.xy * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cTri = cX * tw.x + cY * tw.y + cZ * tw.z;
+              tri = mix(tri, tri * 0.55 + cTri * 0.45, closeRock);
+            }
+            rockGrain = tri.r;
+            crack = abs(tri.g - 0.5) * 2.0;
           } else {
             crack = rockDetFade > 0.02 ? abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0 : 0.6;
             rockGrain = rockDetFade > 0.02 ? mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade) : 0.5;
@@ -585,29 +607,34 @@ const AlpineShaders = (() => {
           float fissure = smoothstep(0.0, 0.22, crack);
           rockCol = mix(vec3(0.20, 0.22, 0.27), vec3(0.37, 0.37, 0.40), strata * 0.55 + rockGrain * 0.45);
           rockCol = mix(rockCol, vec3(0.50, 0.45, 0.39), smoothstep(0.50, 0.86, macroRock) * 0.58);
-          rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(0.35, 1.0, fissure));
+          rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(uRealistic > 0.5 ? 0.28 : 0.35, 1.0, fissure));
           float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
           rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
           if (steep < 0.36) {
-            float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
+            float gn = uRealistic > 0.5
+              ? texture(uDetailTex, uv * 0.0055 + vec2(0.31, -0.24)).r
+              : snoise(uv * 0.038 + vec2(3.1, -2.4));
+            float greenPatch = smoothstep(0.52, 0.80, gn) * smoothstep(0.36, 0.13, steep);
             rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
           }
-          float bumpScale = uRealistic > 0.5 ? 0.72 : 0.42;
+          float bumpScale = uRealistic > 0.5 ? mix(0.48, 0.96, closeRock) : 0.42;
           rockBump = vec3((rockGrain - 0.5) * bumpScale, (strata - 0.5) * (bumpScale * 0.78), (crack - 0.5) * bumpScale) * rockMask * rockDetFade;
         }
       }
 
-      float groomed = smoothstep(0.32, 0.72, vPisteMask);
+      float groomed = smoothstep(0.42, 0.78, vPisteMask) * smoothstep(0.18, 0.05, steep);
       float offPiste = 1.0 - groomed;
       float cordWave = (distCam < 34.0 && groomed > 0.01) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.075 * (1.0 - smoothstep(10.0, 34.0, distCam)) * groomed : 0.0;
-      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? ((snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.28 + (n1 - 0.5) * 0.18) * offPiste * detailFade : 0.0;
-      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (snoise(uv * 0.032) - 0.5) * 0.28 * (1.0 - smoothstep(450.0, 2600.0, distCam)) : 0.0;
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02)
+        ? ((texture(uDetailTex, uv * vec2(0.08, 0.03)).b - 0.5) * 0.30 + (texture(uDetailTex, uv * 0.016).b - 0.5) * 0.18) * offPiste * detailFade
+        : 0.0;
+      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (texture(uDetailTex, uv * 0.008).r - 0.5) * 0.24 : 0.0;
       vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi + mtnRelief, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.7 + mtnRelief * 0.8) * max(detailFade, uRealistic > 0.5 ? 0.65 : 0.0) + rockBump);
 
       vec3 powderCol = mix(vec3(0.87, 0.92, 0.98), vec3(0.97, 0.99, 1.0), n2 * 0.5 + 0.5);
       if (uRealistic > 0.5 && offPiste > 0.05) {
         // Deep untouched forest/off-piste powder shading (never looks groomed under trees)
-        powderCol = mix(powderCol, vec3(0.80, 0.87, 0.95), offPiste * (1.0 - n1) * 0.28);
+        powderCol = mix(powderCol, vec3(0.79, 0.86, 0.95), offPiste * (1.0 - n1) * 0.34);
       }
       powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), groomed * 0.55);
       if (dCenter > 0.004) {
@@ -627,12 +654,16 @@ const AlpineShaders = (() => {
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
-      float rough = mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
+      float rough = uRealistic > 0.5
+        ? mix(mix(0.84, 0.26, groomed), 0.72, rockMask)
+        : mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
       float spec = (ndh16 * ndh16 * ndh4) * mix(mix(0.22, 0.42, groomed), 0.08, rockMask) * shadow;
       float glint = 0.0;
       if (distCam < 30.0 && rockMask < 0.8 && shadow > 0.1) {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
-        float g = snoise(uv * 5.2 + V.xz * 2.0);
+        float g = uRealistic > 0.5
+          ? texture(uDetailTex, uv * 0.35 + V.xz * 0.14).b
+          : snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
         float grazing = uRealistic > 0.5 ? (0.45 + 0.85 * (1.0 - max(dot(snowDetailN, V), 0.0))) : 1.0;
         glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.20 : 0.65) * grazing * glintFade;
@@ -737,6 +768,7 @@ const AlpineShaders = (() => {
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
     uniform float uRealistic;
+    uniform sampler2D uDetailTex;
 
     out vec4 fragColor;
 
@@ -765,13 +797,14 @@ const AlpineShaders = (() => {
       // Procedural organic pine branch alpha-cutout for crossed AAA branch cards (vMat.y < -0.5)
       if (vMat.y < -0.5) {
         if (uRealistic < 0.5) discard;
+        vec2 cardUv = vLocalPos.xz * 0.16 + vec2(0.5);
         float rad = length(vLocalPos.xz);
-        float ang = atan(vLocalPos.z, vLocalPos.x);
-        float bough = sin(ang * 14.0 + rad * 5.0) * 0.5 + 0.5;
-        float needles = pNoise(vec2(ang * 22.0 + rad * 5.5, rad * 11.0 + vLocalPos.y * 7.5));
-        float tipFade = smoothstep(3.35, 2.25, rad);
-        float alpha = needles * 0.68 + bough * 0.36 + tipFade * 0.25;
-        if (alpha < 0.58) discard;
+        float tipFade = smoothstep(3.45, 2.10, rad);
+        vec4 needleTex = texture(uDetailTex, cardUv * 1.4 + vec2(vLocalPos.y * 0.19, 0.0));
+        float needles = needleTex.a;
+        float bough = needleTex.r;
+        float alpha = needles * 0.82 + bough * 0.22 + tipFade * 0.20;
+        if (alpha < 0.54) discard;
 
         // Organic outward bough normal + snow frosting on upper needle surfaces
         vec3 outN = normalize(vec3(vLocalPos.x, 0.85, vLocalPos.z) + vec3(0.0, 0.001, 0.0));
@@ -782,7 +815,7 @@ const AlpineShaders = (() => {
         specAmt = mix(0.08, 0.28, snowFrost);
       }
 
-      // Texture procédurale 3D roche/pierre/béton (triplanar en AAA, classique sinon)
+      // Texture procédurale 3D roche/pierre/béton (triplanar mipmappée en AAA, classique sinon)
       float distCam = length(uCamPos - vWorldPos);
       float detFade = 1.0 - smoothstep(45.0, 260.0, distCam);
       float cMax = max(baseCol.r, max(baseCol.g, baseCol.b));
@@ -793,8 +826,14 @@ const AlpineShaders = (() => {
         if (uRealistic > 0.5) {
           vec3 tw = pow(abs(N), vec3(4.0));
           tw /= max(tw.x + tw.y + tw.z, 1e-4);
-          nA = pNoise(vWorldPos.yz * 0.58) * tw.x + pNoise(vWorldPos.xz * 0.58) * tw.y + pNoise(vWorldPos.xy * 0.58) * tw.z;
-          nB = pNoise(vWorldPos.yz * 2.05 + vec2(4.1, -2.7)) * tw.x + pNoise(vWorldPos.xz * 2.05 + vec2(4.1, -2.7)) * tw.y + pNoise(vWorldPos.xy * 2.05 + vec2(4.1, -2.7)) * tw.z;
+          vec2 tA = texture(uDetailTex, vWorldPos.yz * 0.045).rg * tw.x
+                  + texture(uDetailTex, vWorldPos.xz * 0.045).rg * tw.y
+                  + texture(uDetailTex, vWorldPos.xy * 0.045).rg * tw.z;
+          vec2 tB = texture(uDetailTex, vWorldPos.yz * 0.17 + vec2(0.37, -0.23)).rg * tw.x
+                  + texture(uDetailTex, vWorldPos.xz * 0.17 + vec2(0.37, -0.23)).rg * tw.y
+                  + texture(uDetailTex, vWorldPos.xy * 0.17 + vec2(0.37, -0.23)).rg * tw.z;
+          nA = tA.x * 0.65 + tB.x * 0.35;
+          nB = tB.y;
         } else {
           vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
           nA = pNoise(pXY * 0.65);
@@ -815,11 +854,11 @@ const AlpineShaders = (() => {
         // Pine needle micro-variation & bark ridges on foliage/trunks
         float isFoliage = smoothstep(0.02, 0.08, vColor.g - vColor.r) * (1.0 - step(0.15, vMat.y));
         if (isFoliage > 0.02) {
-          float fn = pNoise(vWorldPos.xz * 3.8 + vec2(vWorldPos.y * 2.1));
+          float fn = texture(uDetailTex, vWorldPos.xz * 0.14 + vec2(vWorldPos.y * 0.08, 0.0)).a;
           baseCol *= mix(1.0, mix(0.76, 1.24, fn), isFoliage * detFade);
           N = normalize(N + vec3((fn - 0.5) * 0.22, 0.0, (fn - 0.5) * 0.22) * isFoliage * detFade);
         } else if (vColor.r > vColor.g && vColor.g < 0.24 && vMat.y < 0.1) {
-          float bark = pNoise(vec2((vWorldPos.x + vWorldPos.z) * 14.0, vWorldPos.y * 2.4));
+          float bark = texture(uDetailTex, vec2((vWorldPos.x + vWorldPos.z) * 0.35, vWorldPos.y * 0.08)).r;
           baseCol *= mix(0.72, 1.18, bark) * detFade + (1.0 - detFade);
         }
       }

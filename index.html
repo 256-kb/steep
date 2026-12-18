@@ -3771,9 +3771,10 @@ const AlpineShaders = (() => {
         return;
       }
 
-      // Normales : au-delà de 90m, on saute les 4 octaves de micro-bruit (invisible de loin, -30% ALU vertex!)
-      float eps = 0.65 + lodDist * 0.042;
-      float nLod = lodDist > 90.0 ? 999.0 : lodDist;
+      // Normales verrouillées sur la grille locale (zéro scintillement/ondulation des montagnes au mouvement caméra)
+      float localR = length(aLocalXZ);
+      float eps = uDistantSkirt > 0.5 ? 24.0 : (0.65 + localR * 0.036);
+      float nLod = uDistantSkirt > 0.5 ? 999.0 : (localR > 110.0 ? 999.0 : localR);
       float hx = mountainHeight(xz + vec2(eps, 0.0), nLod) - h;
       float hz = mountainHeight(xz + vec2(0.0, eps), nLod) - h;
       vec3 baseN = normalize(vec3(-hx / eps, 1.0, -hz / eps));
@@ -3832,6 +3833,7 @@ const AlpineShaders = (() => {
     uniform int uShadowTaps;
     uniform sampler2D uShadowMap;
     uniform sampler2D uSnowDeformTex;
+    uniform sampler2D uDetailTex;
     uniform float uHeadlampOn;
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
@@ -3875,8 +3877,13 @@ const AlpineShaders = (() => {
       float detailFade = 1.0 - smoothstep(28.0, 125.0, distCam);
       float n1 = 0.5, n2 = 0.5;
       if (detailFade > 0.02) {
-        n1 = mix(0.5, snoise(uv * 0.22), detailFade);
-        n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+        if (uRealistic > 0.5) {
+          n1 = mix(0.5, texture(uDetailTex, uv * 0.024).b, detailFade);
+          n2 = mix(0.5, texture(uDetailTex, uv * 0.095).r, detailFade);
+        } else {
+          n1 = mix(0.5, snoise(uv * 0.22), detailFade);
+          n2 = mix(0.5, snoise(vec2(uv.x * 0.95 + uv.y * 0.55, uv.y * 0.95 - uv.x * 0.55)), detailFade);
+        }
       }
 
       // Compute exact 3D slope of ski trough & lateral berms only inside near powder window
@@ -3901,21 +3908,36 @@ const AlpineShaders = (() => {
       vec3 rockBump = vec3(0.0);
       if (steep > 0.075 && vPisteMask < 0.95) {
         float rockDetFade = 1.0 - smoothstep(uRealistic > 0.5 ? 240.0 : 90.0, uRealistic > 0.5 ? 1800.0 : 520.0, distCam);
-        float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
-        float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
+        float macroRock = uRealistic > 0.5
+          ? texture(uDetailTex, uv * 0.0022 + vec2(0.13, -0.21)).r
+          : snoise(uv * 0.018 + vec2(1.3, -2.1));
+        float strataFade = uRealistic > 0.5 ? (1.0 - smoothstep(120.0, 520.0, distCam)) : 1.0;
+        float strata = mix(0.5, sin(vWorldPos.y * 0.35 + macroRock * 5.0) * 0.5 + 0.5, strataFade);
         rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
         if (rockMask > 0.01) {
           float crack, rockGrain;
-          if (uRealistic > 0.5 && rockDetFade > 0.02) {
-            // Triplanar rock sampling (eliminates vertical stretching on steep cliffs)
+          float closeRock = uRealistic > 0.5 ? (1.0 - smoothstep(35.0, 175.0, distCam)) : 0.0;
+          if (uRealistic > 0.5) {
+            // Hardware-mipmapped + anisotropic 3-scale triplanar rock sampling (zero shimmering / gargouillis!)
             vec3 tw = pow(abs(N), vec3(4.0));
             tw /= max(tw.x + tw.y + tw.z, 1e-4);
-            float gX = snoise(vWorldPos.yz * 0.48), gY = snoise(vWorldPos.xz * 0.48), gZ = snoise(vWorldPos.xy * 0.48);
-            rockGrain = gX * tw.x + gY * tw.y + gZ * tw.z;
-            float cX = abs(snoise(vWorldPos.yz * 0.19) - 0.5) * 2.0;
-            float cY = abs(snoise(vWorldPos.xz * 0.19) - 0.5) * 2.0;
-            float cZ = abs(snoise(vWorldPos.xy * 0.19) - 0.5) * 2.0;
-            crack = cX * tw.x + cY * tw.y + cZ * tw.z;
+            vec2 mX = texture(uDetailTex, vWorldPos.yz * 0.012).rg;
+            vec2 mY = texture(uDetailTex, vWorldPos.xz * 0.012).rg;
+            vec2 mZ = texture(uDetailTex, vWorldPos.xy * 0.012).rg;
+            vec2 dX = texture(uDetailTex, vWorldPos.yz * 0.068).rg;
+            vec2 dY = texture(uDetailTex, vWorldPos.xz * 0.068).rg;
+            vec2 dZ = texture(uDetailTex, vWorldPos.xy * 0.068).rg;
+            vec2 tri = (mX * tw.x + mY * tw.y + mZ * tw.z) * 0.38
+                     + (dX * tw.x + dY * tw.y + dZ * tw.z) * 0.62;
+            if (closeRock > 0.02) {
+              vec2 cX = texture(uDetailTex, vWorldPos.yz * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cY = texture(uDetailTex, vWorldPos.xz * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cZ = texture(uDetailTex, vWorldPos.xy * 0.21 + vec2(0.17, -0.31)).rg;
+              vec2 cTri = cX * tw.x + cY * tw.y + cZ * tw.z;
+              tri = mix(tri, tri * 0.55 + cTri * 0.45, closeRock);
+            }
+            rockGrain = tri.r;
+            crack = abs(tri.g - 0.5) * 2.0;
           } else {
             crack = rockDetFade > 0.02 ? abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0 : 0.6;
             rockGrain = rockDetFade > 0.02 ? mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade) : 0.5;
@@ -3923,29 +3945,34 @@ const AlpineShaders = (() => {
           float fissure = smoothstep(0.0, 0.22, crack);
           rockCol = mix(vec3(0.20, 0.22, 0.27), vec3(0.37, 0.37, 0.40), strata * 0.55 + rockGrain * 0.45);
           rockCol = mix(rockCol, vec3(0.50, 0.45, 0.39), smoothstep(0.50, 0.86, macroRock) * 0.58);
-          rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(0.35, 1.0, fissure));
+          rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(uRealistic > 0.5 ? 0.28 : 0.35, 1.0, fissure));
           float ledgeSnow = smoothstep(0.74, 0.90, strata) * smoothstep(0.45, 0.16, steep) * rockDetFade;
           rockCol = mix(rockCol, vec3(0.88, 0.92, 0.97), ledgeSnow * 0.55);
           if (steep < 0.36) {
-            float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
+            float gn = uRealistic > 0.5
+              ? texture(uDetailTex, uv * 0.0055 + vec2(0.31, -0.24)).r
+              : snoise(uv * 0.038 + vec2(3.1, -2.4));
+            float greenPatch = smoothstep(0.52, 0.80, gn) * smoothstep(0.36, 0.13, steep);
             rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
           }
-          float bumpScale = uRealistic > 0.5 ? 0.72 : 0.42;
+          float bumpScale = uRealistic > 0.5 ? mix(0.48, 0.96, closeRock) : 0.42;
           rockBump = vec3((rockGrain - 0.5) * bumpScale, (strata - 0.5) * (bumpScale * 0.78), (crack - 0.5) * bumpScale) * rockMask * rockDetFade;
         }
       }
 
-      float groomed = smoothstep(0.32, 0.72, vPisteMask);
+      float groomed = smoothstep(0.42, 0.78, vPisteMask) * smoothstep(0.18, 0.05, steep);
       float offPiste = 1.0 - groomed;
       float cordWave = (distCam < 34.0 && groomed > 0.01) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.075 * (1.0 - smoothstep(10.0, 34.0, distCam)) * groomed : 0.0;
-      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? ((snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.28 + (n1 - 0.5) * 0.18) * offPiste * detailFade : 0.0;
-      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (snoise(uv * 0.032) - 0.5) * 0.28 * (1.0 - smoothstep(450.0, 2600.0, distCam)) : 0.0;
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02)
+        ? ((texture(uDetailTex, uv * vec2(0.08, 0.03)).b - 0.5) * 0.30 + (texture(uDetailTex, uv * 0.016).b - 0.5) * 0.18) * offPiste * detailFade
+        : 0.0;
+      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (texture(uDetailTex, uv * 0.008).r - 0.5) * 0.24 : 0.0;
       vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi + mtnRelief, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.7 + mtnRelief * 0.8) * max(detailFade, uRealistic > 0.5 ? 0.65 : 0.0) + rockBump);
 
       vec3 powderCol = mix(vec3(0.87, 0.92, 0.98), vec3(0.97, 0.99, 1.0), n2 * 0.5 + 0.5);
       if (uRealistic > 0.5 && offPiste > 0.05) {
         // Deep untouched forest/off-piste powder shading (never looks groomed under trees)
-        powderCol = mix(powderCol, vec3(0.80, 0.87, 0.95), offPiste * (1.0 - n1) * 0.28);
+        powderCol = mix(powderCol, vec3(0.79, 0.86, 0.95), offPiste * (1.0 - n1) * 0.34);
       }
       powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), groomed * 0.55);
       if (dCenter > 0.004) {
@@ -3965,12 +3992,16 @@ const AlpineShaders = (() => {
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
-      float rough = mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
+      float rough = uRealistic > 0.5
+        ? mix(mix(0.84, 0.26, groomed), 0.72, rockMask)
+        : mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
       float spec = (ndh16 * ndh16 * ndh4) * mix(mix(0.22, 0.42, groomed), 0.08, rockMask) * shadow;
       float glint = 0.0;
       if (distCam < 30.0 && rockMask < 0.8 && shadow > 0.1) {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
-        float g = snoise(uv * 5.2 + V.xz * 2.0);
+        float g = uRealistic > 0.5
+          ? texture(uDetailTex, uv * 0.35 + V.xz * 0.14).b
+          : snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
         float grazing = uRealistic > 0.5 ? (0.45 + 0.85 * (1.0 - max(dot(snowDetailN, V), 0.0))) : 1.0;
         glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.20 : 0.65) * grazing * glintFade;
@@ -4075,6 +4106,7 @@ const AlpineShaders = (() => {
     uniform vec3 uHeadlampPos;
     uniform vec3 uHeadlampDir;
     uniform float uRealistic;
+    uniform sampler2D uDetailTex;
 
     out vec4 fragColor;
 
@@ -4103,13 +4135,14 @@ const AlpineShaders = (() => {
       // Procedural organic pine branch alpha-cutout for crossed AAA branch cards (vMat.y < -0.5)
       if (vMat.y < -0.5) {
         if (uRealistic < 0.5) discard;
+        vec2 cardUv = vLocalPos.xz * 0.16 + vec2(0.5);
         float rad = length(vLocalPos.xz);
-        float ang = atan(vLocalPos.z, vLocalPos.x);
-        float bough = sin(ang * 14.0 + rad * 5.0) * 0.5 + 0.5;
-        float needles = pNoise(vec2(ang * 22.0 + rad * 5.5, rad * 11.0 + vLocalPos.y * 7.5));
-        float tipFade = smoothstep(3.35, 2.25, rad);
-        float alpha = needles * 0.68 + bough * 0.36 + tipFade * 0.25;
-        if (alpha < 0.58) discard;
+        float tipFade = smoothstep(3.45, 2.10, rad);
+        vec4 needleTex = texture(uDetailTex, cardUv * 1.4 + vec2(vLocalPos.y * 0.19, 0.0));
+        float needles = needleTex.a;
+        float bough = needleTex.r;
+        float alpha = needles * 0.82 + bough * 0.22 + tipFade * 0.20;
+        if (alpha < 0.54) discard;
 
         // Organic outward bough normal + snow frosting on upper needle surfaces
         vec3 outN = normalize(vec3(vLocalPos.x, 0.85, vLocalPos.z) + vec3(0.0, 0.001, 0.0));
@@ -4120,7 +4153,7 @@ const AlpineShaders = (() => {
         specAmt = mix(0.08, 0.28, snowFrost);
       }
 
-      // Texture procédurale 3D roche/pierre/béton (triplanar en AAA, classique sinon)
+      // Texture procédurale 3D roche/pierre/béton (triplanar mipmappée en AAA, classique sinon)
       float distCam = length(uCamPos - vWorldPos);
       float detFade = 1.0 - smoothstep(45.0, 260.0, distCam);
       float cMax = max(baseCol.r, max(baseCol.g, baseCol.b));
@@ -4131,8 +4164,14 @@ const AlpineShaders = (() => {
         if (uRealistic > 0.5) {
           vec3 tw = pow(abs(N), vec3(4.0));
           tw /= max(tw.x + tw.y + tw.z, 1e-4);
-          nA = pNoise(vWorldPos.yz * 0.58) * tw.x + pNoise(vWorldPos.xz * 0.58) * tw.y + pNoise(vWorldPos.xy * 0.58) * tw.z;
-          nB = pNoise(vWorldPos.yz * 2.05 + vec2(4.1, -2.7)) * tw.x + pNoise(vWorldPos.xz * 2.05 + vec2(4.1, -2.7)) * tw.y + pNoise(vWorldPos.xy * 2.05 + vec2(4.1, -2.7)) * tw.z;
+          vec2 tA = texture(uDetailTex, vWorldPos.yz * 0.045).rg * tw.x
+                  + texture(uDetailTex, vWorldPos.xz * 0.045).rg * tw.y
+                  + texture(uDetailTex, vWorldPos.xy * 0.045).rg * tw.z;
+          vec2 tB = texture(uDetailTex, vWorldPos.yz * 0.17 + vec2(0.37, -0.23)).rg * tw.x
+                  + texture(uDetailTex, vWorldPos.xz * 0.17 + vec2(0.37, -0.23)).rg * tw.y
+                  + texture(uDetailTex, vWorldPos.xy * 0.17 + vec2(0.37, -0.23)).rg * tw.z;
+          nA = tA.x * 0.65 + tB.x * 0.35;
+          nB = tB.y;
         } else {
           vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
           nA = pNoise(pXY * 0.65);
@@ -4153,11 +4192,11 @@ const AlpineShaders = (() => {
         // Pine needle micro-variation & bark ridges on foliage/trunks
         float isFoliage = smoothstep(0.02, 0.08, vColor.g - vColor.r) * (1.0 - step(0.15, vMat.y));
         if (isFoliage > 0.02) {
-          float fn = pNoise(vWorldPos.xz * 3.8 + vec2(vWorldPos.y * 2.1));
+          float fn = texture(uDetailTex, vWorldPos.xz * 0.14 + vec2(vWorldPos.y * 0.08, 0.0)).a;
           baseCol *= mix(1.0, mix(0.76, 1.24, fn), isFoliage * detFade);
           N = normalize(N + vec3((fn - 0.5) * 0.22, 0.0, (fn - 0.5) * 0.22) * isFoliage * detFade);
         } else if (vColor.r > vColor.g && vColor.g < 0.24 && vMat.y < 0.1) {
-          float bark = pNoise(vec2((vWorldPos.x + vWorldPos.z) * 14.0, vWorldPos.y * 2.4));
+          float bark = texture(uDetailTex, vec2((vWorldPos.x + vWorldPos.z) * 0.35, vWorldPos.y * 0.08)).r;
           baseCol *= mix(0.72, 1.18, bark) * detFade + (1.0 - detFade);
         }
       }
@@ -5207,8 +5246,8 @@ const AlpineMeshes = (() => {
     const snowCol  = [0.94, 0.97, 1.00];
     const snowRim  = [0.84, 0.90, 0.97];
 
-    // Detailed trunk with root buttresses
-    mb.addCylinder(0, -2.8, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
+    // Detailed trunk with root buttresses (anchored deep down to -3.0m)
+    mb.addCylinder(0, -3.0, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
     mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
     for (let r = 0; r < 4; r++) {
       const a = (r / 4) * Math.PI * 2 + 0.3;
@@ -5216,29 +5255,24 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 10 organic tiers of crossed radial pine branch planes (procedural alpha-cutout in PROP_FS) + dense inner bough core
+    // 5 organic tiers of crossed radial pine branch planes (~30% lower alpha-cutout overdraw) + inner bough core
     const tiers = [
-      { yBase: 1.5,  yTip: 4.3,  r: 3.15, segs: 8, droop: 0.72 },
-      { yBase: 2.5,  yTip: 5.3,  r: 2.85, segs: 8, droop: 0.64 },
-      { yBase: 3.5,  yTip: 6.3,  r: 2.52, segs: 7, droop: 0.56 },
-      { yBase: 4.5,  yTip: 7.2,  r: 2.20, segs: 7, droop: 0.48 },
-      { yBase: 5.5,  yTip: 8.1,  r: 1.88, segs: 7, droop: 0.40 },
-      { yBase: 6.5,  yTip: 9.0,  r: 1.55, segs: 6, droop: 0.34 },
-      { yBase: 7.5,  yTip: 9.8,  r: 1.24, segs: 6, droop: 0.28 },
-      { yBase: 8.4,  yTip: 10.6, r: 0.94, segs: 5, droop: 0.22 },
-      { yBase: 9.3,  yTip: 11.4, r: 0.66, segs: 5, droop: 0.15 },
-      { yBase: 10.2, yTip: 12.2, r: 0.38, segs: 4, droop: 0.08 }
+      { yBase: 1.5,  yTip: 4.8,  r: 3.12, segs: 5, droop: 0.72 },
+      { yBase: 3.5,  yTip: 6.7,  r: 2.58, segs: 5, droop: 0.56 },
+      { yBase: 5.5,  yTip: 8.6,  r: 2.02, segs: 4, droop: 0.42 },
+      { yBase: 7.5,  yTip: 10.4, r: 1.42, segs: 4, droop: 0.28 },
+      { yBase: 9.4,  yTip: 12.2, r: 0.80, segs: 3, droop: 0.14 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tierCol = t >= 6 ? pineTip : pineMid;
-      // Small inner core cone for silhouette fullness
-      const coreR = tr.r * 0.38;
-      const tip = [0, tr.yTip - 0.3, 0];
-      for (let i = 0; i < 6; i++) {
-        const a0 = (i / 6) * Math.PI * 2 + t * 0.4;
-        const a1 = ((i + 1) / 6) * Math.PI * 2 + t * 0.4;
+      const tierCol = t >= 3 ? pineTip : pineMid;
+      // Small inner core cone for silhouette fullness & clean shadow casting
+      const coreR = tr.r * 0.36;
+      const tip = [0, tr.yTip - 0.25, 0];
+      for (let i = 0; i < 5; i++) {
+        const a0 = (i / 5) * Math.PI * 2 + t * 0.4;
+        const a1 = ((i + 1) / 5) * Math.PI * 2 + t * 0.4;
         mb.addTriangle(
           [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
           [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
@@ -5246,7 +5280,7 @@ const AlpineMeshes = (() => {
         );
       }
 
-      // Crossed organic branch planes (tagged with emissive = -1.0 for procedural needle alpha-cutout)
+      // Crossed organic branch planes (tagged with emissive = -1.0 for mipmapped needle alpha-cutout)
       const tierFrac = t / (tiers.length - 1);
       for (let i = 0; i < tr.segs; i++) {
         const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
@@ -5254,23 +5288,55 @@ const AlpineMeshes = (() => {
         const rOut = tr.r * (1.0 + jit);
         const cx = Math.cos(a), cz = Math.sin(a);
         const px = -cz, pz = cx;
-        const hw = rOut * 0.56;
-        const yIn = tr.yBase + 0.45;
+        const hw = rOut * 0.66;
+        const yIn = tr.yBase + 0.50;
         const yOut = tr.yBase - tr.droop;
 
-        // Horizontal-tilted bough card (collects snow on top)
-        const p0 = [cx * 0.12 - px * hw * 0.35, yIn, cz * 0.12 - pz * hw * 0.35];
-        const p1 = [cx * 0.12 + px * hw * 0.35, yIn, cz * 0.12 + pz * hw * 0.35];
+        const p0 = [cx * 0.10 - px * hw * 0.38, yIn, cz * 0.10 - pz * hw * 0.38];
+        const p1 = [cx * 0.10 + px * hw * 0.38, yIn, cz * 0.10 + pz * hw * 0.38];
         const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
         const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
         mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
 
-        // Vertical-tilted cross card for 3D volume from side angles
-        const q0 = [cx * 0.12, yIn + hw * 0.25, cz * 0.12];
-        const q1 = [cx * 0.12, yIn - hw * 0.25, cz * 0.12];
+        const q0 = [cx * 0.10, yIn + hw * 0.28, cz * 0.10];
+        const q1 = [cx * 0.10, yIn - hw * 0.28, cz * 0.10];
         const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
         const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
         mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
+      }
+    }
+    return mb.toData();
+  }
+
+  function createPineTreeLodAAAMesh() {
+    const mb = new MeshBuilder();
+    const trunkCol = [0.20, 0.14, 0.09];
+    const tierCols = [
+      [0.05, 0.14, 0.09],
+      [0.07, 0.19, 0.12],
+      [0.10, 0.24, 0.16],
+      [0.24, 0.36, 0.30] // lightly frosted crown tips (never harsh white cones)
+    ];
+
+    mb.addCylinder(0, -3.2, 2.6, 0, 0.44, 0.19, 4, trunkCol, 0.05, 0);
+    // 2 crossed multi-tier spruce silhouette planes (emissive = 0 -> zero discard, full early-Z on 3,600 far trees)
+    const lodTiers = [
+      { y0: 1.3, y1: 4.5, r0: 2.85, r1: 1.45 },
+      { y0: 3.9, y1: 7.0, r0: 2.30, r1: 1.05 },
+      { y0: 6.4, y1: 9.4, r0: 1.65, r1: 0.62 },
+      { y0: 8.8, y1: 12.1, r0: 1.02, r1: 0.06 }
+    ];
+    for (let i = 0; i < 2; i++) {
+      const a = i * (Math.PI * 0.5);
+      const ux = Math.cos(a), uz = Math.sin(a);
+      for (let t = 0; t < lodTiers.length; t++) {
+        const lt = lodTiers[t];
+        const col = tierCols[t];
+        const p0 = [-ux * lt.r0, lt.y0, -uz * lt.r0];
+        const p1 = [ ux * lt.r0, lt.y0,  uz * lt.r0];
+        const p2 = [ ux * lt.r1, lt.y1,  uz * lt.r1];
+        const p3 = [-ux * lt.r1, lt.y1, -uz * lt.r1];
+        mb.addQuad(p0, p1, p2, p3, col, t === 3 ? 0.16 : 0.06, 0);
       }
     }
     return mb.toData();
@@ -5307,8 +5373,8 @@ const AlpineMeshes = (() => {
       return idx;
     }
 
-    // 3 subdivisions -> 1,280 fractured facets per boulder
-    for (let sub = 0; sub < 3; sub++) {
+    // 2 subdivisions -> 320 fractured facets per boulder (-75% vertex load; normal detail from triplanar shader)
+    for (let sub = 0; sub < 2; sub++) {
       const next = [];
       for (const [a, b, c] of faces) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
@@ -5413,8 +5479,10 @@ const AlpineMeshes = (() => {
   }
 
   return {
+    MeshBuilder,
     createPineTreeMesh,
     createPineTreeLodMesh,
+    createPineTreeLodAAAMesh,
     createPineTreeAAAMesh,
     createRockMesh,
     createRockAAAMesh,
@@ -5433,6 +5501,167 @@ const AlpineMeshes = (() => {
     createStationMesh,
     createLakeMesh
   };
+})();
+
+
+// === src/assets.js ===
+/* src/assets.js — Dedicated 3D procedural/GLTF-compatible AAA alpine assets module with LOD support */
+const AlpineAssets = (() => {
+  const registry = new Map();
+
+  function register(name, factory) {
+    registry.set(name, factory);
+  }
+
+  function buildMarkerAAA() {
+    const mb = new AlpineMeshes.MeshBuilder();
+    const steel = [0.22, 0.25, 0.30];
+    const poleCol = [0.16, 0.18, 0.22];
+    const hiVis = [0.95, 0.36, 0.12];
+    const blackBand = [0.11, 0.12, 0.14];
+    const disc = [0.96, 0.98, 1.00];
+    const rim = [0.88, 0.30, 0.10];
+
+    // Buried steel ground sleeve & stepped collar
+    mb.addCylinder(0, -1.60, 0.10, 0, 0.068, 0.056, 8, steel, 0.42, 0);
+    // Fiberglass alpine piste pole with high-vis warning bands
+    mb.addCylinder(0, 0.10, 1.45, 0, 0.044, 0.039, 8, poleCol, 0.24, 0);
+    mb.addCylinder(0, 1.45, 1.75, 0, 0.042, 0.040, 8, blackBand, 0.26, 0);
+    mb.addCylinder(0, 1.75, 2.42, 0, 0.041, 0.036, 8, hiVis, 0.30, 0.24);
+    mb.addBox(0, 2.44, 0, 0.095, 0.05, 0.095, blackBand, 0.30, 0);
+    // Clamp bracket + circular beveled numbered piste disc
+    mb.addBox(0, 2.28, 0.01, 0.11, 0.10, 0.09, steel, 0.45, 0);
+    mb.addBox(0, 2.28, 0, 0.30, 0.30, 0.055, rim, 0.32, 0.20);
+    mb.addBox(0, 2.28, 0, 0.21, 0.21, 0.070, disc, 0.28, 0.16);
+    // Angled directional trail chevron panel below disc
+    mb.addBox(0.14, 1.98, 0, 0.26, 0.12, 0.04, blackBand, 0.28, 0);
+    mb.addBox(0.16, 1.98, 0, 0.20, 0.06, 0.048, hiVis, 0.30, 0.20);
+    return mb.toData();
+  }
+
+  function buildSideNetAAA() {
+    const mb = new AlpineMeshes.MeshBuilder();
+    const steel = [0.22, 0.25, 0.30];
+    const poleCol = [0.15, 0.17, 0.21];
+    const cap = [0.97, 0.86, 0.18];
+    const netCol = [0.95, 0.35, 0.10];
+    const topBand = [0.98, 0.84, 0.18];
+    const apronCol = [0.82, 0.88, 0.96];
+
+    // Buried snow apron base keeping the net grounded on slopes
+    mb.addBox(0, -0.05, -5.0, 0.28, 0.36, 10.1, apronCol, 0.16, 0);
+
+    // 4 inclined fiberglass FIS B-Net flex-posts with steel spikes & safety caps
+    for (let i = 0; i <= 3; i++) {
+      const z = -i * (10.0 / 3.0);
+      mb.addCylinder(0, -1.65, 0.10, z, 0.055, 0.048, 8, steel, 0.45, 0);
+      mb.addCylinder(0, 0.10, 1.56, z, 0.046, 0.036, 8, poleCol, 0.26, 0);
+      mb.addBox(0, 1.60, z, 0.10, 0.09, 0.10, cap, 0.32, 0.18);
+    }
+
+    // Upper & lower steel tension cables + horizontal woven safety webbing
+    mb.addBox(0, 1.46, -5.0, 0.030, 0.030, 10.0, steel, 0.55, 0);
+    mb.addBox(0, 0.16, -5.0, 0.030, 0.030, 10.0, steel, 0.55, 0);
+    for (const y of [0.22, 0.54, 0.86, 1.18, 1.42]) {
+      const isTop = y > 1.3;
+      mb.addBox(0, y, -5.0, 0.042, isTop ? 0.095 : 0.062, 10.0, isTop ? topBand : netCol, 0.22, isTop ? 0.16 : 0.10);
+    }
+    // Vertical + angled webbing mesh straps
+    for (let i = 1; i < 16; i++) {
+      const z = -i * (10.0 / 16.0);
+      mb.addBox(0, 0.82, z, 0.032, 1.22, 0.045, netCol, 0.20, 0.08);
+    }
+    for (let i = 0; i < 6; i++) {
+      const zA = -i * (10.0 / 6.0);
+      const zB = -(i + 1) * (10.0 / 6.0);
+      mb.addQuad([0.02, 0.24, zA], [0.02, 0.24, zA - 0.10], [0.02, 1.38, zB - 0.10], [0.02, 1.38, zB], netCol, 0.20, 0.08);
+      mb.addQuad([0.02, 1.38, zB], [0.02, 1.38, zB - 0.10], [0.02, 0.24, zA - 0.10], [0.02, 0.24, zA], netCol, 0.20, 0.08);
+    }
+    return mb.toData();
+  }
+
+  function buildTreeNetAAA() {
+    const mb = new AlpineMeshes.MeshBuilder();
+    const steel = [0.22, 0.25, 0.30];
+    const padCol = [0.92, 0.30, 0.09];
+    const netCol = [0.96, 0.36, 0.10];
+    const topBand = [0.98, 0.86, 0.20];
+    const pts = [[-1.9, -0.38], [-0.95, 0.18], [0, 0.38], [0.95, 0.18], [1.9, -0.38]];
+
+    for (let i = 0; i < pts.length; i++) {
+      if (i % 2 === 0) {
+        mb.addCylinder(pts[i][0], -0.60, 0.15, pts[i][1], 0.055, 0.048, 8, steel, 0.42, 0);
+        mb.addCylinder(pts[i][0], 0.15, 1.54, pts[i][1], 0.095, 0.088, 8, padCol, 0.22, 0.08);
+        mb.addBox(pts[i][0], 1.58, pts[i][1], 0.14, 0.07, 0.14, topBand, 0.30, 0.16);
+      }
+      if (i < pts.length - 1) {
+        const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        for (const y of [0.24, 0.62, 1.00, 1.38]) {
+          const h = y > 1.2 ? 0.095 : 0.068;
+          const col = y > 1.2 ? topBand : netCol;
+          mb.addQuad([ax, y - h, az], [bx, y - h, bz], [bx, y + h, bz], [ax, y + h, az], col, 0.22, 0.12);
+          mb.addQuad([bx, y - h, bz], [ax, y - h, az], [ax, y + h, az], [bx, y + h, bz], col, 0.22, 0.12);
+        }
+        mb.addBox(mx, 0.80, mz, 0.055, 1.18, 0.055, netCol, 0.20, 0.08);
+      }
+    }
+    return mb.toData();
+  }
+
+  function buildCheckpointAAA() {
+    const mb = new AlpineMeshes.MeshBuilder();
+    const poleCol = [0.92, 0.28, 0.14];
+    const padCol  = [0.88, 0.22, 0.14];
+    const white   = [0.96, 0.98, 1.00];
+    const alu     = [0.70, 0.75, 0.82];
+    const dark    = [0.16, 0.19, 0.24];
+    const glowCol = [0.28, 0.90, 1.00];
+
+    for (const sx of [-4.2, 4.2]) {
+      const dir = sx < 0 ? -1 : 1;
+      // Ground anchor + World-Cup cylindrical foam impact mattress wrapping pole base
+      mb.addBox(sx, -1.0, 0, 0.64, 2.2, 0.64, dark, 0.22, 0);
+      mb.addCylinder(sx, 0.05, 1.55, 0, 0.28, 0.25, 12, padCol, 0.24, 0.10);
+      mb.addCylinder(sx, 1.55, 1.62, 0, 0.26, 0.22, 12, dark, 0.24, 0);
+      // Braced aluminum upright + outer diagonal truss strut
+      mb.addCylinder(sx, 1.55, 3.62, 0, 0.095, 0.082, 10, alu, 0.68, 0);
+      mb.addBox(sx + dir * 0.22, 2.45, 0, 0.05, 1.65, 0.06, dark, 0.40, 0);
+      // Optical timing photo-cell sensor box at knee height
+      mb.addBox(sx - dir * 0.24, 0.95, 0, 0.18, 0.24, 0.20, dark, 0.42, 0);
+      mb.addBox(sx - dir * 0.34, 0.95, 0, 0.04, 0.10, 0.10, glowCol, 0.60, 0.95);
+      // Glowing beacon cap + competition wing banner
+      mb.addBox(sx, 3.72, 0, 0.22, 0.20, 0.22, glowCol, 0.70, 1.05);
+      mb.addBox(sx + dir * 0.48, 2.85, 0, 0.80, 0.46, 0.06, poleCol, 0.25, 0.22);
+      mb.addBox(sx + dir * 0.56, 2.85, 0, 0.50, 0.20, 0.075, white, 0.25, 0.15);
+    }
+    // Overhead braced arch truss + tensioned banner + glowing timing LED bar
+    mb.addBox(0, 3.10, 0, 8.36, 0.64, 0.11, white, 0.24, 0.22);
+    mb.addBox(0, 3.46, 0, 8.48, 0.14, 0.16, poleCol, 0.30, 0.32);
+    mb.addBox(0, 2.74, 0, 8.48, 0.11, 0.15, glowCol, 0.45, 0.75);
+    mb.addBox(0, 3.10, 0.065, 2.20, 0.40, 0.04, dark, 0.30, 0);
+    return mb.toData();
+  }
+
+  register('pine', (lod) => (lod === 'lod' ? AlpineMeshes.createPineTreeLodAAAMesh() : AlpineMeshes.createPineTreeAAAMesh()));
+  register('rock', (lod) => (lod === 'lod' ? AlpineMeshes.createRockMesh(19) : AlpineMeshes.createRockAAAMesh(19)));
+  register('chalet', (lod) => (lod === 'lod' ? AlpineMeshes.createChaletMesh() : AlpineMeshes.createChaletAAAMesh()));
+  register('marker', () => buildMarkerAAA());
+  register('sideNet', () => buildSideNetAAA());
+  register('treeNet', () => buildTreeNetAAA());
+  register('checkpoint', () => buildCheckpointAAA());
+
+  function getPropMesh(name, lod = 'high') {
+    const factory = registry.get(name);
+    if (!factory) return null;
+    return factory(lod);
+  }
+
+  function listAssets() {
+    return Array.from(registry.keys());
+  }
+
+  return { register, getPropMesh, listAssets };
 })();
 
 
@@ -6525,6 +6754,7 @@ const AlpineSkier = (() => {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
+    for (const n of [headlamp, collar, lGlove, rGlove, lPole, rPole, lSkiAcc, rSkiAcc, boardAcc, face, goggles]) n.lodSkip = true;
 
     const allNodes = [];
     function upload(node) {
@@ -6808,11 +7038,12 @@ const AlpineSkier = (() => {
       walk(root, baseMat);
     }
 
-    function render(gl, uModelLoc, uColorLoc, uSpecLoc, skipHeadForGoPro = false) {
+    function render(gl, uModelLoc, uColorLoc, uSpecLoc, skipHeadForGoPro = false, lowLod = false) {
       for (let i = 0; i < allNodes.length; i++) {
         const n = allNodes[i];
         if (n.hidden) continue;
         if (skipHeadForGoPro && n.goProHide) continue;
+        if (lowLod && n.lodSkip) continue;
         gl.uniformMatrix4fv(uModelLoc, false, n.worldMatrix);
         gl.uniform3fv(uColorLoc, n.color);
         gl.uniform1f(uSpecLoc, n.spec);
@@ -6822,10 +7053,11 @@ const AlpineSkier = (() => {
       gl.bindVertexArray(null);
     }
 
-    function renderShadow(gl, uLightMVPLoc, lightViewProjMat) {
+    function renderShadow(gl, uLightMVPLoc, lightViewProjMat, lowLod = false) {
       for (let i = 0; i < allNodes.length; i++) {
         const n = allNodes[i];
         if (n.hidden) continue;
+        if (lowLod && n.lodSkip) continue;
         AlpineMath.mat4Multiply(tempMat, lightViewProjMat, n.worldMatrix);
         gl.uniformMatrix4fv(uLightMVPLoc, false, tempMat);
         gl.bindVertexArray(n.vao);
@@ -7771,19 +8003,19 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: idxArr.length };
   }
 
-  // High-poly AAA Follower Grid (205x205 = 42,025 verts, ~4x more 3D terrain polygons)
+  // High-poly AAA Follower Grid (145x145 = 21,025 verts, ~2x Classic detail with fast vertex throughput)
   function createFollowerGridAAA(gl) {
-    const N = 205;
-    const halfIdx = (N - 1) / 2; // 102
-    const fineHalf = 28;
+    const N = 145;
+    const halfIdx = (N - 1) / 2; // 72
+    const fineHalf = 26;
     const coords = new Float32Array(N);
     coords[halfIdx] = 0;
     let pos = 0;
     for (let k = 1; k <= halfIdx; k++) {
       let step = FINE_STEP;
       if (k > fineHalf) {
-        const m = k - fineHalf; // 1..74
-        step = FINE_STEP + 0.0124 * m * m;
+        const m = k - fineHalf; // 1..46
+        step = FINE_STEP + 0.0495 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -7821,11 +8053,11 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: indices.length };
   }
 
-  // High-poly World-Locked AAA Distant Mountains (121x121 uniform 140m step -> ZERO mountain swimming!)
+  // World-Locked AAA Distant Mountains (85x85 uniform 200m step -> ZERO mountain swimming, fast vertex cost)
   function createDistantGridAAA(gl) {
-    const N = 121;
-    const half = (N - 1) / 2; // 60
-    const STEP = 140.0;
+    const N = 85;
+    const half = (N - 1) / 2; // 42
+    const STEP = 200.0;
     const coords = new Float32Array(N);
     for (let k = 0; k < N; k++) coords[k] = (k - half) * STEP;
     const verts = new Float32Array(N * N * 2);
@@ -8078,10 +8310,15 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < (map.openMountain ? 0.66 : 0.74)) continue;
+      if (s.ny < (map.openMountain ? 0.83 : 0.85)) continue;
+      const h1 = getBaseHeight(x + 1.5, z, 0), h2 = getBaseHeight(x - 1.5, z, 0);
+      const h3 = getBaseHeight(x, z + 1.5, 0), h4 = getBaseHeight(x, z - 1.5, 0);
+      const minFootH = Math.min(s.height, h1, h2, h3, h4);
+      if (s.height - minFootH > 1.35) continue;
 
       const scale = 1.05 + rng() * 1.00;
-      trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
+      const treeY = minFootH - 0.35;
+      trees.push(x, treeY, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.65 * scale, h: 11.5 * scale, type: 'tree' });
       if (onSplitIsland && rng() < 0.28) {
         const nz = z + 2.3;
@@ -11444,15 +11681,24 @@ const AlpineBots = (() => {
       }
     }
 
-    function renderShadow(gl, uLightMVP, lVpMat) {
+    function renderShadow(gl, uLightMVP, lVpMat, refX = null, refZ = null) {
       for (let i = 0; i < bots.length; i++) {
-        bots[i].model.renderShadow(gl, uLightMVP, lVpMat);
+        const b = bots[i];
+        if (refX !== null && Math.hypot(b.st.x - refX, b.st.z - refZ) > 46) continue;
+        b.model.renderShadow(gl, uLightMVP, lVpMat, true);
       }
     }
 
-    function render(gl, uModel, uPartColor, uPartSpec) {
+    function render(gl, uModel, uPartColor, uPartSpec, camPos = null) {
       for (let i = 0; i < bots.length; i++) {
-        bots[i].model.render(gl, uModel, uPartColor, uPartSpec, false);
+        const b = bots[i];
+        let lowLod = false;
+        if (camPos) {
+          const dist = Math.hypot(b.st.x - camPos[0], b.st.y - camPos[1], b.st.z - camPos[2]);
+          if (dist > 250) continue;
+          lowLod = dist > 48;
+        }
+        b.model.render(gl, uModel, uPartColor, uPartSpec, false, lowLod);
       }
     }
 
@@ -11615,8 +11861,8 @@ const AlpineGame = (() => {
     const U = {
       stamp: getUniforms(progs.stamp, ['uP0', 'uP1', 'uHalfWidth', 'uDepth', 'uBerm', 'uBermBias', 'uWrapShift']),
       sky: getUniforms(progs.sky, ['uInvViewProj', 'uCamPos', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uSunColor', 'uTime', 'uNightFactor', 'uWhiteoutFactor', 'uRealistic']),
-      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
-      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      terrain: getUniforms(progs.terrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uViewProj', 'uLightViewProj', 'uNoiseTex', 'uSnowDeformTex', 'uDetailTex', 'uCamPos', 'uCamFwdXZ', 'uDistantSkirt', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
+      prop: getUniforms(progs.prop, ['uViewProj', 'uLightViewProj', 'uDetailTex', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uNightFactor', 'uHeadlampOn', 'uHeadlampPos', 'uHeadlampDir', 'uRealistic']),
       shadowStd: getUniforms(progs.shadowStd, ['uLightMVP']),
       shadowTerrain: getUniforms(progs.shadowTerrain, ['uMapA', 'uMapB', 'uMapC', 'uMapD', 'uMapE', 'uAnchorXZ', 'uSkierPos', 'uLightViewProj', 'uNoiseTex']),
       shadowProp: getUniforms(progs.shadowProp, ['uLightViewProj']),
@@ -11636,6 +11882,50 @@ const AlpineGame = (() => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    // 1B. Mipmapped & Anisotropic 256x256 RGBA8 Detail Texture for AAA (R: granite, G: fissures, B: sastrugi, A: pine needles)
+    const detailData = new Uint8Array(256 * 256 * 4);
+    const nt = AlpineMath.NOISE_TABLE;
+    const sampleNT = (x, y, freq) => {
+      const fx = (((x * freq) % 256) + 256) % 256;
+      const fy = (((y * freq) % 256) + 256) % 256;
+      const x0 = Math.floor(fx) & 255, y0 = Math.floor(fy) & 255;
+      const x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+      const tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const n00 = nt[y0 * 256 + x0] / 255, n10 = nt[y0 * 256 + x1] / 255;
+      const n01 = nt[y1 * 256 + x0] / 255, n11 = nt[y1 * 256 + x1] / 255;
+      return (n00 * (1 - sx) + n10 * sx) * (1 - sy) + (n01 * (1 - sx) + n11 * sx) * sy;
+    };
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const i = (y * 256 + x) * 4;
+        const g1 = sampleNT(x, y, 0.25) * 0.52 + sampleNT(x, y, 0.5) * 0.30 + sampleNT(x, y, 1.0) * 0.18;
+        const f1 = sampleNT(x + 37, y + 91, 0.25) * 0.55 + sampleNT(x + 13, y + 53, 0.5) * 0.30 + sampleNT(x, y, 1.0) * 0.15;
+        const s1 = sampleNT(x * 0.5, y * 1.5, 0.25) * 0.60 + sampleNT(x, y * 2.0, 0.5) * 0.40;
+        const bough = Math.sin((x / 256) * Math.PI * 16.0 + (y / 256) * Math.PI * 4.0) * 0.5 + 0.5;
+        const needle = sampleNT(x * 1.5, y * 0.75, 0.5) * 0.60 + sampleNT(x, y, 1.0) * 0.40;
+        detailData[i]     = Math.max(0, Math.min(255, Math.round(g1 * 255)));
+        detailData[i + 1] = Math.max(0, Math.min(255, Math.round(f1 * 255)));
+        detailData[i + 2] = Math.max(0, Math.min(255, Math.round(s1 * 255)));
+        detailData[i + 3] = Math.max(0, Math.min(255, Math.round((needle * 0.72 + bough * 0.28) * 255)));
+      }
+    }
+    const detailTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, detailTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, detailData);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (anisoExt) {
+      const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+      gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     // 2. Toroidal 1024x1024 RGBA8 Snow Deformation FBO (R: depression, G: lateral powder berm)
@@ -11725,19 +12015,19 @@ const AlpineGame = (() => {
     }
 
     const props = {
-      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200, AlpineMeshes.createPineTreeAAAMesh()),
-      treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600),
-      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520, AlpineMeshes.createRockAAAMesh(19)),
-      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40, AlpineMeshes.createChaletAAAMesh()),
+      trees:       createInstancedProp(AlpineMeshes.createPineTreeMesh(), 1200, AlpineAssets.getPropMesh('pine', 'high')),
+      treesLod:    createInstancedProp(AlpineMeshes.createPineTreeLodMesh(), 3600, AlpineAssets.getPropMesh('pine', 'lod')),
+      rocks:       createInstancedProp(AlpineMeshes.createRockMesh(19), 520, AlpineAssets.getPropMesh('rock', 'high')),
+      chalets:     createInstancedProp(AlpineMeshes.createChaletMesh(), 40, AlpineAssets.getPropMesh('chalet', 'high')),
       stations:    createInstancedProp(AlpineMeshes.createStationMesh(), 4),
       lakes:       createInstancedProp(AlpineMeshes.createLakeMesh(), 18),
       pylons:      createInstancedProp(AlpineMeshes.createPylonMesh(), 40),
       cables:      createInstancedProp(AlpineMeshes.createCableMesh(), 80),
       chairs:      createInstancedProp(AlpineMeshes.createChairMesh(), 80),
-      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32),
-      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 480),
-      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 520),
-      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120),
+      checkpoints: createInstancedProp(AlpineMeshes.createCheckpointMesh(), 32, AlpineAssets.getPropMesh('checkpoint', 'high')),
+      markers:     createInstancedProp(AlpineMeshes.createMarkerMesh(), 480, AlpineAssets.getPropMesh('marker', 'high')),
+      sideNets:    createInstancedProp(AlpineMeshes.createSideNetMesh(), 520, AlpineAssets.getPropMesh('sideNet', 'high')),
+      treeNets:    createInstancedProp(AlpineMeshes.createTreeNetMesh(), 120, AlpineAssets.getPropMesh('treeNet', 'high')),
       rails:       createInstancedProp(AlpineMeshes.createRailMesh(), 48),
       ramps:       createInstancedProp(AlpineMeshes.createRampMesh(), 36)
     };
@@ -15184,7 +15474,7 @@ const AlpineGame = (() => {
       const cellX = Math.floor(cx / AlpineTerrain.CELL_SIZE);
       const cellZ = Math.floor(cz / AlpineTerrain.CELL_SIZE);
       const dirBin = (fwdX * fwdX + fwdZ * fwdZ) > 0.01 ? Math.round(Math.atan2(fwdX, fwdZ) / (Math.PI * 0.25)) : 9;
-      const key = `${cellX}_${cellZ}_${radius}_${dirBin}_${AlpineTerrain.getMapIndex()}`;
+      const key = `${cellX}_${cellZ}_${radius}_${dirBin}_${AlpineTerrain.getMapIndex()}_${settings.gfxMode}`;
 
       if (key !== lastPropCellKey) {
         lastPropCellKey = key;
@@ -15192,7 +15482,7 @@ const AlpineGame = (() => {
         for (const k of STATIC_CELL_KEYS) props[k].active = 0;
         props.treesLod.active = 0;
         activeWaterLakes = 0;
-        const treeLodDist = touchOn ? 130 : 185;
+        const treeLodDist = settings.gfxMode ? (touchOn ? 95 : 135) : (touchOn ? 130 : 185);
         const TREE_LOD_SQ = treeLodDist * treeLodDist;
         for (let i = 0; i < cells.length; i++) {
           const cell = cells[i];
@@ -15592,7 +15882,7 @@ const AlpineGame = (() => {
       const isOpenMtn = AlpineTerrain.getMap().openMountain;
       const fx = st.x + (isOpenMtn ? Math.sin(st.theta) * 14 : 0), fy = st.y, fz = st.z + (isOpenMtn ? -Math.cos(st.theta) * 14 : -16);
       const halfSpan = 42;
-      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.max(q.shadowSize, 2048) : q.shadowSize;
+      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.min(1536, Math.max(q.shadowSize, 1024)) : q.shadowSize;
       AlpineMath.mat4Ortho(lProjMat, -halfSpan, halfSpan, -halfSpan, halfSpan, 10, 260);
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
@@ -15638,18 +15928,18 @@ const AlpineGame = (() => {
         gl.useProgram(progs.shadowStd);
         skierModel.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
         for (const r of remotes.values()) if (r.active) r.model.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
-        if (botMgr.bots.length) botMgr.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat);
+        if (botMgr.bots.length) botMgr.renderShadow(gl, U.shadowStd.uLightMVP, lVpMat, st.x, st.z);
 
         gl.useProgram(progs.shadowProp);
         gl.uniformMatrix4fv(U.shadowProp.uLightViewProj, false, lVpMat);
+        gl.enable(gl.CULL_FACE);
         for (const k of SHADOW_PROP_KEYS) {
           const pr = props[k];
           if (pr.active > 0) {
             const cnt = k === 'trees' ? Math.min(pr.active, 220) : (k === 'rocks' ? Math.min(pr.active, 90) : pr.active);
-            if (k === 'trees') gl.disable(gl.CULL_FACE);
-            else gl.enable(gl.CULL_FACE);
-            gl.bindVertexArray(pr.vao);
-            gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, cnt);
+            const useProxy = k === 'trees' || k === 'rocks';
+            gl.bindVertexArray(useProxy ? pr.classicVao : pr.vao);
+            gl.drawElementsInstanced(gl.TRIANGLES, useProxy ? pr.classicIndexCount : pr.indexCount, gl.UNSIGNED_SHORT, 0, cnt);
           }
         }
         gl.bindVertexArray(null);
@@ -15669,13 +15959,13 @@ const AlpineGame = (() => {
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-      // Texture units: 0 = noiseTex, 1 = shadowTex, 2 = deformTex
+      // Texture units: 0 = noiseTex, 1 = shadowTex, 2 = deformTex, 3 = detailTex
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, deformTex);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, detailTex);
 
       skierModel.getHeadlampWorld(hlPos, hlDir);
-
       const realisticVal = settings.gfxMode ? 1.0 : 0.0;
 
       // 2B. Continuous Deformable Powder Terrain
@@ -15691,6 +15981,7 @@ const AlpineGame = (() => {
       gl.uniform1i(U.terrain.uNoiseTex, 0);
       gl.uniform1i(U.terrain.uShadowMap, 1);
       gl.uniform1i(U.terrain.uSnowDeformTex, 2);
+      gl.uniform1i(U.terrain.uDetailTex, 3);
       gl.uniform3fv(U.terrain.uCamPos, camPos);
       gl.uniform2f(U.terrain.uCamFwdXZ, cfX / cfLen, cfZ / cfLen);
       gl.uniform3f(U.terrain.uSunDir, sx, sy, sz);
@@ -15729,6 +16020,7 @@ const AlpineGame = (() => {
       gl.uniformMatrix4fv(U.prop.uViewProj, false, vpMat);
       gl.uniformMatrix4fv(U.prop.uLightViewProj, false, lVpMat);
       gl.uniform1i(U.prop.uShadowMap, 1);
+      gl.uniform1i(U.prop.uDetailTex, 3);
       gl.uniform3fv(U.prop.uCamPos, camPos);
       gl.uniform3f(U.prop.uSunDir, sx, sy, sz);
       gl.uniform3fv(U.prop.uSunColor, liveTheme.sunCol);
@@ -15747,7 +16039,7 @@ const AlpineGame = (() => {
       for (const k of PROP_KEYS) {
         const pr = props[k];
         if (pr.active > 0) {
-          if (k === 'trees') gl.disable(gl.CULL_FACE);
+          if (k === 'trees' || (k === 'treesLod' && settings.gfxMode)) gl.disable(gl.CULL_FACE);
           else gl.enable(gl.CULL_FACE);
           gl.bindVertexArray(pr.vao);
           gl.drawElementsInstanced(gl.TRIANGLES, pr.indexCount, gl.UNSIGNED_SHORT, 0, pr.active);
@@ -15833,10 +16125,12 @@ const AlpineGame = (() => {
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
       for (const r of remotes.values()) {
         if (!r.active) continue;
+        const rDist = Math.hypot(r.st.x - camPos[0], r.st.y - camPos[1], r.st.z - camPos[2]);
+        if (rDist > 250) continue;
         if (!r.hasSkin) r.model.setTint(r.col, r.ski);
-        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false);
+        r.model.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, false, rDist > 48);
       }
-      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec);
+      if (botMgr.bots.length) botMgr.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, camPos);
 
       // 2E. Soft Powder Spray Particles (rendered fresh EVERY frame)
       if (activeMaxParticles > 0) {

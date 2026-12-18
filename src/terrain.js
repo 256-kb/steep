@@ -480,19 +480,19 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: idxArr.length };
   }
 
-  // High-poly AAA Follower Grid (205x205 = 42,025 verts, ~4x more 3D terrain polygons)
+  // High-poly AAA Follower Grid (145x145 = 21,025 verts, ~2x Classic detail with fast vertex throughput)
   function createFollowerGridAAA(gl) {
-    const N = 205;
-    const halfIdx = (N - 1) / 2; // 102
-    const fineHalf = 28;
+    const N = 145;
+    const halfIdx = (N - 1) / 2; // 72
+    const fineHalf = 26;
     const coords = new Float32Array(N);
     coords[halfIdx] = 0;
     let pos = 0;
     for (let k = 1; k <= halfIdx; k++) {
       let step = FINE_STEP;
       if (k > fineHalf) {
-        const m = k - fineHalf; // 1..74
-        step = FINE_STEP + 0.0124 * m * m;
+        const m = k - fineHalf; // 1..46
+        step = FINE_STEP + 0.0495 * m * m;
       }
       pos += step;
       coords[halfIdx + k] = pos;
@@ -530,11 +530,11 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: indices.length };
   }
 
-  // High-poly World-Locked AAA Distant Mountains (121x121 uniform 140m step -> ZERO mountain swimming!)
+  // World-Locked AAA Distant Mountains (85x85 uniform 200m step -> ZERO mountain swimming, fast vertex cost)
   function createDistantGridAAA(gl) {
-    const N = 121;
-    const half = (N - 1) / 2; // 60
-    const STEP = 140.0;
+    const N = 85;
+    const half = (N - 1) / 2; // 42
+    const STEP = 200.0;
     const coords = new Float32Array(N);
     for (let k = 0; k < N; k++) coords[k] = (k - half) * STEP;
     const verts = new Float32Array(N * N * 2);
@@ -787,10 +787,15 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < (map.openMountain ? 0.66 : 0.74)) continue;
+      if (s.ny < (map.openMountain ? 0.83 : 0.85)) continue;
+      const h1 = getBaseHeight(x + 1.5, z, 0), h2 = getBaseHeight(x - 1.5, z, 0);
+      const h3 = getBaseHeight(x, z + 1.5, 0), h4 = getBaseHeight(x, z - 1.5, 0);
+      const minFootH = Math.min(s.height, h1, h2, h3, h4);
+      if (s.height - minFootH > 1.35) continue;
 
       const scale = 1.05 + rng() * 1.00;
-      trees.push(x, s.height - 0.15, z, scale, rng() * Math.PI * 2, 0, 0, rng());
+      const treeY = minFootH - 0.35;
+      trees.push(x, treeY, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.65 * scale, h: 11.5 * scale, type: 'tree' });
       if (onSplitIsland && rng() < 0.28) {
         const nz = z + 2.3;

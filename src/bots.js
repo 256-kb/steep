@@ -285,15 +285,24 @@ const AlpineBots = (() => {
       }
     }
 
-    function renderShadow(gl, uLightMVP, lVpMat) {
+    function renderShadow(gl, uLightMVP, lVpMat, refX = null, refZ = null) {
       for (let i = 0; i < bots.length; i++) {
-        bots[i].model.renderShadow(gl, uLightMVP, lVpMat);
+        const b = bots[i];
+        if (refX !== null && Math.hypot(b.st.x - refX, b.st.z - refZ) > 46) continue;
+        b.model.renderShadow(gl, uLightMVP, lVpMat, true);
       }
     }
 
-    function render(gl, uModel, uPartColor, uPartSpec) {
+    function render(gl, uModel, uPartColor, uPartSpec, camPos = null) {
       for (let i = 0; i < bots.length; i++) {
-        bots[i].model.render(gl, uModel, uPartColor, uPartSpec, false);
+        const b = bots[i];
+        let lowLod = false;
+        if (camPos) {
+          const dist = Math.hypot(b.st.x - camPos[0], b.st.y - camPos[1], b.st.z - camPos[2]);
+          if (dist > 250) continue;
+          lowLod = dist > 48;
+        }
+        b.model.render(gl, uModel, uPartColor, uPartSpec, false, lowLod);
       }
     }
 
