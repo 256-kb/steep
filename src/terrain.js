@@ -210,29 +210,50 @@ const AlpineTerrain = (() => {
       const mainDrop = (-0.43 * r + 0.00013 * rc * rc) * tSlope;
       const curvedAng = ang - Math.sin(r * 0.0045) * 0.14;
       const ridgeWave = 0.5 - 0.5 * Math.cos(curvedAng * 4.0);
-      const arete = Math.pow(ridgeWave, 1.8) * 62.0 * AlpineMath.smoothstep(45.0, 230.0, r);
-      const rockCrest = (AlpineMath.ridged2D(x * 0.0065 + 1.7, z * 0.0065 - 2.3) - 0.35) * 26.0 * Math.pow(ridgeWave, 1.5) * AlpineMath.smoothstep(75.0, 260.0, r);
+      const arete = Math.pow(ridgeWave, 1.8) * 46.0 * AlpineMath.smoothstep(45.0, 230.0, r);
+      const rockCrest = (AlpineMath.ridged2D(x * 0.0065 + 1.7, z * 0.0065 - 2.3) - 0.35) * 19.0 * Math.pow(ridgeWave, 1.5) * AlpineMath.smoothstep(75.0, 260.0, r);
       const macro = AlpineMath.fbm2D(x * 0.0026, z * 0.0026) * 20.0 * tSlope;
       const detailAmp = 1.0 - AlpineMath.smoothstep(90.0, 240.0, lodDist);
       const micro = AlpineMath.fbm2D(x * 0.024, z * 0.024) * 1.05 * detailAmp * tSlope * (1.0 - openPisteMask(x, z) * 0.65);
-      const farRing = AlpineMath.smoothstep(1450.0, 2600.0, r);
-      const farPeaks = (AlpineMath.ridged2D(x * 0.00055 + 3.1, z * 0.00055 - 2.4) * 920.0 + AlpineMath.ridged2D(x * 0.0012 - 1.8, z * 0.0012 + 4.2) * 320.0) * farRing;
+      const farRing = AlpineMath.smoothstep(1250.0, 2450.0, r);
+      const farPeaks = (
+        AlpineMath.ridged2D(x * 0.00040 + 3.1, z * 0.00040 - 2.4) * 560.0
+        + AlpineMath.ridged2D(x * 0.00095 - 1.8, z * 0.00095 + 4.2) * 195.0
+        + AlpineMath.ridged2D(x * 0.0023 + 2.7, z * 0.0023 - 1.5) * 52.0
+      ) * farRing;
       return 1120.0 + mainDrop + arete + rockCrest + macro + micro + farPeaks;
     }
     const baseY = 600.0 + z * map.slope;
     const dx = x - centerX(z);
     const absDx = Math.abs(dx);
 
-    const sideBias = Math.sin(z * 0.0018) * 0.42;
+    const sideBias = Math.sin(z * 0.0018) * 0.36;
     const asymMult = dx > 0.0 ? (1.0 + sideBias) : (1.0 - sideBias);
     const wallT = Math.max(0.0, absDx - map.valleyHalf);
-    const valleyU = Math.pow(wallT / map.valleyW, 1.65) * map.valleyH * asymMult;
+    let valleyU = 0.0;
+    if (wallT > 0.0) {
+      const wNorm = wallT / map.valleyW;
+      const valleyScale = Math.min(map.valleyH, 28.0);
+      valleyU = (Math.pow(wNorm, 1.15) / (1.0 + 0.165 * Math.pow(wNorm, 1.05))) * valleyScale * 0.68 * asymMult;
+    }
 
     const macro = AlpineMath.fbm2D(x * 0.006, z * 0.006) * map.macro;
     const rollers = Math.sin(z * 0.026 + x * 0.012) * map.roll * (1.0 - AlpineMath.smoothstep(map.valleyHalf - 3.0, map.valleyHalf + 62.0, absDx));
     const detailAmp = 1.0 - AlpineMath.smoothstep(120.0, 380.0, lodDist);
     const micro = AlpineMath.fbm2D(x * 0.028, z * 0.028) * map.micro * detailAmp;
-    const ridge = (AlpineMath.ridged2D(x * 0.013 + 3.7, z * 0.013 - 1.9) - 0.35) * map.ridge * AlpineMath.smoothstep(map.valleyHalf + 7.0, map.valleyHalf + 107.0, absDx);
+    const ridge = (AlpineMath.ridged2D(x * 0.011 + 3.7, z * 0.011 - 1.9) - 0.35)
+      * (map.ridge * 0.62)
+      * AlpineMath.smoothstep(map.valleyHalf + 12.0, map.valleyHalf + 135.0, absDx);
+
+    let midMassif = 0.0;
+    if (absDx > map.valleyHalf + 70.0) {
+      const midFade = AlpineMath.smoothstep(map.valleyHalf + 70.0, map.valleyHalf + 380.0, absDx);
+      midMassif = (
+        AlpineMath.ridged2D(x * 0.00135 - 1.7, z * 0.00135 + 2.3) * 165.0
+        + AlpineMath.ridged2D(x * 0.0034 + 3.1, z * 0.0034 - 0.9) * 44.0
+        + AlpineMath.fbm2D(x * 0.0022, z * 0.0022) * 28.0
+      ) * midFade;
+    }
 
     let cliff = 0.0;
     if (map.cliff > 0) {
@@ -241,9 +262,13 @@ const AlpineTerrain = (() => {
       cliff = (cIdx + AlpineMath.smoothstep(0.0, 16.0, cu)) * map.cliff;
     }
 
-    const farMtn = AlpineMath.smoothstep(380.0, 1150.0, absDx);
-    const farMassif = (AlpineMath.ridged2D(x * 0.00068 + 1.4, z * 0.00068 - 3.1) * 740.0 + AlpineMath.ridged2D(x * 0.0016 - 2.2, z * 0.0016 + 2.7) * 240.0) * farMtn;
-    return baseY + valleyU + macro + rollers + micro + ridge + cliff + farMassif;
+    const farMtn = AlpineMath.smoothstep(300.0, 1250.0, absDx);
+    const farMassif = (
+      AlpineMath.ridged2D(x * 0.00042 + 1.4, z * 0.00042 - 3.1) * 460.0
+      + AlpineMath.ridged2D(x * 0.00105 - 2.2, z * 0.00105 + 2.7) * 155.0
+      + AlpineMath.ridged2D(x * 0.0026 + 4.1, z * 0.0026 - 1.3) * 42.0
+    ) * farMtn;
+    return baseY + valleyU + macro + rollers + micro + ridge + midMassif + cliff + farMassif;
   }
 
   function getRampAt(slot) {
@@ -671,7 +696,7 @@ const AlpineTerrain = (() => {
       }),
       // Ring 4: distant horizons 1.2 km -> 7.7 km (100% world-locked)
       buildClipmapRing(gl, isAAA ? 81 : 57, 192.0, isAAA ? 1152.0 : 960.0, {
-        lod: 999.0, eps: 32.0, innerTuck: 10.0, outerSkirt: 0.0, mtnShadow: 0.0, fadeMicro: 0.0, isDistant: true
+        lod: 999.0, eps: 32.0, innerTuck: 10.0, outerSkirt: 0.0, mtnShadow: isAAA ? 1.0 : 0.0, fadeMicro: 0.0, isDistant: true
       })
     ];
   }
