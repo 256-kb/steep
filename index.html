@@ -4079,11 +4079,10 @@ const AlpineShaders = (() => {
       vec3 norm = aNormal;
       float snowDens = 0.0;
       if (aMat.y < -1.0) {
-        vec3 treeScale = vec3(
-          0.84 + 0.34 * seed,
-          0.84 + 0.36 * fract(seed * 7.13 + 0.19),
-          0.84 + 0.34 * seed
-        );
+        float baseSc = 0.90 + 0.26 * seed;
+        float wVar = 0.96 + 0.18 * fract(seed * 3.71);
+        float hVar = 0.92 + 0.20 * fract(seed * 7.13 + 0.19);
+        vec3 treeScale = vec3(baseSc * wVar, baseSc * hVar, baseSc * wVar);
         float tiltX = (fract(seed * 13.37 + aInstRotVar.x * 0.31) - 0.5) * 0.11;
         float tiltZ = (fract(seed * 29.71 - aInstRotVar.x * 0.23) - 0.5) * 0.11;
         r = r * rotX(tiltX) * rotZ(tiltZ);
@@ -4167,13 +4166,13 @@ const AlpineShaders = (() => {
         } else {
           float boughU = vMat.x;
           bool isNearPine = vMat.y > -2.25;
-          if (isNearPine && boughU > 0.64) {
+          if (isNearPine && boughU > 0.78) {
             float ang = atan(vLocalPos.z, vLocalPos.x);
-            float frond = sin(ang * 22.0 + vLocalPos.y * 1.6) * 0.5 + 0.5;
-            float fineNeedle = texture(uDetailTex, vec2(ang * 2.0, boughU * 1.6 + vLocalPos.y * 0.12)).a;
-            float edgeField = (1.0 - boughU) * 1.55 + frond * 0.22 + fineNeedle * 0.20;
+            float frond = sin(ang * 24.0 + vLocalPos.y * 1.8) * 0.5 + 0.5;
+            float fineNeedle = texture(uDetailTex, vec2(ang * 2.2, boughU * 1.8 + vLocalPos.y * 0.12)).a;
+            float edgeField = (1.0 - boughU) * 2.25 + frond * 0.24 + fineNeedle * 0.20;
             float fw = max(fwidth(edgeField), 0.015);
-            float alpha = smoothstep(0.45 - fw * 0.5, 0.45 + fw * 0.5, edgeField);
+            float alpha = smoothstep(0.42 - fw * 0.5, 0.42 + fw * 0.5, edgeField);
             if (alpha < 0.5) discard;
           }
 
@@ -5315,31 +5314,34 @@ const AlpineMeshes = (() => {
     const pineMid  = [0.09, 0.22, 0.13];
     const pineTip  = [0.12, 0.28, 0.16];
 
-    // Exposed bark trunk anchored deep to -3.8m (visible at base & peeking through sky gaps)
-    mb.addCylinder(0, -3.8, 1.2, 0, 0.50, 0.30, 8, barkDark, 0.05, -1.2);
-    mb.addCylinder(0,  1.2, 11.0, 0, 0.30, 0.06, 7, barkMid,  0.05, -1.2);
+    // Exposed bark trunk at base, tapering inside the crown so it never pokes out at the top
+    mb.addCylinder(0, -3.8, 1.2, 0, 0.48, 0.28, 8, barkDark, 0.05, -1.2);
+    mb.addCylinder(0,  1.2, 10.2, 0, 0.28, 0.04, 6, barkMid,  0.05, -1.2);
     for (let r = 0; r < 4; r++) {
       const a = (r / 4) * Math.PI * 2 + 0.35;
       const rx = Math.cos(a) * 0.38, rz = Math.sin(a) * 0.38;
       mb.addBox(rx, -0.325, rz, 0.22, 1.75, 0.22, barkDark, 0.05, -1.2);
     }
 
-    // 7 irregular downward-sloping conical bough skirts with visible sky gaps between tiers
+    // 10 lush, wider, overlapping downward-sloping conical bough skirts
     const tiers = [
-      { yIn: 3.30,  r: 2.95, droop: 1.25, lobes: 7 },
-      { yIn: 4.80,  r: 2.58, droop: 1.18, lobes: 7 },
-      { yIn: 6.25,  r: 2.18, droop: 1.08, lobes: 6 },
-      { yIn: 7.65,  r: 1.76, droop: 0.96, lobes: 6 },
-      { yIn: 8.95,  r: 1.32, droop: 0.82, lobes: 5 },
-      { yIn: 10.15, r: 0.88, droop: 0.66, lobes: 5 },
-      { yIn: 11.25, r: 0.48, droop: 0.46, lobes: 4 }
+      { yIn: 2.70,  r: 3.45, droop: 1.55, lobes: 7 },
+      { yIn: 3.70,  r: 3.22, droop: 1.50, lobes: 7 },
+      { yIn: 4.70,  r: 2.95, droop: 1.42, lobes: 6 },
+      { yIn: 5.70,  r: 2.66, droop: 1.34, lobes: 6 },
+      { yIn: 6.70,  r: 2.36, droop: 1.25, lobes: 6 },
+      { yIn: 7.70,  r: 2.04, droop: 1.15, lobes: 5 },
+      { yIn: 8.65,  r: 1.70, droop: 1.04, lobes: 5 },
+      { yIn: 9.55,  r: 1.36, droop: 0.92, lobes: 5 },
+      { yIn: 10.40, r: 1.02, droop: 0.78, lobes: 4 },
+      { yIn: 11.20, r: 0.68, droop: 0.60, lobes: 4 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
       const N = tr.lobes * 2;
       const phase = t * 0.73;
-      const tierCol = t <= 1 ? pineDeep : (t >= 5 ? pineTip : pineMid);
+      const tierCol = t <= 2 ? pineDeep : (t >= 7 ? pineTip : pineMid);
       const pIn = [], nIn = [], pMid = [], nMid = [], pOut = [], nOut = [], uOutArr = [];
 
       for (let i = 0; i < N; i++) {
@@ -5347,16 +5349,16 @@ const AlpineMeshes = (() => {
         const ca = Math.cos(a), sa = Math.sin(a);
         const isLobe = (i % 2) === 0;
         const rScale = isLobe
-          ? (1.08 + Math.sin(i * 2.7 + t * 1.9) * 0.12)
-          : (0.56 + Math.sin(i * 3.3 + t * 2.1) * 0.08);
+          ? (1.12 + Math.sin(i * 2.7 + t * 1.9) * 0.10)
+          : (0.72 + Math.sin(i * 3.3 + t * 2.1) * 0.06);
         const dropScale = isLobe
-          ? (1.10 + Math.cos(i * 1.9 + t) * 0.08)
-          : 0.58;
+          ? (1.08 + Math.cos(i * 1.9 + t) * 0.07)
+          : 0.78;
         const rOut = tr.r * rScale;
         const yDrop = tr.droop * dropScale;
 
-        const rI = 0.16 * tr.r;
-        const rM = rOut * 0.56;
+        const rI = 0.14 * tr.r;
+        const rM = rOut * 0.58;
         pIn.push([ca * rI, tr.yIn, sa * rI]);
         nIn.push([ca * 0.42, 0.91, sa * 0.42]);
 
@@ -5365,7 +5367,7 @@ const AlpineMeshes = (() => {
 
         pOut.push([ca * rOut, tr.yIn - yDrop, sa * rOut]);
         nOut.push([ca * 0.84, 0.54, sa * 0.84]);
-        uOutArr.push(isLobe ? 1.0 : 0.82);
+        uOutArr.push(isLobe ? 1.0 : 0.88);
       }
 
       for (let i = 0; i < N; i++) {
@@ -5387,15 +5389,15 @@ const AlpineMeshes = (() => {
       }
     }
 
-    // Crisp top spire crown (5 segs, outward-upward smooth normals)
-    const spireSegs = 5;
+    // Fuller top crown spire (6 segs, outward-upward smooth normals)
+    const spireSegs = 6;
     const tip = [0, 12.65, 0];
     const tipN = [0, 1, 0];
     const spPts = [], spN = [];
     for (let i = 0; i < spireSegs; i++) {
       const a = (i / spireSegs) * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
-      spPts.push([ca * 0.30, 11.15, sa * 0.30]);
+      spPts.push([ca * 0.52, 11.00, sa * 0.52]);
       spN.push([ca * 0.90, 0.44, sa * 0.90]);
     }
     for (let i = 0; i < spireSegs; i++) {
@@ -5416,20 +5418,26 @@ const AlpineMeshes = (() => {
     const trunkCol = [0.23, 0.16, 0.10];
     const tierCols = [
       [0.06, 0.16, 0.10],
+      [0.07, 0.18, 0.11],
       [0.08, 0.20, 0.12],
+      [0.09, 0.22, 0.13],
       [0.10, 0.24, 0.14],
+      [0.11, 0.26, 0.15],
       [0.12, 0.28, 0.16]
     ];
 
-    // Exposed deep trunk anchored to -3.8m
-    mb.addCylinder(0, -3.8, 3.0, 0, 0.46, 0.18, 4, trunkCol, 0.05, -1.2);
+    // Exposed deep base trunk anchored to -3.8m (never pokes out between upper tiers)
+    mb.addCylinder(0, -3.8, 2.9, 0, 0.44, 0.16, 4, trunkCol, 0.05, -1.2);
 
-    // 4 sculpted irregular downward-sloping conical skirts (no discard, full early-Z, matching outward normals)
+    // 7 overlapping lush drooping conical skirts (no discard, full early-Z, matching outward normals)
     const lodTiers = [
-      { yIn: 3.60,  r: 2.90, droop: 1.45, lobes: 5 },
-      { yIn: 6.20,  r: 2.25, droop: 1.35, lobes: 5 },
-      { yIn: 8.65,  r: 1.55, droop: 1.15, lobes: 4 },
-      { yIn: 10.95, r: 0.92, droop: 0.90, lobes: 3 }
+      { yIn: 2.85,  r: 3.45, droop: 1.65, lobes: 5 },
+      { yIn: 4.30,  r: 3.05, droop: 1.55, lobes: 5 },
+      { yIn: 5.75,  r: 2.62, droop: 1.45, lobes: 5 },
+      { yIn: 7.15,  r: 2.18, droop: 1.32, lobes: 4 },
+      { yIn: 8.50,  r: 1.72, droop: 1.18, lobes: 4 },
+      { yIn: 9.75,  r: 1.24, droop: 0.98, lobes: 4 },
+      { yIn: 10.90, r: 0.78, droop: 0.74, lobes: 3 }
     ];
     for (let t = 0; t < lodTiers.length; t++) {
       const tr = lodTiers[t];
@@ -5442,8 +5450,8 @@ const AlpineMeshes = (() => {
         const a = (i / N) * Math.PI * 2 + phase;
         const ca = Math.cos(a), sa = Math.sin(a);
         const isLobe = (i % 2) === 0;
-        const rScale = isLobe ? 1.08 : 0.62;
-        const dropScale = isLobe ? 1.08 : 0.66;
+        const rScale = isLobe ? 1.10 : 0.74;
+        const dropScale = isLobe ? 1.06 : 0.78;
         const rI = 0.14 * tr.r;
         const rO = tr.r * rScale;
 
@@ -5465,6 +5473,28 @@ const AlpineMeshes = (() => {
         );
       }
     }
+
+    // Matching LOD crown tip (5 segs, outward-upward smooth normals)
+    const lodSpireSegs = 5;
+    const lodTip = [0, 12.55, 0];
+    const lodTipN = [0, 1, 0];
+    const lPts = [], lN = [];
+    for (let i = 0; i < lodSpireSegs; i++) {
+      const a = (i / lodSpireSegs) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      lPts.push([ca * 0.48, 10.75, sa * 0.48]);
+      lN.push([ca * 0.90, 0.44, sa * 0.90]);
+    }
+    for (let i = 0; i < lodSpireSegs; i++) {
+      const j = (i + 1) % lodSpireSegs;
+      mb.addSmoothTriangle(
+        lPts[j], lN[j], 0.55,
+        lPts[i], lN[i], 0.55,
+        lodTip, lodTipN, 0.25,
+        tierCols[6], -2.5
+      );
+    }
+
     return mb.toData();
   }
 

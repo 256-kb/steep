@@ -741,11 +741,10 @@ const AlpineShaders = (() => {
       vec3 norm = aNormal;
       float snowDens = 0.0;
       if (aMat.y < -1.0) {
-        vec3 treeScale = vec3(
-          0.84 + 0.34 * seed,
-          0.84 + 0.36 * fract(seed * 7.13 + 0.19),
-          0.84 + 0.34 * seed
-        );
+        float baseSc = 0.90 + 0.26 * seed;
+        float wVar = 0.96 + 0.18 * fract(seed * 3.71);
+        float hVar = 0.92 + 0.20 * fract(seed * 7.13 + 0.19);
+        vec3 treeScale = vec3(baseSc * wVar, baseSc * hVar, baseSc * wVar);
         float tiltX = (fract(seed * 13.37 + aInstRotVar.x * 0.31) - 0.5) * 0.11;
         float tiltZ = (fract(seed * 29.71 - aInstRotVar.x * 0.23) - 0.5) * 0.11;
         r = r * rotX(tiltX) * rotZ(tiltZ);
@@ -829,13 +828,13 @@ const AlpineShaders = (() => {
         } else {
           float boughU = vMat.x;
           bool isNearPine = vMat.y > -2.25;
-          if (isNearPine && boughU > 0.64) {
+          if (isNearPine && boughU > 0.78) {
             float ang = atan(vLocalPos.z, vLocalPos.x);
-            float frond = sin(ang * 22.0 + vLocalPos.y * 1.6) * 0.5 + 0.5;
-            float fineNeedle = texture(uDetailTex, vec2(ang * 2.0, boughU * 1.6 + vLocalPos.y * 0.12)).a;
-            float edgeField = (1.0 - boughU) * 1.55 + frond * 0.22 + fineNeedle * 0.20;
+            float frond = sin(ang * 24.0 + vLocalPos.y * 1.8) * 0.5 + 0.5;
+            float fineNeedle = texture(uDetailTex, vec2(ang * 2.2, boughU * 1.8 + vLocalPos.y * 0.12)).a;
+            float edgeField = (1.0 - boughU) * 2.25 + frond * 0.24 + fineNeedle * 0.20;
             float fw = max(fwidth(edgeField), 0.015);
-            float alpha = smoothstep(0.45 - fw * 0.5, 0.45 + fw * 0.5, edgeField);
+            float alpha = smoothstep(0.42 - fw * 0.5, 0.42 + fw * 0.5, edgeField);
             if (alpha < 0.5) discard;
           }
 
