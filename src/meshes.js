@@ -647,51 +647,61 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 12 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    // 10 organic tiers of crossed radial pine branch planes (procedural alpha-cutout in PROP_FS) + dense inner bough core
     const tiers = [
-      { yBase: 1.2,  yTip: 4.2,  r: 2.95, segs: 16, droop: 0.65 },
-      { yBase: 2.1,  yTip: 5.1,  r: 2.70, segs: 16, droop: 0.58 },
-      { yBase: 3.0,  yTip: 6.0,  r: 2.42, segs: 15, droop: 0.52 },
-      { yBase: 3.9,  yTip: 6.9,  r: 2.14, segs: 14, droop: 0.46 },
-      { yBase: 4.8,  yTip: 7.7,  r: 1.86, segs: 14, droop: 0.40 },
-      { yBase: 5.7,  yTip: 8.5,  r: 1.58, segs: 12, droop: 0.35 },
-      { yBase: 6.6,  yTip: 9.3,  r: 1.30, segs: 12, droop: 0.30 },
-      { yBase: 7.5,  yTip: 10.0, r: 1.04, segs: 10, droop: 0.24 },
-      { yBase: 8.3,  yTip: 10.7, r: 0.80, segs: 10, droop: 0.19 },
-      { yBase: 9.1,  yTip: 11.4, r: 0.58, segs: 8,  droop: 0.14 },
-      { yBase: 9.9,  yTip: 12.0, r: 0.38, segs: 8,  droop: 0.09 },
-      { yBase: 10.6, yTip: 12.6, r: 0.22, segs: 6,  droop: 0.05 }
+      { yBase: 1.5,  yTip: 4.3,  r: 3.15, segs: 8, droop: 0.72 },
+      { yBase: 2.5,  yTip: 5.3,  r: 2.85, segs: 8, droop: 0.64 },
+      { yBase: 3.5,  yTip: 6.3,  r: 2.52, segs: 7, droop: 0.56 },
+      { yBase: 4.5,  yTip: 7.2,  r: 2.20, segs: 7, droop: 0.48 },
+      { yBase: 5.5,  yTip: 8.1,  r: 1.88, segs: 7, droop: 0.40 },
+      { yBase: 6.5,  yTip: 9.0,  r: 1.55, segs: 6, droop: 0.34 },
+      { yBase: 7.5,  yTip: 9.8,  r: 1.24, segs: 6, droop: 0.28 },
+      { yBase: 8.4,  yTip: 10.6, r: 0.94, segs: 5, droop: 0.22 },
+      { yBase: 9.3,  yTip: 11.4, r: 0.66, segs: 5, droop: 0.15 },
+      { yBase: 10.2, yTip: 12.2, r: 0.38, segs: 4, droop: 0.08 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tip = [0, tr.yTip, 0];
-      const under = [0, tr.yBase + 0.18, 0];
-      const lowRing = [], midRing = [], upperRing = [];
-      const tierCol = t >= 7 ? pineTip : pineMid;
-
-      for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
-        const jit = Math.sin(i * 2.7 + t * 1.9) * 0.10;
-        const sc = (i % 2 === 0) ? (1.14 + jit) : (0.72 + jit * 0.5);
-        const r = tr.r * sc;
-        const d = tr.droop * sc;
-        const x = Math.cos(a) * r;
-        const z = Math.sin(a) * r;
-        const y0 = tr.yBase - d;
-        lowRing.push([x, y0, z]);
-        const f1 = 0.36;
-        midRing.push([x * (1 - f1), y0 + (tr.yTip - y0) * f1, z * (1 - f1)]);
-        const f2 = 0.68;
-        upperRing.push([x * (1 - f2), y0 + (tr.yTip - y0) * f2 + 0.04, z * (1 - f2)]);
+      const tierCol = t >= 6 ? pineTip : pineMid;
+      // Small inner core cone for silhouette fullness
+      const coreR = tr.r * 0.38;
+      const tip = [0, tr.yTip - 0.3, 0];
+      for (let i = 0; i < 6; i++) {
+        const a0 = (i / 6) * Math.PI * 2 + t * 0.4;
+        const a1 = ((i + 1) / 6) * Math.PI * 2 + t * 0.4;
+        mb.addTriangle(
+          [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
+          [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
+          tip, pineDeep, 0.05, 0
+        );
       }
 
+      // Crossed organic branch planes (tagged with emissive = -1.0 for procedural needle alpha-cutout)
+      const tierFrac = t / (tiers.length - 1);
       for (let i = 0; i < tr.segs; i++) {
-        const j = (i + 1) % tr.segs;
-        mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
-        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], tierCol, 0.09, 0);
-        mb.addQuad(midRing[j], midRing[i], upperRing[i], upperRing[j], snowRim, 0.22, 0);
-        mb.addTriangle(upperRing[j], upperRing[i], tip, snowCol, 0.30, 0);
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
+        const jit = Math.sin(i * 3.1 + t * 2.3) * 0.12;
+        const rOut = tr.r * (1.0 + jit);
+        const cx = Math.cos(a), cz = Math.sin(a);
+        const px = -cz, pz = cx;
+        const hw = rOut * 0.56;
+        const yIn = tr.yBase + 0.45;
+        const yOut = tr.yBase - tr.droop;
+
+        // Horizontal-tilted bough card (collects snow on top)
+        const p0 = [cx * 0.12 - px * hw * 0.35, yIn, cz * 0.12 - pz * hw * 0.35];
+        const p1 = [cx * 0.12 + px * hw * 0.35, yIn, cz * 0.12 + pz * hw * 0.35];
+        const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
+        const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
+        mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
+
+        // Vertical-tilted cross card for 3D volume from side angles
+        const q0 = [cx * 0.12, yIn + hw * 0.25, cz * 0.12];
+        const q1 = [cx * 0.12, yIn - hw * 0.25, cz * 0.12];
+        const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
+        const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
+        mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
       }
     }
     return mb.toData();

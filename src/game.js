@@ -125,7 +125,8 @@ const AlpineGame = (() => {
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec', 'uRealistic']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
       water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime', 'uRealistic']),
-      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj'])
+      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj']),
+      post: getUniforms(progs.post, ['uColorTex', 'uTexelSize', 'uSpeedBlur'])
     };
 
     // 1. Shared CPU/GPU 256x256 R8 Noise Texture
@@ -378,8 +379,8 @@ const AlpineGame = (() => {
       fgPhase = 0;
     }
 
-    function drawReprojPass(doReproj) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    function drawReprojPass(doReproj, targetFbo = null) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
       gl.viewport(0, 0, cw, ch);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.ALWAYS);
@@ -402,6 +403,57 @@ const AlpineGame = (() => {
       gl.enable(gl.CULL_FACE);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    }
+
+    // Lightweight AAA Post-Processing FBO (allocated & used ONLY in Réaliste mode)
+    let postFbo = null, postColorTex = null, postDepthRb = null, postW = 0, postH = 0;
+    function ensurePostFbo(w, h) {
+      if (w === postW && h === postH && postFbo) return;
+      if (postColorTex) gl.deleteTexture(postColorTex);
+      if (postDepthRb) gl.deleteRenderbuffer(postDepthRb);
+      if (postFbo) gl.deleteFramebuffer(postFbo);
+
+      postColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, postColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+
+      postDepthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, postDepthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+
+      postFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, postFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, postColorTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, postDepthRb);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      postW = w; postH = h;
+    }
+
+    function drawPostPass(speedBlur) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.depthMask(false);
+      gl.useProgram(progs.post);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, postColorTex);
+      gl.uniform1i(U.post.uColorTex, 0);
+      gl.uniform2f(U.post.uTexelSize, 1.0 / cw, 1.0 / ch);
+      gl.uniform1f(U.post.uSpeedBlur, speedBlur);
+      gl.bindVertexArray(fgVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
     }
 
     // Toroidal Clear & Continuous Ski Stamping Helpers
@@ -4042,11 +4094,22 @@ const AlpineGame = (() => {
       const isOpenMtn = AlpineTerrain.getMap().openMountain;
       const fx = st.x + (isOpenMtn ? Math.sin(st.theta) * 14 : 0), fy = st.y, fz = st.z + (isOpenMtn ? -Math.cos(st.theta) * 14 : -16);
       const halfSpan = 42;
+      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.max(q.shadowSize, 2048) : q.shadowSize;
       AlpineMath.mat4Ortho(lProjMat, -halfSpan, halfSpan, -halfSpan, halfSpan, 10, 260);
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
+      if (settings.gfxMode && shadowSz > 0) {
+        const texStep = 2.0 / shadowSz;
+        lVpMat[12] = Math.round(lVpMat[12] / texStep) * texStep;
+        lVpMat[13] = Math.round(lVpMat[13] / texStep) * texStep;
+      }
 
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
+      let finalFbo = null;
+      if (settings.gfxMode) {
+        ensurePostFbo(cw, ch);
+        finalFbo = postFbo;
+      }
 
       if (!doReprojFrame) {
       const propRadius = qualityIdx === 3 ? Math.min(rd.radius, 340) : rd.radius;
@@ -4061,12 +4124,12 @@ const AlpineGame = (() => {
       );
 
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
-      ensureShadowMap(q.shadowSize);
+      ensureShadowMap(shadowSz);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-        gl.viewport(0, 0, q.shadowSize, q.shadowSize);
+        gl.viewport(0, 0, shadowSz, shadowSz);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST);
         gl.enable(gl.CULL_FACE);
@@ -4102,7 +4165,7 @@ const AlpineGame = (() => {
         ensureFgFbo(cw, ch);
         gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
       } else {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, finalFbo);
       }
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
@@ -4138,7 +4201,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.terrain.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.terrain.uFogDensity, activeFog);
-      gl.uniform1f(U.terrain.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.terrain.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.terrain.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
@@ -4175,7 +4238,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.prop.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.prop.uFogDensity, activeFog);
-      gl.uniform1f(U.prop.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.prop.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.prop.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.prop.uNightFactor, liveTheme.night);
       gl.uniform1f(U.prop.uHeadlampOn, liveTheme.headlamp);
@@ -4246,12 +4309,12 @@ const AlpineGame = (() => {
           fgPrevVP.set(vpMat);
           fgHasPrev = true;
           fgPhase = 1;
-          drawReprojPass(false);
+          drawReprojPass(false, finalFbo);
         }
       } else {
         fgPhase = 0;
         AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
-        drawReprojPass(true);
+        drawReprojPass(true, finalFbo);
       }
 
       // 2D. Sleek Articulated Skier (rendered fresh EVERY frame — 0 ghosting, 0 latency!)
@@ -4266,7 +4329,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.skier.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.skier.uFogDensity, activeFog);
-      gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.skier.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.skier.uRealistic, settings.gfxMode ? 1.0 : 0.0);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
@@ -4302,6 +4365,11 @@ const AlpineGame = (() => {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
+      }
+
+      if (settings.gfxMode && finalFbo) {
+        const speedBlur = mode === 'play' ? AlpineMath.clamp((st.speedKmh - 55) / 65, 0, 1) * (st.tuck ? 1.0 : 0.65) : 0.0;
+        drawPostPass(speedBlur);
       }
 
       // Pseudos au-dessus des joueurs distants & bots IA

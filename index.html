@@ -3537,6 +3537,17 @@ const AlpineShaders = (() => {
       vec3 scatterFog = mix(fogColor, fogColor * 0.82 + sunColor * 0.34, mie * 0.65);
       return mix(color, scatterFog, clamp(fogAmt, 0.0, 0.97));
     }
+
+    vec3 sampleEnvIBL(vec3 R, vec3 skyCol, vec3 groundCol, vec3 sunCol, vec3 sunDir, float rough) {
+      float up = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+      vec3 env = mix(groundCol * 0.85, skyCol * 1.15, smoothstep(0.25, 0.85, up));
+      float horiz = exp(-abs(R.y) * 5.0);
+      env = mix(env, mix(skyCol, vec3(0.92, 0.96, 1.0), 0.55), horiz * 0.6);
+      float sDot = max(dot(R, sunDir), 0.0);
+      float sunPow = mix(64.0, 6.0, rough);
+      env += sunCol * pow(sDot, sunPow) * mix(0.65, 0.08, rough);
+      return env;
+    }
   `;
 
   // 1. TOROIDAL SNOW STAMP SHADER (Writes depression R and displaced powder berm G)
@@ -3894,9 +3905,22 @@ const AlpineShaders = (() => {
         float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
         rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
         if (rockMask > 0.01) {
-          float crack = rockDetFade > 0.02 ? abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0 : 0.6;
+          float crack, rockGrain;
+          if (uRealistic > 0.5 && rockDetFade > 0.02) {
+            // Triplanar rock sampling (eliminates vertical stretching on steep cliffs)
+            vec3 tw = pow(abs(N), vec3(4.0));
+            tw /= max(tw.x + tw.y + tw.z, 1e-4);
+            float gX = snoise(vWorldPos.yz * 0.48), gY = snoise(vWorldPos.xz * 0.48), gZ = snoise(vWorldPos.xy * 0.48);
+            rockGrain = gX * tw.x + gY * tw.y + gZ * tw.z;
+            float cX = abs(snoise(vWorldPos.yz * 0.19) - 0.5) * 2.0;
+            float cY = abs(snoise(vWorldPos.xz * 0.19) - 0.5) * 2.0;
+            float cZ = abs(snoise(vWorldPos.xy * 0.19) - 0.5) * 2.0;
+            crack = cX * tw.x + cY * tw.y + cZ * tw.z;
+          } else {
+            crack = rockDetFade > 0.02 ? abs(snoise(vec2(uv.x * 0.18 + vWorldPos.y * 0.26, uv.y * 0.18 - vWorldPos.y * 0.21)) - 0.5) * 2.0 : 0.6;
+            rockGrain = rockDetFade > 0.02 ? mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade) : 0.5;
+          }
           float fissure = smoothstep(0.0, 0.22, crack);
-          float rockGrain = rockDetFade > 0.02 ? mix(0.5, snoise(vec2(uv.x * 0.65, vWorldPos.y * 0.85 + uv.y * 0.35)), rockDetFade) : 0.5;
           rockCol = mix(vec3(0.20, 0.22, 0.27), vec3(0.37, 0.37, 0.40), strata * 0.55 + rockGrain * 0.45);
           rockCol = mix(rockCol, vec3(0.50, 0.45, 0.39), smoothstep(0.50, 0.86, macroRock) * 0.58);
           rockCol = mix(vec3(0.11, 0.12, 0.16), rockCol, mix(0.35, 1.0, fissure));
@@ -3906,7 +3930,7 @@ const AlpineShaders = (() => {
             float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
             rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
           }
-          float bumpScale = uRealistic > 0.5 ? 0.68 : 0.42;
+          float bumpScale = uRealistic > 0.5 ? 0.72 : 0.42;
           rockBump = vec3((rockGrain - 0.5) * bumpScale, (strata - 0.5) * (bumpScale * 0.78), (crack - 0.5) * bumpScale) * rockMask * rockDetFade;
         }
       }
@@ -3941,19 +3965,25 @@ const AlpineShaders = (() => {
       vec3 H = normalize(L + V + vec3(0.0, 1e-5, 0.0));
       float ndh = max(dot(snowDetailN, H), 0.0);
       float ndh2 = ndh * ndh; float ndh4 = ndh2 * ndh2; float ndh8 = ndh4 * ndh4; float ndh16 = ndh8 * ndh8;
-      float spec = (ndh16 * ndh16 * ndh4) * mix(0.28, 0.06, rockMask) * shadow;
+      float rough = mix(mix(0.76, 0.28, groomed), 0.68, rockMask);
+      float spec = (ndh16 * ndh16 * ndh4) * mix(mix(0.22, 0.42, groomed), 0.08, rockMask) * shadow;
       float glint = 0.0;
       if (distCam < 30.0 && rockMask < 0.8 && shadow > 0.1) {
         float glintFade = (1.0 - smoothstep(8.0, 30.0, distCam)) * (1.0 - rockMask) * shadow;
         float g = snoise(uv * 5.2 + V.xz * 2.0);
         float g2 = g * g; float g4 = g2 * g2;
-        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.15 : 0.65) * glintFade;
+        float grazing = uRealistic > 0.5 ? (0.45 + 0.85 * (1.0 - max(dot(snowDetailN, V), 0.0))) : 1.0;
+        glint = (g4 * g4 * g2) * (uRealistic > 0.5 ? 1.20 : 0.65) * grazing * glintFade;
       }
       vec3 color = uSunColor * (mix(wrap, ndotl, 0.72) * albedo + vec3(spec + glint)) * shadow + hemi * albedo * troughAO * 0.92;
       if (uRealistic > 0.5) {
-        // Subsurface snow scattering + cool shadow bounce
+        // Subsurface snow scattering + cool shadow bounce + subtle PBR IBL grazing sheen
         float sss = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * (1.0 - rockMask) * (0.35 + 0.65 * shadow);
-        color += mix(uSkyAmbient, uSunColor, 0.45) * sss * 0.22;
+        color += mix(uSkyAmbient, uSunColor, 0.45) * sss * 0.24;
+        float f0 = clamp(1.0 - max(dot(snowDetailN, V), 0.0), 0.0, 1.0);
+        vec3 R = reflect(-V, snowDetailN);
+        vec3 ibl = sampleEnvIBL(R, uSkyAmbient, uGroundAmbient, uSunColor, L, rough);
+        color += ibl * (f0 * f0 * f0) * mix(0.22, 0.08, rockMask) * (0.35 + 0.65 * shadow);
       }
 
       if (uHeadlampOn > 0.01 && distCam < 72.0) {
@@ -3990,6 +4020,7 @@ const AlpineShaders = (() => {
     uniform mat4 uLightViewProj;
 
     out vec3 vWorldPos;
+    out vec3 vLocalPos;
     out vec3 vNormal;
     out vec3 vColor;
     out vec2 vMat;
@@ -4009,6 +4040,7 @@ const AlpineShaders = (() => {
       mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y);
       vec3 wp = aInstPosScale.xyz + r * (aPos * aInstPosScale.w);
       vWorldPos = wp;
+      vLocalPos = aPos;
       vNormal = normalize(r * aNormal);
       vColor = aColor;
       vMat = aMat;
@@ -4021,6 +4053,7 @@ const AlpineShaders = (() => {
   const PROP_FS = `#version 300 es
     precision highp float;
     in vec3 vWorldPos;
+    in vec3 vLocalPos;
     in vec3 vNormal;
     in vec3 vColor;
     in vec2 vMat;
@@ -4065,17 +4098,46 @@ const AlpineShaders = (() => {
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 baseCol = vColor * mix(0.90, 1.10, vVar);
+      float specAmt = vMat.x;
 
-      // Texture procédurale 3D roche/pierre/béton (évite les surfaces grises toutes plates sur les tunnels & rochers)
+      // Procedural organic pine branch alpha-cutout for crossed AAA branch cards (vMat.y < -0.5)
+      if (vMat.y < -0.5) {
+        if (uRealistic < 0.5) discard;
+        float rad = length(vLocalPos.xz);
+        float ang = atan(vLocalPos.z, vLocalPos.x);
+        float bough = sin(ang * 14.0 + rad * 5.0) * 0.5 + 0.5;
+        float needles = pNoise(vec2(ang * 22.0 + rad * 5.5, rad * 11.0 + vLocalPos.y * 7.5));
+        float tipFade = smoothstep(3.35, 2.25, rad);
+        float alpha = needles * 0.68 + bough * 0.36 + tipFade * 0.25;
+        if (alpha < 0.58) discard;
+
+        // Organic outward bough normal + snow frosting on upper needle surfaces
+        vec3 outN = normalize(vec3(vLocalPos.x, 0.85, vLocalPos.z) + vec3(0.0, 0.001, 0.0));
+        N = normalize(mix(N, outN, 0.62) + vec3((needles - 0.5) * 0.35, 0.0, (bough - 0.5) * 0.35));
+        baseCol *= mix(0.68, 1.28, needles * 0.65 + bough * 0.35);
+        float snowFrost = smoothstep(0.32, 0.72, N.y) * smoothstep(0.38, 0.76, needles) * (0.45 + 0.55 * vMat.x);
+        baseCol = mix(baseCol, vec3(0.93, 0.96, 1.00), snowFrost * 0.72);
+        specAmt = mix(0.08, 0.28, snowFrost);
+      }
+
+      // Texture procédurale 3D roche/pierre/béton (triplanar en AAA, classique sinon)
       float distCam = length(uCamPos - vWorldPos);
       float detFade = 1.0 - smoothstep(45.0, 260.0, distCam);
       float cMax = max(baseCol.r, max(baseCol.g, baseCol.b));
       float cMin = min(baseCol.r, min(baseCol.g, baseCol.b));
-      float isStone = smoothstep(0.14, 0.04, cMax - cMin) * smoothstep(0.84, 0.62, cMax) * smoothstep(0.04, 0.14, cMax) * (1.0 - step(0.15, vMat.y));
+      float isStone = smoothstep(0.14, 0.04, cMax - cMin) * smoothstep(0.84, 0.62, cMax) * smoothstep(0.04, 0.14, cMax) * (1.0 - step(0.15, abs(vMat.y)));
       if (isStone > 0.02 && detFade > 0.01) {
-        vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
-        float nA = pNoise(pXY * 0.65);
-        float nB = pNoise(pXY * 2.15 + vec2(4.1, -2.7));
+        float nA, nB;
+        if (uRealistic > 0.5) {
+          vec3 tw = pow(abs(N), vec3(4.0));
+          tw /= max(tw.x + tw.y + tw.z, 1e-4);
+          nA = pNoise(vWorldPos.yz * 0.58) * tw.x + pNoise(vWorldPos.xz * 0.58) * tw.y + pNoise(vWorldPos.xy * 0.58) * tw.z;
+          nB = pNoise(vWorldPos.yz * 2.05 + vec2(4.1, -2.7)) * tw.x + pNoise(vWorldPos.xz * 2.05 + vec2(4.1, -2.7)) * tw.y + pNoise(vWorldPos.xy * 2.05 + vec2(4.1, -2.7)) * tw.z;
+        } else {
+          vec2 pXY = vec2(vWorldPos.x + vWorldPos.z * 0.7, vWorldPos.y);
+          nA = pNoise(pXY * 0.65);
+          nB = pNoise(pXY * 2.15 + vec2(4.1, -2.7));
+        }
         float strata = sin(vWorldPos.y * 1.45 + nA * 3.8) * 0.5 + 0.5;
         float crack = smoothstep(0.0, 0.24, abs(nB - 0.5) * 2.0);
         float shade = mix(0.68, 1.22, strata * 0.48 + nA * 0.30 + nB * 0.22) * mix(0.62, 1.0, crack);
@@ -4083,10 +4145,11 @@ const AlpineShaders = (() => {
         // Légère poussière de neige sur les faces supérieures des rochers
         float topSnow = smoothstep(0.64, 0.86, N.y) * smoothstep(0.35, 0.72, nA) * isStone * detFade;
         baseCol = mix(baseCol, vec3(0.90, 0.94, 0.99), topSnow * 0.55);
-        N = normalize(N + vec3((nB - 0.5) * 0.34, (strata - 0.5) * 0.26, (nA - 0.5) * 0.34) * isStone * detFade);
+        N = normalize(N + vec3((nB - 0.5) * 0.42, (strata - 0.5) * 0.30, (nA - 0.5) * 0.42) * isStone * detFade);
+        specAmt = mix(specAmt, mix(0.08, 0.34, topSnow), isStone * detFade);
       }
 
-      if (uRealistic > 0.5 && detFade > 0.02) {
+      if (uRealistic > 0.5 && detFade > 0.02 && vMat.y >= 0.0) {
         // Pine needle micro-variation & bark ridges on foliage/trunks
         float isFoliage = smoothstep(0.02, 0.08, vColor.g - vColor.r) * (1.0 - step(0.15, vMat.y));
         if (isFoliage > 0.02) {
@@ -4103,9 +4166,14 @@ const AlpineShaders = (() => {
       float shadow = uShadowTaps > 0 ? sampleShadow(uShadowMap, vLightPos, N, L, uShadowTexel, uShadowTaps) : 1.0;
       float ndotl = max(dot(N, L), 0.0);
       vec3 hemi = mix(uGroundAmbient, uSkyAmbient, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-      float spec = pow(max(dot(N, H), 1e-5), uRealistic > 0.5 ? mix(24.0, 64.0, vMat.x) : 24.0) * vMat.x * (uRealistic > 0.5 ? 0.52 : 0.35) * shadow;
+      float spec = pow(max(dot(N, H), 1e-5), uRealistic > 0.5 ? mix(24.0, 64.0, specAmt) : 24.0) * specAmt * (uRealistic > 0.5 ? 0.52 : 0.35) * shadow;
 
       vec3 color = baseCol * (hemi + uSunColor * ndotl * shadow) + uSunColor * spec;
+      if (uRealistic > 0.5 && specAmt > 0.22) {
+        float f0 = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
+        vec3 ibl = sampleEnvIBL(reflect(-V, N), uSkyAmbient, uGroundAmbient, uSunColor, L, 1.0 - specAmt);
+        color += ibl * (f0 * f0 * f0) * specAmt * 0.45;
+      }
       if (vMat.y > 0.1) {
         color += vColor * vMat.y * mix(0.35, 1.85, uNightFactor);
       }
@@ -4246,6 +4314,8 @@ const AlpineShaders = (() => {
       if (uRealistic > 0.5) {
         float clearcoat = pow(max(dot(N, H), 1e-5), 140.0) * (0.25 + 0.75 * uPartSpec) * shadow;
         color += uSunColor * clearcoat * 0.55;
+        vec3 ibl = sampleEnvIBL(reflect(-V, N), uSkyAmbient, uGroundAmbient, uSunColor, L, 1.0 - uPartSpec);
+        color += ibl * (0.04 + 0.48 * fresnel) * (0.15 + 0.85 * uPartSpec);
         color = applyFogAAA(color, vWorldPos, uCamPos, uFogColor, uFogDensity, uSunDir, uSunColor);
         color = acesFilm(color * 1.10);
       } else {
@@ -4433,6 +4503,48 @@ const AlpineShaders = (() => {
     }
   `.trimStart();
 
+  // 10. LIGHTWEIGHT AAA POST-PROCESSING (Bloom on snow highlights, subtle vignette, high-speed radial blur)
+  const POST_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    uniform sampler2D uColorTex;
+    uniform vec2 uTexelSize;
+    uniform float uSpeedBlur;
+    out vec4 fragColor;
+    void main() {
+      vec3 base = texture(uColorTex, vUv).rgb;
+      vec2 toCenter = vUv - 0.5;
+      float r2 = dot(toCenter, toCenter);
+
+      // Subtle radial speed blur at high schuss speed (stronger near screen edges)
+      if (uSpeedBlur > 0.01) {
+        vec2 dir = toCenter * uSpeedBlur * 0.018 * smoothstep(0.04, 0.35, r2);
+        vec3 mb = base;
+        mb += texture(uColorTex, clamp(vUv - dir, vec2(0.001), vec2(0.999))).rgb;
+        mb += texture(uColorTex, clamp(vUv - dir * 2.0, vec2(0.001), vec2(0.999))).rgb;
+        mb += texture(uColorTex, clamp(vUv - dir * 3.0, vec2(0.001), vec2(0.999))).rgb;
+        base = mb * 0.25;
+      }
+
+      // Discreet 5-tap bloom on bright snow/sun highlights
+      vec2 off = uTexelSize * 3.5;
+      vec3 b0 = texture(uColorTex, clamp(vUv + vec2( off.x,  off.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 b1 = texture(uColorTex, clamp(vUv + vec2(-off.x,  off.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 b2 = texture(uColorTex, clamp(vUv + vec2( off.x, -off.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 b3 = texture(uColorTex, clamp(vUv + vec2(-off.x, -off.y), vec2(0.001), vec2(0.999))).rgb;
+      vec3 bloom = (
+        max(base - 0.78, 0.0) +
+        max(b0 - 0.78, 0.0) + max(b1 - 0.78, 0.0) +
+        max(b2 - 0.78, 0.0) + max(b3 - 0.78, 0.0)
+      ) * 0.20;
+      vec3 col = base + bloom * 0.32;
+
+      // Very light vignette
+      float vig = 1.0 - r2 * 0.22;
+      fragColor = vec4(col * vig, 1.0);
+    }
+  `.trimStart();
+
   function buildAllPrograms(gl) {
     return {
       stamp: createProgram(gl, STAMP_VS, STAMP_FS, 'stamp'),
@@ -4445,7 +4557,8 @@ const AlpineShaders = (() => {
       skier: createProgram(gl, SKIER_VS, SKIER_FS, 'skier'),
       particle: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'particle'),
       water: createProgram(gl, WATER_VS, WATER_FS, 'water'),
-      reproj: createProgram(gl, REPROJ_VS, REPROJ_FS, 'reproj')
+      reproj: createProgram(gl, REPROJ_VS, REPROJ_FS, 'reproj'),
+      post: createProgram(gl, REPROJ_VS, POST_FS, 'post')
     };
   }
 
@@ -5103,51 +5216,61 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 12 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    // 10 organic tiers of crossed radial pine branch planes (procedural alpha-cutout in PROP_FS) + dense inner bough core
     const tiers = [
-      { yBase: 1.2,  yTip: 4.2,  r: 2.95, segs: 16, droop: 0.65 },
-      { yBase: 2.1,  yTip: 5.1,  r: 2.70, segs: 16, droop: 0.58 },
-      { yBase: 3.0,  yTip: 6.0,  r: 2.42, segs: 15, droop: 0.52 },
-      { yBase: 3.9,  yTip: 6.9,  r: 2.14, segs: 14, droop: 0.46 },
-      { yBase: 4.8,  yTip: 7.7,  r: 1.86, segs: 14, droop: 0.40 },
-      { yBase: 5.7,  yTip: 8.5,  r: 1.58, segs: 12, droop: 0.35 },
-      { yBase: 6.6,  yTip: 9.3,  r: 1.30, segs: 12, droop: 0.30 },
-      { yBase: 7.5,  yTip: 10.0, r: 1.04, segs: 10, droop: 0.24 },
-      { yBase: 8.3,  yTip: 10.7, r: 0.80, segs: 10, droop: 0.19 },
-      { yBase: 9.1,  yTip: 11.4, r: 0.58, segs: 8,  droop: 0.14 },
-      { yBase: 9.9,  yTip: 12.0, r: 0.38, segs: 8,  droop: 0.09 },
-      { yBase: 10.6, yTip: 12.6, r: 0.22, segs: 6,  droop: 0.05 }
+      { yBase: 1.5,  yTip: 4.3,  r: 3.15, segs: 8, droop: 0.72 },
+      { yBase: 2.5,  yTip: 5.3,  r: 2.85, segs: 8, droop: 0.64 },
+      { yBase: 3.5,  yTip: 6.3,  r: 2.52, segs: 7, droop: 0.56 },
+      { yBase: 4.5,  yTip: 7.2,  r: 2.20, segs: 7, droop: 0.48 },
+      { yBase: 5.5,  yTip: 8.1,  r: 1.88, segs: 7, droop: 0.40 },
+      { yBase: 6.5,  yTip: 9.0,  r: 1.55, segs: 6, droop: 0.34 },
+      { yBase: 7.5,  yTip: 9.8,  r: 1.24, segs: 6, droop: 0.28 },
+      { yBase: 8.4,  yTip: 10.6, r: 0.94, segs: 5, droop: 0.22 },
+      { yBase: 9.3,  yTip: 11.4, r: 0.66, segs: 5, droop: 0.15 },
+      { yBase: 10.2, yTip: 12.2, r: 0.38, segs: 4, droop: 0.08 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tip = [0, tr.yTip, 0];
-      const under = [0, tr.yBase + 0.18, 0];
-      const lowRing = [], midRing = [], upperRing = [];
-      const tierCol = t >= 7 ? pineTip : pineMid;
-
-      for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
-        const jit = Math.sin(i * 2.7 + t * 1.9) * 0.10;
-        const sc = (i % 2 === 0) ? (1.14 + jit) : (0.72 + jit * 0.5);
-        const r = tr.r * sc;
-        const d = tr.droop * sc;
-        const x = Math.cos(a) * r;
-        const z = Math.sin(a) * r;
-        const y0 = tr.yBase - d;
-        lowRing.push([x, y0, z]);
-        const f1 = 0.36;
-        midRing.push([x * (1 - f1), y0 + (tr.yTip - y0) * f1, z * (1 - f1)]);
-        const f2 = 0.68;
-        upperRing.push([x * (1 - f2), y0 + (tr.yTip - y0) * f2 + 0.04, z * (1 - f2)]);
+      const tierCol = t >= 6 ? pineTip : pineMid;
+      // Small inner core cone for silhouette fullness
+      const coreR = tr.r * 0.38;
+      const tip = [0, tr.yTip - 0.3, 0];
+      for (let i = 0; i < 6; i++) {
+        const a0 = (i / 6) * Math.PI * 2 + t * 0.4;
+        const a1 = ((i + 1) / 6) * Math.PI * 2 + t * 0.4;
+        mb.addTriangle(
+          [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
+          [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
+          tip, pineDeep, 0.05, 0
+        );
       }
 
+      // Crossed organic branch planes (tagged with emissive = -1.0 for procedural needle alpha-cutout)
+      const tierFrac = t / (tiers.length - 1);
       for (let i = 0; i < tr.segs; i++) {
-        const j = (i + 1) % tr.segs;
-        mb.addTriangle(lowRing[i], lowRing[j], under, pineDeep, 0.05, 0);
-        mb.addQuad(lowRing[j], lowRing[i], midRing[i], midRing[j], tierCol, 0.09, 0);
-        mb.addQuad(midRing[j], midRing[i], upperRing[i], upperRing[j], snowRim, 0.22, 0);
-        mb.addTriangle(upperRing[j], upperRing[i], tip, snowCol, 0.30, 0);
+        const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
+        const jit = Math.sin(i * 3.1 + t * 2.3) * 0.12;
+        const rOut = tr.r * (1.0 + jit);
+        const cx = Math.cos(a), cz = Math.sin(a);
+        const px = -cz, pz = cx;
+        const hw = rOut * 0.56;
+        const yIn = tr.yBase + 0.45;
+        const yOut = tr.yBase - tr.droop;
+
+        // Horizontal-tilted bough card (collects snow on top)
+        const p0 = [cx * 0.12 - px * hw * 0.35, yIn, cz * 0.12 - pz * hw * 0.35];
+        const p1 = [cx * 0.12 + px * hw * 0.35, yIn, cz * 0.12 + pz * hw * 0.35];
+        const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
+        const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
+        mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
+
+        // Vertical-tilted cross card for 3D volume from side angles
+        const q0 = [cx * 0.12, yIn + hw * 0.25, cz * 0.12];
+        const q1 = [cx * 0.12, yIn - hw * 0.25, cz * 0.12];
+        const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
+        const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
+        mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
       }
     }
     return mb.toData();
@@ -11500,7 +11623,8 @@ const AlpineGame = (() => {
       skier: getUniforms(progs.skier, ['uModel', 'uViewProj', 'uLightViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uSkyAmbient', 'uGroundAmbient', 'uFogColor', 'uFogDensity', 'uShadowTexel', 'uShadowTaps', 'uShadowMap', 'uPartColor', 'uPartSpec', 'uRealistic']),
       particle: getUniforms(progs.particle, ['uViewProj', 'uCamPos', 'uSunColor', 'uSkyAmbient', 'uFogColor', 'uFogDensity']),
       water: getUniforms(progs.water, ['uViewProj', 'uCamPos', 'uSunDir', 'uSunColor', 'uZenithColor', 'uHorizonColor', 'uFogColor', 'uFogDensity', 'uTime', 'uRealistic']),
-      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj'])
+      reproj: getUniforms(progs.reproj, ['uColorTex', 'uDepthTex', 'uReprojMat', 'uDoReproj']),
+      post: getUniforms(progs.post, ['uColorTex', 'uTexelSize', 'uSpeedBlur'])
     };
 
     // 1. Shared CPU/GPU 256x256 R8 Noise Texture
@@ -11753,8 +11877,8 @@ const AlpineGame = (() => {
       fgPhase = 0;
     }
 
-    function drawReprojPass(doReproj) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    function drawReprojPass(doReproj, targetFbo = null) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
       gl.viewport(0, 0, cw, ch);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.ALWAYS);
@@ -11777,6 +11901,57 @@ const AlpineGame = (() => {
       gl.enable(gl.CULL_FACE);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    }
+
+    // Lightweight AAA Post-Processing FBO (allocated & used ONLY in Réaliste mode)
+    let postFbo = null, postColorTex = null, postDepthRb = null, postW = 0, postH = 0;
+    function ensurePostFbo(w, h) {
+      if (w === postW && h === postH && postFbo) return;
+      if (postColorTex) gl.deleteTexture(postColorTex);
+      if (postDepthRb) gl.deleteRenderbuffer(postDepthRb);
+      if (postFbo) gl.deleteFramebuffer(postFbo);
+
+      postColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, postColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+
+      postDepthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, postDepthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+
+      postFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, postFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, postColorTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, postDepthRb);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      postW = w; postH = h;
+    }
+
+    function drawPostPass(speedBlur) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, cw, ch);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.depthMask(false);
+      gl.useProgram(progs.post);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, postColorTex);
+      gl.uniform1i(U.post.uColorTex, 0);
+      gl.uniform2f(U.post.uTexelSize, 1.0 / cw, 1.0 / ch);
+      gl.uniform1f(U.post.uSpeedBlur, speedBlur);
+      gl.bindVertexArray(fgVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
     }
 
     // Toroidal Clear & Continuous Ski Stamping Helpers
@@ -15417,11 +15592,22 @@ const AlpineGame = (() => {
       const isOpenMtn = AlpineTerrain.getMap().openMountain;
       const fx = st.x + (isOpenMtn ? Math.sin(st.theta) * 14 : 0), fy = st.y, fz = st.z + (isOpenMtn ? -Math.cos(st.theta) * 14 : -16);
       const halfSpan = 42;
+      const shadowSz = (settings.gfxMode && q.shadowSize > 0) ? Math.max(q.shadowSize, 2048) : q.shadowSize;
       AlpineMath.mat4Ortho(lProjMat, -halfSpan, halfSpan, -halfSpan, halfSpan, 10, 260);
       AlpineMath.mat4LookAt(lViewMat, fx + sx * 120, fy + sy * 120, fz + sz * 120, fx, fy, fz, 0, 1, 0);
       AlpineMath.mat4Multiply(lVpMat, lProjMat, lViewMat);
+      if (settings.gfxMode && shadowSz > 0) {
+        const texStep = 2.0 / shadowSz;
+        lVpMat[12] = Math.round(lVpMat[12] / texStep) * texStep;
+        lVpMat[13] = Math.round(lVpMat[13] / texStep) * texStep;
+      }
 
       const activeShadowTaps = (settings.shadows && q.shadowTaps > 0) ? q.shadowTaps : 0;
+      let finalFbo = null;
+      if (settings.gfxMode) {
+        ensurePostFbo(cw, ch);
+        finalFbo = postFbo;
+      }
 
       if (!doReprojFrame) {
       const propRadius = qualityIdx === 3 ? Math.min(rd.radius, 340) : rd.radius;
@@ -15436,12 +15622,12 @@ const AlpineGame = (() => {
       );
 
       // ===== PASS 1: SHADOW MAP (Half-rate, closest-first culled!) =====
-      ensureShadowMap(q.shadowSize);
+      ensureShadowMap(shadowSz);
       if (activeShadowTaps > 0 && (frameCount % q.shadowSkip === 0 || frameCount < 4)) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-        gl.viewport(0, 0, q.shadowSize, q.shadowSize);
+        gl.viewport(0, 0, shadowSz, shadowSz);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST);
         gl.enable(gl.CULL_FACE);
@@ -15477,7 +15663,7 @@ const AlpineGame = (() => {
         ensureFgFbo(cw, ch);
         gl.bindFramebuffer(gl.FRAMEBUFFER, fgFbo);
       } else {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, finalFbo);
       }
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(liveTheme.fogCol[0], liveTheme.fogCol[1], liveTheme.fogCol[2], 1.0);
@@ -15513,7 +15699,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.terrain.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.terrain.uFogDensity, activeFog);
-      gl.uniform1f(U.terrain.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.terrain.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.terrain.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.terrain.uHeadlampOn, liveTheme.headlamp);
       gl.uniform3fv(U.terrain.uHeadlampPos, hlPos);
@@ -15550,7 +15736,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.prop.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.prop.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.prop.uFogDensity, activeFog);
-      gl.uniform1f(U.prop.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.prop.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.prop.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.prop.uNightFactor, liveTheme.night);
       gl.uniform1f(U.prop.uHeadlampOn, liveTheme.headlamp);
@@ -15621,12 +15807,12 @@ const AlpineGame = (() => {
           fgPrevVP.set(vpMat);
           fgHasPrev = true;
           fgPhase = 1;
-          drawReprojPass(false);
+          drawReprojPass(false, finalFbo);
         }
       } else {
         fgPhase = 0;
         AlpineMath.mat4Multiply(fgReprojMat, fgPrevVP, invVpMat);
-        drawReprojPass(true);
+        drawReprojPass(true, finalFbo);
       }
 
       // 2D. Sleek Articulated Skier (rendered fresh EVERY frame — 0 ghosting, 0 latency!)
@@ -15641,7 +15827,7 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.skier.uGroundAmbient, liveTheme.groundAmb);
       gl.uniform3fv(U.skier.uFogColor, liveTheme.fogCol);
       gl.uniform1f(U.skier.uFogDensity, activeFog);
-      gl.uniform1f(U.skier.uShadowTexel, 1.0 / q.shadowSize);
+      gl.uniform1f(U.skier.uShadowTexel, 1.0 / shadowSz);
       gl.uniform1i(U.skier.uShadowTaps, activeShadowTaps);
       gl.uniform1f(U.skier.uRealistic, settings.gfxMode ? 1.0 : 0.0);
       skierModel.render(gl, U.skier.uModel, U.skier.uPartColor, U.skier.uPartSpec, mode === 'play' && cameraMode === 1);
@@ -15677,6 +15863,11 @@ const AlpineGame = (() => {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
+      }
+
+      if (settings.gfxMode && finalFbo) {
+        const speedBlur = mode === 'play' ? AlpineMath.clamp((st.speedKmh - 55) / 65, 0, 1) * (st.tuck ? 1.0 : 0.65) : 0.0;
+        drawPostPass(speedBlur);
       }
 
       // Pseudos au-dessus des joueurs distants & bots IA
