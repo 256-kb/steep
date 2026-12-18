@@ -8252,10 +8252,20 @@ const AlpineTerrain = (() => {
     const lane = ((sAbs * 2 + Math.floor(sAbs * 0.5)) % 3) - 1;
     const sv = Math.sin(sAbs * 2.31) * 7.13;
     const hVar = 0.85 + 0.30 * (sv - Math.floor(sv));
-    const scale = (map.kick / 4.2) * hVar;
+    const hw = pisteHalfW();
+    const usableHalf = Math.min(hw, map.valleyHalf);
+    let scale = (map.kick / 4.2) * hVar;
+    if (map.valleyHalf < 36.0) {
+      const narrowT = AlpineMath.clamp((map.valleyHalf - 8.0) / 28.0, 0.0, 1.0);
+      const maxWidthFrac = 0.30 + 0.16 * narrowT;
+      const maxScale = Math.max(0.32, (usableHalf * 2.0 * maxWidthFrac) / 11.4);
+      const varNorm = (hVar - 0.85) / 0.30;
+      scale = Math.min(scale, maxScale * (0.88 + 0.12 * varNorm));
+    }
     const L = 14.0 * scale;
     const sp0 = pisteSplit(z0);
-    const maxSpread = Math.min(map.rampSpread * 0.70, pisteHalfW() * 0.42);
+    const safeHalf = Math.max(0.0, usableHalf - 5.7 * scale - 0.6);
+    const maxSpread = Math.min(map.rampSpread * 0.70, hw * 0.42, safeHalf);
     const br0 = sp0 > 4.0 ? (lane >= 0 ? sp0 : -sp0) : lane * maxSpread;
     const x0 = centerX(z0) + br0;
     const lookZ = 38.0;
@@ -8860,7 +8870,8 @@ const AlpineTerrain = (() => {
         const along = dx * r.ux + dz * r.uz;
         if (along < -8 || along > 72) continue;
         const perp = Math.abs(dx * -r.uz + dz * r.ux);
-        if (perp < 14.0) return true;
+        const clearW = Math.min(14.0, Math.max(8.5, r.WB + 5.5));
+        if (perp < clearW) return true;
       }
       return false;
     };
