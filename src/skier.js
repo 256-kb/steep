@@ -2057,8 +2057,11 @@ const AlpineSkier = (() => {
         anim.jumpTimer += dt;
         if (gt > 0) {
           activeAirClip = true;
-          const phase = Math.min(1, (state.grabAnimTime || 0) / 0.85);
-          evalClip(TRICK_CLIPS[gt - 1][gv], phase, poseBuf, 1.0, 1);
+          const tRaw = state.grabAnimTime || 0;
+          const phase = tRaw < 0.38
+            ? (tRaw / 0.38) * 0.48
+            : 0.48 + Math.sin((tRaw - 0.38) * 5.2) * 0.12 + Math.min(0.10, (tRaw - 0.38) * 0.12);
+          evalClip(TRICK_CLIPS[gt - 1][gv], AlpineMath.clamp(phase, 0, 0.82), poseBuf, 1.0, 1);
         } else {
           const jPhase = Math.min(1, anim.jumpTimer / 0.92);
           evalClip(JUMP_CLIPS[anim.jumpVar], jPhase, poseBuf, 1.0, 1);

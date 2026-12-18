@@ -887,6 +887,7 @@ const AlpineGame = (() => {
     }
 
     let toastTimer = 0;
+    let lastShownTrickKey = '';
     let nextCpIdx = 1;
     function showToast(msg, variant = '') {
       el.toast.textContent = msg;
@@ -3642,12 +3643,12 @@ const AlpineGame = (() => {
       if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
       let trickKey = 0;
-      if (keys.has('Digit1')) trickKey = 1;
-      else if (keys.has('Digit2')) trickKey = 2;
-      else if (keys.has('Digit3')) trickKey = 3;
-      else if (keys.has('Digit4')) trickKey = 4;
-      else if (keys.has('Digit5')) trickKey = 5;
-      else if (keys.has('Digit6')) trickKey = 6;
+      if (keys.has('Digit1') || keys.has('Numpad1')) trickKey = 1;
+      else if (keys.has('Digit2') || keys.has('Numpad2')) trickKey = 2;
+      else if (keys.has('Digit3') || keys.has('Numpad3')) trickKey = 3;
+      else if (keys.has('Digit4') || keys.has('Numpad4')) trickKey = 4;
+      else if (keys.has('Digit5') || keys.has('Numpad5')) trickKey = 5;
+      else if (keys.has('Digit6') || keys.has('Numpad6')) trickKey = 6;
 
       return {
         left:  keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
@@ -4007,6 +4008,21 @@ const AlpineGame = (() => {
         if (netTimer >= 0.066) { netTimer = 0; AlpineNet.sendState(pack(st)); }
       }
       if (remotes.size) updateRemotes(dt, performance.now());
+
+      // Live in-air trick HUD feedback (shows [1-6] trick name and variant 1/4..4/4)
+      if (mode === 'play' && !st.grounded && st.grabType >= 1 && st.grabType <= 6) {
+        const tk = `${st.grabType}_${st.grabVariant || 0}`;
+        if (tk !== lastShownTrickKey) {
+          lastShownTrickKey = tk;
+          const vIdx = (st.grabVariant || 0) % 4;
+          const tName = (AlpinePhysics.TRICK_NAMES && AlpinePhysics.TRICK_NAMES[st.grabType - 1])
+            ? AlpinePhysics.TRICK_NAMES[st.grabType - 1][vIdx]
+            : '';
+          if (tName) showToast(`[${st.grabType}] ${tName} (${vIdx + 1}/4)`);
+        }
+      } else if (lastShownTrickKey) {
+        lastShownTrickKey = '';
+      }
 
       // Skier matrices & 3D powder deformation stamping
       physics.getSkierWorldBasis(skierBasis);

@@ -2992,7 +2992,7 @@ body.touch-active .voice-btn {
           <span class="score-val num" id="hud-score">0 pts</span>
         </div>
         <div id="mouse-bar" class="mouse-bar hidden" aria-hidden="true"><span class="mouse-dot" id="mouse-dot"></span></div>
-        <span class="hud-hint" id="hud-hint">R Recentrer • M Souris • Entrée Chat • V Parler</span>
+        <span class="hud-hint" id="hud-hint">1–6 Figures (en l’air) • Shift/E Grab • F Tweak • A Redresser • R Recentrer • M Souris • V Parler</span>
       </div>
     </section>
 
@@ -8040,8 +8040,11 @@ const AlpineSkier = (() => {
         anim.jumpTimer += dt;
         if (gt > 0) {
           activeAirClip = true;
-          const phase = Math.min(1, (state.grabAnimTime || 0) / 0.85);
-          evalClip(TRICK_CLIPS[gt - 1][gv], phase, poseBuf, 1.0, 1);
+          const tRaw = state.grabAnimTime || 0;
+          const phase = tRaw < 0.38
+            ? (tRaw / 0.38) * 0.48
+            : 0.48 + Math.sin((tRaw - 0.38) * 5.2) * 0.12 + Math.min(0.10, (tRaw - 0.38) * 0.12);
+          evalClip(TRICK_CLIPS[gt - 1][gv], AlpineMath.clamp(phase, 0, 0.82), poseBuf, 1.0, 1);
         } else {
           const jPhase = Math.min(1, anim.jumpTimer / 0.92);
           evalClip(JUMP_CLIPS[anim.jumpVar], jPhase, poseBuf, 1.0, 1);
@@ -14136,6 +14139,7 @@ const AlpineGame = (() => {
     }
 
     let toastTimer = 0;
+    let lastShownTrickKey = '';
     let nextCpIdx = 1;
     function showToast(msg, variant = '') {
       el.toast.textContent = msg;
@@ -16891,12 +16895,12 @@ const AlpineGame = (() => {
       if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
       let trickKey = 0;
-      if (keys.has('Digit1')) trickKey = 1;
-      else if (keys.has('Digit2')) trickKey = 2;
-      else if (keys.has('Digit3')) trickKey = 3;
-      else if (keys.has('Digit4')) trickKey = 4;
-      else if (keys.has('Digit5')) trickKey = 5;
-      else if (keys.has('Digit6')) trickKey = 6;
+      if (keys.has('Digit1') || keys.has('Numpad1')) trickKey = 1;
+      else if (keys.has('Digit2') || keys.has('Numpad2')) trickKey = 2;
+      else if (keys.has('Digit3') || keys.has('Numpad3')) trickKey = 3;
+      else if (keys.has('Digit4') || keys.has('Numpad4')) trickKey = 4;
+      else if (keys.has('Digit5') || keys.has('Numpad5')) trickKey = 5;
+      else if (keys.has('Digit6') || keys.has('Numpad6')) trickKey = 6;
 
       return {
         left:  keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
@@ -17256,6 +17260,21 @@ const AlpineGame = (() => {
         if (netTimer >= 0.066) { netTimer = 0; AlpineNet.sendState(pack(st)); }
       }
       if (remotes.size) updateRemotes(dt, performance.now());
+
+      // Live in-air trick HUD feedback (shows [1-6] trick name and variant 1/4..4/4)
+      if (mode === 'play' && !st.grounded && st.grabType >= 1 && st.grabType <= 6) {
+        const tk = `${st.grabType}_${st.grabVariant || 0}`;
+        if (tk !== lastShownTrickKey) {
+          lastShownTrickKey = tk;
+          const vIdx = (st.grabVariant || 0) % 4;
+          const tName = (AlpinePhysics.TRICK_NAMES && AlpinePhysics.TRICK_NAMES[st.grabType - 1])
+            ? AlpinePhysics.TRICK_NAMES[st.grabType - 1][vIdx]
+            : '';
+          if (tName) showToast(`[${st.grabType}] ${tName} (${vIdx + 1}/4)`);
+        }
+      } else if (lastShownTrickKey) {
+        lastShownTrickKey = '';
+      }
 
       // Skier matrices & 3D powder deformation stamping
       physics.getSkierWorldBasis(skierBasis);
