@@ -647,18 +647,20 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 10 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    // 12 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
     const tiers = [
-      { yBase: 1.4,  yTip: 4.5,  r: 2.90, segs: 14, droop: 0.62 },
-      { yBase: 2.5,  yTip: 5.6,  r: 2.60, segs: 14, droop: 0.54 },
-      { yBase: 3.6,  yTip: 6.7,  r: 2.28, segs: 12, droop: 0.48 },
-      { yBase: 4.7,  yTip: 7.7,  r: 1.96, segs: 12, droop: 0.42 },
-      { yBase: 5.8,  yTip: 8.6,  r: 1.65, segs: 11, droop: 0.36 },
-      { yBase: 6.8,  yTip: 9.4,  r: 1.35, segs: 10, droop: 0.30 },
-      { yBase: 7.8,  yTip: 10.2, r: 1.05, segs: 9,  droop: 0.24 },
-      { yBase: 8.7,  yTip: 11.0, r: 0.78, segs: 8,  droop: 0.18 },
-      { yBase: 9.6,  yTip: 11.7, r: 0.52, segs: 7,  droop: 0.12 },
-      { yBase: 10.4, yTip: 12.4, r: 0.28, segs: 6,  droop: 0.06 }
+      { yBase: 1.2,  yTip: 4.2,  r: 2.95, segs: 16, droop: 0.65 },
+      { yBase: 2.1,  yTip: 5.1,  r: 2.70, segs: 16, droop: 0.58 },
+      { yBase: 3.0,  yTip: 6.0,  r: 2.42, segs: 15, droop: 0.52 },
+      { yBase: 3.9,  yTip: 6.9,  r: 2.14, segs: 14, droop: 0.46 },
+      { yBase: 4.8,  yTip: 7.7,  r: 1.86, segs: 14, droop: 0.40 },
+      { yBase: 5.7,  yTip: 8.5,  r: 1.58, segs: 12, droop: 0.35 },
+      { yBase: 6.6,  yTip: 9.3,  r: 1.30, segs: 12, droop: 0.30 },
+      { yBase: 7.5,  yTip: 10.0, r: 1.04, segs: 10, droop: 0.24 },
+      { yBase: 8.3,  yTip: 10.7, r: 0.80, segs: 10, droop: 0.19 },
+      { yBase: 9.1,  yTip: 11.4, r: 0.58, segs: 8,  droop: 0.14 },
+      { yBase: 9.9,  yTip: 12.0, r: 0.38, segs: 8,  droop: 0.09 },
+      { yBase: 10.6, yTip: 12.6, r: 0.22, segs: 6,  droop: 0.05 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
@@ -666,7 +668,7 @@ const AlpineMeshes = (() => {
       const tip = [0, tr.yTip, 0];
       const under = [0, tr.yBase + 0.18, 0];
       const lowRing = [], midRing = [], upperRing = [];
-      const tierCol = t >= 6 ? pineTip : pineMid;
+      const tierCol = t >= 7 ? pineTip : pineMid;
 
       for (let i = 0; i < tr.segs; i++) {
         const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
@@ -726,8 +728,8 @@ const AlpineMeshes = (() => {
       return idx;
     }
 
-    // 2 subdivisions -> 320 fractured facets
-    for (let sub = 0; sub < 2; sub++) {
+    // 3 subdivisions -> 1,280 fractured facets per boulder
+    for (let sub = 0; sub < 3; sub++) {
       const next = [];
       for (const [a, b, c] of faces) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);

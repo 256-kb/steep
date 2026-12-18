@@ -68,7 +68,7 @@ const AlpineShaders = (() => {
       float sp = corridorSplit(xz.y);
       float d = min(abs(xz.x - (cx - sp)), abs(xz.x - (cx + sp)));
       float hw = clamp(uMapA.y * 0.30, 8.0, 16.0);
-      return 1.0 - smoothstep(hw * 0.75, hw + 2.5, d);
+      return 1.0 - smoothstep(hw * 0.56, hw * 0.90, d);
     }
 
     float openPisteMask(vec2 xz) {
@@ -81,7 +81,7 @@ const AlpineShaders = (() => {
       float d2 = abs(atan(sin(ang - 1.5708), cos(ang - 1.5708))) * r;
       float d3 = abs(atan(sin(ang - 3.14159), cos(ang - 3.14159))) * r;
       float dMin = min(min(d0, d1), min(d2, d3));
-      return (1.0 - smoothstep(9.5, 16.5, dMin)) * smoothstep(24.0, 52.0, r);
+      return (1.0 - smoothstep(8.0, 13.0, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
     float mountainHeight(vec2 xz, float lodDist) {
@@ -551,7 +551,7 @@ const AlpineShaders = (() => {
       vec3 rockCol = vec3(0.30, 0.32, 0.36);
       vec3 rockBump = vec3(0.0);
       if (steep > 0.075 && vPisteMask < 0.95) {
-        float rockDetFade = 1.0 - smoothstep(90.0, 520.0, distCam);
+        float rockDetFade = 1.0 - smoothstep(uRealistic > 0.5 ? 240.0 : 90.0, uRealistic > 0.5 ? 1800.0 : 520.0, distCam);
         float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
         float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
         rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
@@ -568,16 +568,24 @@ const AlpineShaders = (() => {
             float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
             rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
           }
-          rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+          float bumpScale = uRealistic > 0.5 ? 0.68 : 0.42;
+          rockBump = vec3((rockGrain - 0.5) * bumpScale, (strata - 0.5) * (bumpScale * 0.78), (crack - 0.5) * bumpScale) * rockMask * rockDetFade;
         }
       }
 
-      float cordWave = (distCam < 34.0 && vPisteMask > 0.05) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask : 0.0;
-      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? (snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.16 * (1.0 - vPisteMask * 0.8) * detailFade : 0.0;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.6) * detailFade + rockBump);
+      float groomed = smoothstep(0.32, 0.72, vPisteMask);
+      float offPiste = 1.0 - groomed;
+      float cordWave = (distCam < 34.0 && groomed > 0.01) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.075 * (1.0 - smoothstep(10.0, 34.0, distCam)) * groomed : 0.0;
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? ((snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.28 + (n1 - 0.5) * 0.18) * offPiste * detailFade : 0.0;
+      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (snoise(uv * 0.032) - 0.5) * 0.28 * (1.0 - smoothstep(450.0, 2600.0, distCam)) : 0.0;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi + mtnRelief, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.7 + mtnRelief * 0.8) * max(detailFade, uRealistic > 0.5 ? 0.65 : 0.0) + rockBump);
 
-      vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
-      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
+      vec3 powderCol = mix(vec3(0.87, 0.92, 0.98), vec3(0.97, 0.99, 1.0), n2 * 0.5 + 0.5);
+      if (uRealistic > 0.5 && offPiste > 0.05) {
+        // Deep untouched forest/off-piste powder shading (never looks groomed under trees)
+        powderCol = mix(powderCol, vec3(0.80, 0.87, 0.95), offPiste * (1.0 - n1) * 0.28);
+      }
+      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), groomed * 0.55);
       if (dCenter > 0.004) {
         vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
         powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));

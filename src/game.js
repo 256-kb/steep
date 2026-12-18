@@ -179,7 +179,9 @@ const AlpineGame = (() => {
 
     // 4. Follower Terrain Grid + Props + Skier + Particles
     const terrainGrid = AlpineTerrain.createFollowerGrid(gl);
+    const terrainGridAAA = AlpineTerrain.createFollowerGridAAA(gl);
     const distantGrid = AlpineTerrain.createDistantGrid(gl);
+    const distantGridAAA = AlpineTerrain.createDistantGridAAA(gl);
     const skierModel = AlpineSkier.buildHierarchy(gl);
     skierModel.setAppearance(AlpineShop.getAppearance());
 
@@ -4143,17 +4145,20 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
       gl.uniform1f(U.terrain.uRealistic, realisticVal);
 
+      const tGrid = settings.gfxMode ? terrainGridAAA : terrainGrid;
       gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
-      gl.bindVertexArray(terrainGrid.vao);
-      gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.55 km -> 8.55 km!) — skipped in Turbo
+      gl.bindVertexArray(tGrid.vao);
+      gl.drawElements(gl.TRIANGLES, tGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      // Distant Horizons 3D outer mountain range (1.40 km -> 8.40 km!) — skipped in Turbo
       if (qualityIdx !== 3) {
+        const dGrid = settings.gfxMode ? distantGridAAA : distantGrid;
+        const dStep = dGrid.step || 120;
         gl.uniform1f(U.terrain.uDistantSkirt, 1.0);
-        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / dStep) * dStep, Math.round(st.z / dStep) * dStep);
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1.5, 3.0);
-        gl.bindVertexArray(distantGrid.vao);
-        gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+        gl.bindVertexArray(dGrid.vao);
+        gl.drawElements(gl.TRIANGLES, dGrid.indexCount, gl.UNSIGNED_SHORT, 0);
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.bindVertexArray(null);

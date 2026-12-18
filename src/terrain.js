@@ -480,6 +480,98 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: idxArr.length };
   }
 
+  // High-poly AAA Follower Grid (205x205 = 42,025 verts, ~4x more 3D terrain polygons)
+  function createFollowerGridAAA(gl) {
+    const N = 205;
+    const halfIdx = (N - 1) / 2; // 102
+    const fineHalf = 28;
+    const coords = new Float32Array(N);
+    coords[halfIdx] = 0;
+    let pos = 0;
+    for (let k = 1; k <= halfIdx; k++) {
+      let step = FINE_STEP;
+      if (k > fineHalf) {
+        const m = k - fineHalf; // 1..74
+        step = FINE_STEP + 0.0124 * m * m;
+      }
+      pos += step;
+      coords[halfIdx + k] = pos;
+      coords[halfIdx - k] = -pos;
+    }
+    const verts = new Float32Array(N * N * 2);
+    let vi = 0;
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        verts[vi++] = coords[c];
+        verts[vi++] = z;
+      }
+    }
+    const indices = new Uint16Array((N - 1) * (N - 1) * 6);
+    let ii = 0;
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+        indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
+      }
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+    return { vao, indexCount: indices.length };
+  }
+
+  // High-poly World-Locked AAA Distant Mountains (121x121 uniform 140m step -> ZERO mountain swimming!)
+  function createDistantGridAAA(gl) {
+    const N = 121;
+    const half = (N - 1) / 2; // 60
+    const STEP = 140.0;
+    const coords = new Float32Array(N);
+    for (let k = 0; k < N; k++) coords[k] = (k - half) * STEP;
+    const verts = new Float32Array(N * N * 2);
+    let vi = 0;
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        verts[vi++] = coords[c];
+        verts[vi++] = z;
+      }
+    }
+    const indices = [];
+    const innerHole = 1400.0;
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const cx = (coords[c] + coords[c + 1]) * 0.5;
+        const cz = (coords[r] + coords[r + 1]) * 0.5;
+        if (Math.abs(cx) < innerHole && Math.abs(cz) < innerHole) continue;
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices.push(a, d, b, b, d, e);
+      }
+    }
+    const idxArr = new Uint16Array(indices);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+    return { vao, indexCount: idxArr.length, step: STEP };
+  }
+
   // Deterministic cell cache for trees, rocks, and chalets along the infinite descent
   const cellCache = new Map();
 
@@ -931,7 +1023,9 @@ const AlpineTerrain = (() => {
     getSample,
     getAltitudeMeters,
     createFollowerGrid,
+    createFollowerGridAAA,
     createDistantGrid,
+    createDistantGridAAA,
     gatherCells
   };
 })();

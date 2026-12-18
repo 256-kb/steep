@@ -3406,7 +3406,7 @@ const AlpineShaders = (() => {
       float sp = corridorSplit(xz.y);
       float d = min(abs(xz.x - (cx - sp)), abs(xz.x - (cx + sp)));
       float hw = clamp(uMapA.y * 0.30, 8.0, 16.0);
-      return 1.0 - smoothstep(hw * 0.75, hw + 2.5, d);
+      return 1.0 - smoothstep(hw * 0.56, hw * 0.90, d);
     }
 
     float openPisteMask(vec2 xz) {
@@ -3419,7 +3419,7 @@ const AlpineShaders = (() => {
       float d2 = abs(atan(sin(ang - 1.5708), cos(ang - 1.5708))) * r;
       float d3 = abs(atan(sin(ang - 3.14159), cos(ang - 3.14159))) * r;
       float dMin = min(min(d0, d1), min(d2, d3));
-      return (1.0 - smoothstep(9.5, 16.5, dMin)) * smoothstep(24.0, 52.0, r);
+      return (1.0 - smoothstep(8.0, 13.0, dMin)) * smoothstep(24.0, 52.0, r);
     }
 
     float mountainHeight(vec2 xz, float lodDist) {
@@ -3889,7 +3889,7 @@ const AlpineShaders = (() => {
       vec3 rockCol = vec3(0.30, 0.32, 0.36);
       vec3 rockBump = vec3(0.0);
       if (steep > 0.075 && vPisteMask < 0.95) {
-        float rockDetFade = 1.0 - smoothstep(90.0, 520.0, distCam);
+        float rockDetFade = 1.0 - smoothstep(uRealistic > 0.5 ? 240.0 : 90.0, uRealistic > 0.5 ? 1800.0 : 520.0, distCam);
         float macroRock = snoise(uv * 0.018 + vec2(1.3, -2.1));
         float strata = sin(vWorldPos.y * 0.36 + macroRock * 5.2) * 0.5 + 0.5;
         rockMask = smoothstep(0.11, 0.25, steep + (macroRock - 0.5) * 0.08 + (strata - 0.5) * 0.04) * (1.0 - vPisteMask * 0.96);
@@ -3906,16 +3906,24 @@ const AlpineShaders = (() => {
             float greenPatch = smoothstep(0.52, 0.80, snoise(uv * 0.038 + vec2(3.1, -2.4))) * smoothstep(0.36, 0.13, steep);
             rockCol = mix(rockCol, vec3(0.13, 0.24, 0.15), greenPatch * 0.55);
           }
-          rockBump = vec3((rockGrain - 0.5) * 0.42, (strata - 0.5) * 0.32, (crack - 0.5) * 0.42) * rockMask * rockDetFade;
+          float bumpScale = uRealistic > 0.5 ? 0.68 : 0.42;
+          rockBump = vec3((rockGrain - 0.5) * bumpScale, (strata - 0.5) * (bumpScale * 0.78), (crack - 0.5) * bumpScale) * rockMask * rockDetFade;
         }
       }
 
-      float cordWave = (distCam < 34.0 && vPisteMask > 0.05) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.065 * (1.0 - smoothstep(10.0, 34.0, distCam)) * vPisteMask : 0.0;
-      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? (snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.16 * (1.0 - vPisteMask * 0.8) * detailFade : 0.0;
-      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.6) * detailFade + rockBump);
+      float groomed = smoothstep(0.32, 0.72, vPisteMask);
+      float offPiste = 1.0 - groomed;
+      float cordWave = (distCam < 34.0 && groomed > 0.01) ? sin(uv.x * 11.5 + uv.y * 1.4) * 0.075 * (1.0 - smoothstep(10.0, 34.0, distCam)) * groomed : 0.0;
+      float sastrugi = (uRealistic > 0.5 && detailFade > 0.02) ? ((snoise(vec2(uv.x * 0.42 + n1 * 0.9, uv.y * 0.14)) - 0.5) * 0.28 + (n1 - 0.5) * 0.18) * offPiste * detailFade : 0.0;
+      float mtnRelief = (uRealistic > 0.5 && distCam > 40.0) ? (snoise(uv * 0.032) - 0.5) * 0.28 * (1.0 - smoothstep(450.0, 2600.0, distCam)) : 0.0;
+      vec3 snowDetailN = normalize(N + troughTilt * 0.85 + vec3((n1 - 0.5) * 0.10 + cordWave + sastrugi + mtnRelief, 0.0, (n2 - 0.5) * 0.10 + sastrugi * 0.7 + mtnRelief * 0.8) * max(detailFade, uRealistic > 0.5 ? 0.65 : 0.0) + rockBump);
 
-      vec3 powderCol = mix(vec3(0.90, 0.94, 0.99), vec3(0.98, 0.99, 1.0), n2 * 0.5 + 0.5);
-      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), vPisteMask * 0.55);
+      vec3 powderCol = mix(vec3(0.87, 0.92, 0.98), vec3(0.97, 0.99, 1.0), n2 * 0.5 + 0.5);
+      if (uRealistic > 0.5 && offPiste > 0.05) {
+        // Deep untouched forest/off-piste powder shading (never looks groomed under trees)
+        powderCol = mix(powderCol, vec3(0.80, 0.87, 0.95), offPiste * (1.0 - n1) * 0.28);
+      }
+      powderCol = mix(powderCol, vec3(0.99, 0.995, 1.0), groomed * 0.55);
       if (dCenter > 0.004) {
         vec3 compressedTint = mix(vec3(0.72, 0.83, 0.96), uSkyAmbient * 1.15 + vec3(0.32), 0.35);
         powderCol = mix(powderCol, compressedTint, clamp(dCenter * 0.85, 0.0, 0.75));
@@ -5095,18 +5103,20 @@ const AlpineMeshes = (() => {
       mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
     }
 
-    // 10 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
+    // 12 lush multi-layered alpine spruce bough tiers with drooping tips & sculpted snow pillows
     const tiers = [
-      { yBase: 1.4,  yTip: 4.5,  r: 2.90, segs: 14, droop: 0.62 },
-      { yBase: 2.5,  yTip: 5.6,  r: 2.60, segs: 14, droop: 0.54 },
-      { yBase: 3.6,  yTip: 6.7,  r: 2.28, segs: 12, droop: 0.48 },
-      { yBase: 4.7,  yTip: 7.7,  r: 1.96, segs: 12, droop: 0.42 },
-      { yBase: 5.8,  yTip: 8.6,  r: 1.65, segs: 11, droop: 0.36 },
-      { yBase: 6.8,  yTip: 9.4,  r: 1.35, segs: 10, droop: 0.30 },
-      { yBase: 7.8,  yTip: 10.2, r: 1.05, segs: 9,  droop: 0.24 },
-      { yBase: 8.7,  yTip: 11.0, r: 0.78, segs: 8,  droop: 0.18 },
-      { yBase: 9.6,  yTip: 11.7, r: 0.52, segs: 7,  droop: 0.12 },
-      { yBase: 10.4, yTip: 12.4, r: 0.28, segs: 6,  droop: 0.06 }
+      { yBase: 1.2,  yTip: 4.2,  r: 2.95, segs: 16, droop: 0.65 },
+      { yBase: 2.1,  yTip: 5.1,  r: 2.70, segs: 16, droop: 0.58 },
+      { yBase: 3.0,  yTip: 6.0,  r: 2.42, segs: 15, droop: 0.52 },
+      { yBase: 3.9,  yTip: 6.9,  r: 2.14, segs: 14, droop: 0.46 },
+      { yBase: 4.8,  yTip: 7.7,  r: 1.86, segs: 14, droop: 0.40 },
+      { yBase: 5.7,  yTip: 8.5,  r: 1.58, segs: 12, droop: 0.35 },
+      { yBase: 6.6,  yTip: 9.3,  r: 1.30, segs: 12, droop: 0.30 },
+      { yBase: 7.5,  yTip: 10.0, r: 1.04, segs: 10, droop: 0.24 },
+      { yBase: 8.3,  yTip: 10.7, r: 0.80, segs: 10, droop: 0.19 },
+      { yBase: 9.1,  yTip: 11.4, r: 0.58, segs: 8,  droop: 0.14 },
+      { yBase: 9.9,  yTip: 12.0, r: 0.38, segs: 8,  droop: 0.09 },
+      { yBase: 10.6, yTip: 12.6, r: 0.22, segs: 6,  droop: 0.05 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
@@ -5114,7 +5124,7 @@ const AlpineMeshes = (() => {
       const tip = [0, tr.yTip, 0];
       const under = [0, tr.yBase + 0.18, 0];
       const lowRing = [], midRing = [], upperRing = [];
-      const tierCol = t >= 6 ? pineTip : pineMid;
+      const tierCol = t >= 7 ? pineTip : pineMid;
 
       for (let i = 0; i < tr.segs; i++) {
         const a = (i / tr.segs) * Math.PI * 2 + t * 0.53;
@@ -5174,8 +5184,8 @@ const AlpineMeshes = (() => {
       return idx;
     }
 
-    // 2 subdivisions -> 320 fractured facets
-    for (let sub = 0; sub < 2; sub++) {
+    // 3 subdivisions -> 1,280 fractured facets per boulder
+    for (let sub = 0; sub < 3; sub++) {
       const next = [];
       for (const [a, b, c] of faces) {
         const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
@@ -7638,6 +7648,98 @@ const AlpineTerrain = (() => {
     return { vao, indexCount: idxArr.length };
   }
 
+  // High-poly AAA Follower Grid (205x205 = 42,025 verts, ~4x more 3D terrain polygons)
+  function createFollowerGridAAA(gl) {
+    const N = 205;
+    const halfIdx = (N - 1) / 2; // 102
+    const fineHalf = 28;
+    const coords = new Float32Array(N);
+    coords[halfIdx] = 0;
+    let pos = 0;
+    for (let k = 1; k <= halfIdx; k++) {
+      let step = FINE_STEP;
+      if (k > fineHalf) {
+        const m = k - fineHalf; // 1..74
+        step = FINE_STEP + 0.0124 * m * m;
+      }
+      pos += step;
+      coords[halfIdx + k] = pos;
+      coords[halfIdx - k] = -pos;
+    }
+    const verts = new Float32Array(N * N * 2);
+    let vi = 0;
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        verts[vi++] = coords[c];
+        verts[vi++] = z;
+      }
+    }
+    const indices = new Uint16Array((N - 1) * (N - 1) * 6);
+    let ii = 0;
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+        indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
+      }
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+    return { vao, indexCount: indices.length };
+  }
+
+  // High-poly World-Locked AAA Distant Mountains (121x121 uniform 140m step -> ZERO mountain swimming!)
+  function createDistantGridAAA(gl) {
+    const N = 121;
+    const half = (N - 1) / 2; // 60
+    const STEP = 140.0;
+    const coords = new Float32Array(N);
+    for (let k = 0; k < N; k++) coords[k] = (k - half) * STEP;
+    const verts = new Float32Array(N * N * 2);
+    let vi = 0;
+    for (let r = 0; r < N; r++) {
+      const z = coords[r];
+      for (let c = 0; c < N; c++) {
+        verts[vi++] = coords[c];
+        verts[vi++] = z;
+      }
+    }
+    const indices = [];
+    const innerHole = 1400.0;
+    for (let r = 0; r < N - 1; r++) {
+      for (let c = 0; c < N - 1; c++) {
+        const cx = (coords[c] + coords[c + 1]) * 0.5;
+        const cz = (coords[r] + coords[r + 1]) * 0.5;
+        if (Math.abs(cx) < innerHole && Math.abs(cz) < innerHole) continue;
+        const a = r * N + c, b = a + 1, d = a + N, e = d + 1;
+        indices.push(a, d, b, b, d, e);
+      }
+    }
+    const idxArr = new Uint16Array(indices);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.bindVertexArray(null);
+    return { vao, indexCount: idxArr.length, step: STEP };
+  }
+
   // Deterministic cell cache for trees, rocks, and chalets along the infinite descent
   const cellCache = new Map();
 
@@ -8089,7 +8191,9 @@ const AlpineTerrain = (() => {
     getSample,
     getAltitudeMeters,
     createFollowerGrid,
+    createFollowerGridAAA,
     createDistantGrid,
+    createDistantGridAAA,
     gatherCells
   };
 })();
@@ -11450,7 +11554,9 @@ const AlpineGame = (() => {
 
     // 4. Follower Terrain Grid + Props + Skier + Particles
     const terrainGrid = AlpineTerrain.createFollowerGrid(gl);
+    const terrainGridAAA = AlpineTerrain.createFollowerGridAAA(gl);
     const distantGrid = AlpineTerrain.createDistantGrid(gl);
+    const distantGridAAA = AlpineTerrain.createDistantGridAAA(gl);
     const skierModel = AlpineSkier.buildHierarchy(gl);
     skierModel.setAppearance(AlpineShop.getAppearance());
 
@@ -15414,17 +15520,20 @@ const AlpineGame = (() => {
       gl.uniform3fv(U.terrain.uHeadlampDir, hlDir);
       gl.uniform1f(U.terrain.uRealistic, realisticVal);
 
+      const tGrid = settings.gfxMode ? terrainGridAAA : terrainGrid;
       gl.uniform1f(U.terrain.uDistantSkirt, 0.0);
-      gl.bindVertexArray(terrainGrid.vao);
-      gl.drawElements(gl.TRIANGLES, terrainGrid.indexCount, gl.UNSIGNED_SHORT, 0);
-      // Distant Horizons 3D outer mountain range (1.55 km -> 8.55 km!) — skipped in Turbo
+      gl.bindVertexArray(tGrid.vao);
+      gl.drawElements(gl.TRIANGLES, tGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+      // Distant Horizons 3D outer mountain range (1.40 km -> 8.40 km!) — skipped in Turbo
       if (qualityIdx !== 3) {
+        const dGrid = settings.gfxMode ? distantGridAAA : distantGrid;
+        const dStep = dGrid.step || 120;
         gl.uniform1f(U.terrain.uDistantSkirt, 1.0);
-        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / 120) * 120, Math.round(st.z / 120) * 120);
+        gl.uniform2f(U.terrain.uAnchorXZ, Math.round(st.x / dStep) * dStep, Math.round(st.z / dStep) * dStep);
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1.5, 3.0);
-        gl.bindVertexArray(distantGrid.vao);
-        gl.drawElements(gl.TRIANGLES, distantGrid.indexCount, gl.UNSIGNED_SHORT, 0);
+        gl.bindVertexArray(dGrid.vao);
+        gl.drawElements(gl.TRIANGLES, dGrid.indexCount, gl.UNSIGNED_SHORT, 0);
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.bindVertexArray(null);
