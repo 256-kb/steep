@@ -1175,7 +1175,7 @@ const AlpineGame = (() => {
             svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.1 8.4 22 9.4 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.4 8.9 8.4"/></svg>'
           }
         };
-        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic', 'secret'];
         shopEl.body.innerHTML = `
           <div class="cases-grid">
             ${AlpineShop.CASES.map(cs => {
@@ -1197,7 +1197,7 @@ const AlpineGame = (() => {
               </div>`;
             }).join('')}
           </div>
-          <div class="cases-foot">34 équipements 3D (Skis, Snowboards & Tenues) · Les doublons sont remboursés en points.</div>
+          <div class="cases-foot">${AlpineShop.DROP_POOL.length} équipements 3D (Skis, Snowboards & Tenues) · Les doublons sont remboursés en points.</div>
         `;
         shopEl.body.querySelectorAll('[data-case]').forEach(btn => {
           btn.addEventListener('click', () => startCaseSpin(btn.dataset.case));

@@ -305,6 +305,11 @@ const AlpineSkier = (() => {
         { z:  1.06, y: 0.130, w: 0.048 }, { z:  0.80, y: 0.036, w: 0.078 }, { z:  0.40, y: 0.022, w: 0.072 },
         { z:  0.00, y: 0.020, w: 0.066 }, { z: -0.60, y: 0.022, w: 0.084 }, { z: -0.92, y: 0.068, w: 0.070 },
         { z: -1.20, y: 0.180, w: 0.032 }
+      ],
+      celestial: [
+        { z:  1.10, y: 0.145, w: 0.052 }, { z:  0.82, y: 0.038, w: 0.082 }, { z:  0.42, y: 0.022, w: 0.074 },
+        { z:  0.00, y: 0.020, w: 0.068 }, { z: -0.60, y: 0.022, w: 0.088 }, { z: -0.94, y: 0.072, w: 0.076 },
+        { z: -1.24, y: 0.195, w: 0.036 }
       ]
     };
     return makeSculptedPlank(profiles[shape] || profiles.classic, shape === 'fat' ? 0.026 : 0.022);
@@ -374,6 +379,18 @@ const AlpineSkier = (() => {
         makeBevelBox(0, 0.038, -0.78, 0.095, 0.022, 0.24, 0.006, glow)
       ]);
     }
+    if (shape === 'celestial') {
+      const glow = [1.55, 1.55, 1.55];
+      return mergeMeshes([
+        ...baseBinding,
+        makeBevelBox(-0.078, 0.038, -0.04, 0.016, 0.022, 1.66, 0.005, glow),
+        makeBevelBox( 0.078, 0.038, -0.04, 0.016, 0.022, 1.66, 0.005, glow),
+        rotMeshZ(makeBevelBox(-0.098, 0.068, 0.56, 0.014, 0.11, 0.46, 0.005, glow), 0.52),
+        rotMeshZ(makeBevelBox( 0.098, 0.068, 0.56, 0.014, 0.11, 0.46, 0.005, glow), -0.52),
+        makeDomeMesh(0.038, 0.024, 0.075, 0.046, 6, 8, glow),
+        makeBevelBox(0, 0.044, -0.82, 0.105, 0.024, 0.28, 0.006, glow)
+      ]);
+    }
     return mergeMeshes([
       ...baseBinding,
       makeBevelBox(0, 0.025, -0.68, 0.094, 0.008, 0.22, 0.004, W)
@@ -421,6 +438,11 @@ const AlpineSkier = (() => {
         { z:  0.88, y: 0.125, w: 0.110 }, { z:  0.66, y: 0.038, w: 0.160 }, { z:  0.36, y: 0.020, w: 0.148 },
         { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.42, y: 0.020, w: 0.154 }, { z: -0.74, y: 0.052, w: 0.158 },
         { z: -0.94, y: 0.150, w: 0.095 }
+      ],
+      celestial: [
+        { z:  0.90, y: 0.140, w: 0.114 }, { z:  0.68, y: 0.040, w: 0.166 }, { z:  0.36, y: 0.020, w: 0.152 },
+        { z:  0.00, y: 0.018, w: 0.140 }, { z: -0.42, y: 0.020, w: 0.158 }, { z: -0.74, y: 0.056, w: 0.164 },
+        { z: -0.96, y: 0.165, w: 0.098 }
       ]
     };
     return makeSculptedPlank(profiles[shape] || profiles.twin, 0.022);
@@ -484,6 +506,19 @@ const AlpineSkier = (() => {
         makeBevelBox( 0.142, 0.032, -0.02, 0.018, 0.020, 1.38, 0.005, glow),
         makeBevelBox(0, 0.038, -0.64, 0.16, 0.024, 0.20, 0.006, glow),
         makeBevelBox(0, 0.038,  0.60, 0.16, 0.024, 0.20, 0.006, glow)
+      ]);
+    }
+    if (shape === 'celestial') {
+      const glow = [1.55, 1.55, 1.55];
+      return mergeMeshes([
+        ...bindings,
+        makeBevelBox(-0.148, 0.035, -0.02, 0.018, 0.022, 1.44, 0.005, glow),
+        makeBevelBox( 0.148, 0.035, -0.02, 0.018, 0.022, 1.44, 0.005, glow),
+        rotMeshZ(makeBevelBox(-0.172, 0.062, 0.46, 0.016, 0.115, 0.44, 0.005, glow), 0.50),
+        rotMeshZ(makeBevelBox( 0.172, 0.062, 0.46, 0.016, 0.115, 0.44, 0.005, glow), -0.50),
+        makeDomeMesh(0.055, 0.026, 0.09, 0.042, 6, 8, glow),
+        makeBevelBox(0, 0.042, -0.68, 0.175, 0.024, 0.22, 0.006, glow),
+        makeBevelBox(0, 0.042,  0.64, 0.175, 0.024, 0.22, 0.006, glow)
       ]);
     }
     return mergeMeshes([
@@ -924,6 +959,24 @@ const AlpineSkier = (() => {
       translateMesh(rotMeshZ(makeLimbMesh(0.040, 0.030, 0.040, 0.030, -0.01, 0.01, 10, goldT), 0.52), -0.20, 0.48, 0.17)
     ]), [0.14, 0.15, 0.18], 0.45);
 
+    // 11. Celestial / Secret (floating halo + prism visor + 6 sculpted energy wing-blades)
+    const accCelestialHead = createNode('accCelestialHead', mergeMeshes([
+      translateMesh(makeTorus(0.175, 0.016, 22, 10, [1.4, 1.4, 1.4]), 0, 0.34, 0), // floating halo
+      makeBevelBox(0, 0.132, -0.135, 0.23, 0.048, 0.055, 0.014, cyanGlow),
+      translateMesh(rotMeshZ(makeCone(0.022, 0.018, 0, 0.13, 8, goldT), 0.45), -0.135, 0.18, -0.02),
+      translateMesh(rotMeshZ(makeCone(0.022, 0.018, 0, 0.13, 8, goldT), -0.45), 0.135, 0.18, -0.02)
+    ]), [0.22, 0.92, 0.98], 0.98);
+    const wingParts = [
+      makeDomeMesh(0.065, 0.095, 0.055, 0.34, 8, 12, [1.4, 1.4, 1.4]),
+      makeBevelBox(0, 0.32, 0.15, 0.16, 0.34, 0.06, 0.018, goldT)
+    ];
+    for (let s = -1; s <= 1; s += 2) {
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.045, 0.56, 0.028, 0.010, [1.4, 1.4, 1.4]), s * 0.72), s * 0.30, 0.46, 0.18));
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.040, 0.46, 0.024, 0.008, goldT), s * 1.02), s * 0.36, 0.35, 0.19));
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.034, 0.36, 0.022, 0.008, [1.4, 1.4, 1.4]), s * 1.30), s * 0.32, 0.24, 0.20));
+    }
+    const accCelestialPack = createNode('accCelestialPack', mergeMeshes(wingParts), [0.22, 0.92, 0.98], 0.98);
+
     // Dynamic Cloth Physics Helper (double-sided subdivided grid, spring-chain + wave + inertia)
     function makeClothNode(name, rows, cols, wTop, wBot, len, color, spec, hemTint = W) {
       const nVerts = rows * cols * 2;
@@ -1026,10 +1079,10 @@ const AlpineSkier = (() => {
     const accVikingCloak = makeClothNode('accVikingCloak', 7, 6, 0.34, 0.44, 0.64, [0.24, 0.19, 0.16], 0.20, furT);
     accVikingCloak.localPos = [0, 0.43, 0.13];
 
-    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead]) {
+    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead, accCelestialHead]) {
       n.hidden = true; n.goProHide = true; head.children.push(n);
     }
-    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accCapeCloth, accParkPack, accRacePack, accCyberPack, accVikingPack, accVikingCloak, accNinjaPack, accNinjaScarf]) {
+    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accCapeCloth, accParkPack, accRacePack, accCyberPack, accVikingPack, accVikingCloak, accNinjaPack, accNinjaScarf, accCelestialPack]) {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
@@ -1082,13 +1135,13 @@ const AlpineSkier = (() => {
 
     const skiMeshes = {};
     const skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma', 'celestial']) {
       skiMeshes[sh] = uploadMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = uploadMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {};
     const boardAccMeshes = {};
-    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma', 'celestial']) {
       boardMeshes[sh] = uploadMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = uploadMesh(makeBoardAccentMesh(sh));
     }
@@ -1352,7 +1405,7 @@ const AlpineSkier = (() => {
         accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape, accCapeCloth,
         accParkHead, accParkPack, accRaceHead, accRacePack,
         accCyberHead, accCyberPack, accVikingHead, accVikingPack, accVikingCloak,
-        accNinjaHead, accNinjaPack, accNinjaScarf
+        accNinjaHead, accNinjaPack, accNinjaScarf, accCelestialHead, accCelestialPack
       ];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
@@ -1384,7 +1437,12 @@ const AlpineSkier = (() => {
         else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; face.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
         else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; accVikingCloak.hidden = false; backpack.hidden = true; }
         else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; accNinjaScarf.hidden = false; backpack.hidden = true; }
-        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; accCapeCloth.hidden = false; backpack.hidden = true; }
+        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; accCapeCloth.hidden = false; accCapeCloth.color = [0.68, 0.10, 0.16]; backpack.hidden = true; }
+        else if (m === 'celestial') {
+          accCelestialHead.hidden = false; accCelestialPack.hidden = false; accCapeCloth.hidden = false;
+          accCelestialHead.color = c.goggles; accCelestialPack.color = c.goggles; accCapeCloth.color = c.jacket;
+          backpack.hidden = true; goggles.hidden = true;
+        }
       }
       if (sk) {
         const sh = sk.shape || 'classic';
@@ -1615,12 +1673,12 @@ const AlpineSkier = (() => {
     }
 
     const skiMeshes = {}, skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma', 'celestial']) {
       skiMeshes[sh] = upMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = upMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {}, boardAccMeshes = {};
-    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma', 'celestial']) {
       boardMeshes[sh] = upMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = upMesh(makeBoardAccentMesh(sh));
     }

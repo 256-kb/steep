@@ -5317,6 +5317,11 @@ const AlpineSkier = (() => {
         { z:  1.06, y: 0.130, w: 0.048 }, { z:  0.80, y: 0.036, w: 0.078 }, { z:  0.40, y: 0.022, w: 0.072 },
         { z:  0.00, y: 0.020, w: 0.066 }, { z: -0.60, y: 0.022, w: 0.084 }, { z: -0.92, y: 0.068, w: 0.070 },
         { z: -1.20, y: 0.180, w: 0.032 }
+      ],
+      celestial: [
+        { z:  1.10, y: 0.145, w: 0.052 }, { z:  0.82, y: 0.038, w: 0.082 }, { z:  0.42, y: 0.022, w: 0.074 },
+        { z:  0.00, y: 0.020, w: 0.068 }, { z: -0.60, y: 0.022, w: 0.088 }, { z: -0.94, y: 0.072, w: 0.076 },
+        { z: -1.24, y: 0.195, w: 0.036 }
       ]
     };
     return makeSculptedPlank(profiles[shape] || profiles.classic, shape === 'fat' ? 0.026 : 0.022);
@@ -5386,6 +5391,18 @@ const AlpineSkier = (() => {
         makeBevelBox(0, 0.038, -0.78, 0.095, 0.022, 0.24, 0.006, glow)
       ]);
     }
+    if (shape === 'celestial') {
+      const glow = [1.55, 1.55, 1.55];
+      return mergeMeshes([
+        ...baseBinding,
+        makeBevelBox(-0.078, 0.038, -0.04, 0.016, 0.022, 1.66, 0.005, glow),
+        makeBevelBox( 0.078, 0.038, -0.04, 0.016, 0.022, 1.66, 0.005, glow),
+        rotMeshZ(makeBevelBox(-0.098, 0.068, 0.56, 0.014, 0.11, 0.46, 0.005, glow), 0.52),
+        rotMeshZ(makeBevelBox( 0.098, 0.068, 0.56, 0.014, 0.11, 0.46, 0.005, glow), -0.52),
+        makeDomeMesh(0.038, 0.024, 0.075, 0.046, 6, 8, glow),
+        makeBevelBox(0, 0.044, -0.82, 0.105, 0.024, 0.28, 0.006, glow)
+      ]);
+    }
     return mergeMeshes([
       ...baseBinding,
       makeBevelBox(0, 0.025, -0.68, 0.094, 0.008, 0.22, 0.004, W)
@@ -5433,6 +5450,11 @@ const AlpineSkier = (() => {
         { z:  0.88, y: 0.125, w: 0.110 }, { z:  0.66, y: 0.038, w: 0.160 }, { z:  0.36, y: 0.020, w: 0.148 },
         { z:  0.00, y: 0.018, w: 0.136 }, { z: -0.42, y: 0.020, w: 0.154 }, { z: -0.74, y: 0.052, w: 0.158 },
         { z: -0.94, y: 0.150, w: 0.095 }
+      ],
+      celestial: [
+        { z:  0.90, y: 0.140, w: 0.114 }, { z:  0.68, y: 0.040, w: 0.166 }, { z:  0.36, y: 0.020, w: 0.152 },
+        { z:  0.00, y: 0.018, w: 0.140 }, { z: -0.42, y: 0.020, w: 0.158 }, { z: -0.74, y: 0.056, w: 0.164 },
+        { z: -0.96, y: 0.165, w: 0.098 }
       ]
     };
     return makeSculptedPlank(profiles[shape] || profiles.twin, 0.022);
@@ -5496,6 +5518,19 @@ const AlpineSkier = (() => {
         makeBevelBox( 0.142, 0.032, -0.02, 0.018, 0.020, 1.38, 0.005, glow),
         makeBevelBox(0, 0.038, -0.64, 0.16, 0.024, 0.20, 0.006, glow),
         makeBevelBox(0, 0.038,  0.60, 0.16, 0.024, 0.20, 0.006, glow)
+      ]);
+    }
+    if (shape === 'celestial') {
+      const glow = [1.55, 1.55, 1.55];
+      return mergeMeshes([
+        ...bindings,
+        makeBevelBox(-0.148, 0.035, -0.02, 0.018, 0.022, 1.44, 0.005, glow),
+        makeBevelBox( 0.148, 0.035, -0.02, 0.018, 0.022, 1.44, 0.005, glow),
+        rotMeshZ(makeBevelBox(-0.172, 0.062, 0.46, 0.016, 0.115, 0.44, 0.005, glow), 0.50),
+        rotMeshZ(makeBevelBox( 0.172, 0.062, 0.46, 0.016, 0.115, 0.44, 0.005, glow), -0.50),
+        makeDomeMesh(0.055, 0.026, 0.09, 0.042, 6, 8, glow),
+        makeBevelBox(0, 0.042, -0.68, 0.175, 0.024, 0.22, 0.006, glow),
+        makeBevelBox(0, 0.042,  0.64, 0.175, 0.024, 0.22, 0.006, glow)
       ]);
     }
     return mergeMeshes([
@@ -5936,6 +5971,24 @@ const AlpineSkier = (() => {
       translateMesh(rotMeshZ(makeLimbMesh(0.040, 0.030, 0.040, 0.030, -0.01, 0.01, 10, goldT), 0.52), -0.20, 0.48, 0.17)
     ]), [0.14, 0.15, 0.18], 0.45);
 
+    // 11. Celestial / Secret (floating halo + prism visor + 6 sculpted energy wing-blades)
+    const accCelestialHead = createNode('accCelestialHead', mergeMeshes([
+      translateMesh(makeTorus(0.175, 0.016, 22, 10, [1.4, 1.4, 1.4]), 0, 0.34, 0), // floating halo
+      makeBevelBox(0, 0.132, -0.135, 0.23, 0.048, 0.055, 0.014, cyanGlow),
+      translateMesh(rotMeshZ(makeCone(0.022, 0.018, 0, 0.13, 8, goldT), 0.45), -0.135, 0.18, -0.02),
+      translateMesh(rotMeshZ(makeCone(0.022, 0.018, 0, 0.13, 8, goldT), -0.45), 0.135, 0.18, -0.02)
+    ]), [0.22, 0.92, 0.98], 0.98);
+    const wingParts = [
+      makeDomeMesh(0.065, 0.095, 0.055, 0.34, 8, 12, [1.4, 1.4, 1.4]),
+      makeBevelBox(0, 0.32, 0.15, 0.16, 0.34, 0.06, 0.018, goldT)
+    ];
+    for (let s = -1; s <= 1; s += 2) {
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.045, 0.56, 0.028, 0.010, [1.4, 1.4, 1.4]), s * 0.72), s * 0.30, 0.46, 0.18));
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.040, 0.46, 0.024, 0.008, goldT), s * 1.02), s * 0.36, 0.35, 0.19));
+      wingParts.push(translateMesh(rotMeshZ(makeBevelBox(0, 0, 0, 0.034, 0.36, 0.022, 0.008, [1.4, 1.4, 1.4]), s * 1.30), s * 0.32, 0.24, 0.20));
+    }
+    const accCelestialPack = createNode('accCelestialPack', mergeMeshes(wingParts), [0.22, 0.92, 0.98], 0.98);
+
     // Dynamic Cloth Physics Helper (double-sided subdivided grid, spring-chain + wave + inertia)
     function makeClothNode(name, rows, cols, wTop, wBot, len, color, spec, hemTint = W) {
       const nVerts = rows * cols * 2;
@@ -6038,10 +6091,10 @@ const AlpineSkier = (() => {
     const accVikingCloak = makeClothNode('accVikingCloak', 7, 6, 0.34, 0.44, 0.64, [0.24, 0.19, 0.16], 0.20, furT);
     accVikingCloak.localPos = [0, 0.43, 0.13];
 
-    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead]) {
+    for (const n of [accPom, accPilotHead, accKabuto, accAstroHead, accAstroVisor, accCrown, accParkHead, accRaceHead, accCyberHead, accVikingHead, accNinjaHead, accCelestialHead]) {
       n.hidden = true; n.goProHide = true; head.children.push(n);
     }
-    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accCapeCloth, accParkPack, accRacePack, accCyberPack, accVikingPack, accVikingCloak, accNinjaPack, accNinjaScarf]) {
+    for (const n of [accRoll, accPilotPack, accKatanas, accAstroPack, accCape, accCapeCloth, accParkPack, accRacePack, accCyberPack, accVikingPack, accVikingCloak, accNinjaPack, accNinjaScarf, accCelestialPack]) {
       n.hidden = true; n.goProHide = true; torso.children.push(n);
     }
     for (const n of [head, face, goggles, headlamp, torso, collar, backpack]) n.goProHide = true;
@@ -6094,13 +6147,13 @@ const AlpineSkier = (() => {
 
     const skiMeshes = {};
     const skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma', 'celestial']) {
       skiMeshes[sh] = uploadMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = uploadMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {};
     const boardAccMeshes = {};
-    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma', 'celestial']) {
       boardMeshes[sh] = uploadMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = uploadMesh(makeBoardAccentMesh(sh));
     }
@@ -6364,7 +6417,7 @@ const AlpineSkier = (() => {
         accAstroHead, accAstroVisor, accAstroPack, accCrown, accCape, accCapeCloth,
         accParkHead, accParkPack, accRaceHead, accRacePack,
         accCyberHead, accCyberPack, accVikingHead, accVikingPack, accVikingCloak,
-        accNinjaHead, accNinjaPack, accNinjaScarf
+        accNinjaHead, accNinjaPack, accNinjaScarf, accCelestialHead, accCelestialPack
       ];
       for (const n of allAcc) n.hidden = true;
       backpack.hidden = false;
@@ -6396,7 +6449,12 @@ const AlpineSkier = (() => {
         else if (m === 'astronaut') { accAstroHead.hidden = false; accAstroVisor.hidden = false; accAstroPack.hidden = false; backpack.hidden = true; face.hidden = true; goggles.hidden = true; headlamp.hidden = true; }
         else if (m === 'viking') { accVikingHead.hidden = false; accVikingPack.hidden = false; accVikingCloak.hidden = false; backpack.hidden = true; }
         else if (m === 'ninja') { accNinjaHead.hidden = false; accNinjaPack.hidden = false; accNinjaScarf.hidden = false; backpack.hidden = true; }
-        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; accCapeCloth.hidden = false; backpack.hidden = true; }
+        else if (m === 'king') { accCrown.hidden = false; accCape.hidden = false; accCapeCloth.hidden = false; accCapeCloth.color = [0.68, 0.10, 0.16]; backpack.hidden = true; }
+        else if (m === 'celestial') {
+          accCelestialHead.hidden = false; accCelestialPack.hidden = false; accCapeCloth.hidden = false;
+          accCelestialHead.color = c.goggles; accCelestialPack.color = c.goggles; accCapeCloth.color = c.jacket;
+          backpack.hidden = true; goggles.hidden = true;
+        }
       }
       if (sk) {
         const sh = sk.shape || 'classic';
@@ -6627,12 +6685,12 @@ const AlpineSkier = (() => {
     }
 
     const skiMeshes = {}, skiAccMeshes = {};
-    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma']) {
+    for (const sh of ['classic', 'fat', 'race', 'park', 'exped', 'carve_pro', 'winged', 'plasma', 'celestial']) {
       skiMeshes[sh] = upMesh(makeSkiMesh(sh));
       skiAccMeshes[sh] = upMesh(makeSkiAccentMesh(sh));
     }
     const boardMeshes = {}, boardAccMeshes = {};
-    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma']) {
+    for (const sh of ['twin', 'park', 'swallow', 'pow_fish', 'carve', 'alpine_pro', 'winged', 'plasma', 'celestial']) {
       boardMeshes[sh] = upMesh(makeBoardMesh(sh));
       boardAccMeshes[sh] = upMesh(makeBoardAccentMesh(sh));
     }
@@ -10118,11 +10176,12 @@ const AlpineShop = (() => {
   const STORAGE_KEY = 'poudreuse.save.v1';
 
   const RARITIES = {
-    common:    { id: 'common',    name: 'Commun',     color: '#8aa4bf', refund: 450,  order: 0 },
-    rare:      { id: 'rare',      name: 'Rare',       color: '#3b82f6', refund: 1200, order: 1 },
-    epic:      { id: 'epic',      name: 'Épique',     color: '#a855f7', refund: 2800, order: 2 },
-    legendary: { id: 'legendary', name: 'Légendaire', color: '#f59e0b', refund: 6000, order: 3 },
-    mythic:    { id: 'mythic',    name: 'Mythique',   color: '#ef4444', refund: 14000, order: 4 }
+    common:    { id: 'common',    name: 'Commun',     color: '#8aa4bf', refund: 450,   order: 0 },
+    rare:      { id: 'rare',      name: 'Rare',       color: '#3b82f6', refund: 1200,  order: 1 },
+    epic:      { id: 'epic',      name: 'Épique',     color: '#a855f7', refund: 2800,  order: 2 },
+    legendary: { id: 'legendary', name: 'Légendaire', color: '#f59e0b', refund: 6000,  order: 3 },
+    mythic:    { id: 'mythic',    name: 'Mythique',   color: '#ef4444', refund: 14000, order: 4 },
+    secret:    { id: 'secret',    name: 'Secret',     color: '#22d3ee', refund: 35000, order: 5 }
   };
 
   const CASES = [
@@ -10132,7 +10191,7 @@ const AlpineShop = (() => {
       tag: 'Accessible · Idéale pour démarrer',
       price: 1500,
       accent: '#3b82f6',
-      odds: { common: 55, rare: 30, epic: 11, legendary: 3.5, mythic: 0.5 }
+      odds: { common: 55, rare: 30, epic: 11, legendary: 3.5, mythic: 0.5, secret: 0 }
     },
     {
       id: 'alpage',
@@ -10140,7 +10199,7 @@ const AlpineShop = (() => {
       tag: 'Équilibrée · Bonnes chances Épique+',
       price: 4500,
       accent: '#a855f7',
-      odds: { common: 25, rare: 38, epic: 24, legendary: 10, mythic: 3 }
+      odds: { common: 25, rare: 38, epic: 24, legendary: 10, mythic: 3, secret: 0 }
     },
     {
       id: 'sommet',
@@ -10148,35 +10207,35 @@ const AlpineShop = (() => {
       tag: 'Prestige · Zéro Commun, 40% Légendaire/Mythique',
       price: 12000,
       accent: '#f59e0b',
-      odds: { common: 0, rare: 20, epic: 40, legendary: 28, mythic: 12 }
+      odds: { common: 0, rare: 20, epic: 40, legendary: 28, mythic: 12, secret: 0 }
     },
     {
       id: 'glacier',
       name: 'Caisse Glacier',
-      tag: 'Haute altitude · 65% Légendaire/Mythique',
+      tag: 'Haute altitude · 65% Légendaire+, 0.2% Secret',
       price: 25000,
       accent: '#06b6d4',
-      odds: { common: 0, rare: 5, epic: 30, legendary: 45, mythic: 20 }
+      odds: { common: 0, rare: 5, epic: 30, legendary: 45, mythic: 19.8, secret: 0.2 }
     },
     {
       id: 'avalanche',
       name: 'Caisse Avalanche',
-      tag: 'Extrême · 100% Légendaire ou Mythique',
+      tag: 'Extrême · 100% Légendaire+, 0.8% Secret',
       price: 45000,
       accent: '#ef4444',
-      odds: { common: 0, rare: 0, epic: 0, legendary: 62, mythic: 38 }
+      odds: { common: 0, rare: 0, epic: 0, legendary: 62, mythic: 37.2, secret: 0.8 }
     },
     {
       id: 'zenith',
       name: 'Caisse Zénith',
-      tag: 'Ultime · 75% Mythique garanti',
+      tag: 'Ultime · 72.5% Mythique, 2.5% Secret',
       price: 85000,
       accent: '#ec4899',
-      odds: { common: 0, rare: 0, epic: 0, legendary: 25, mythic: 75 }
+      odds: { common: 0, rare: 0, epic: 0, legendary: 25, mythic: 72.5, secret: 2.5 }
     }
   ];
 
-  // 22 Skis 3D (1 starter + 21 skins à débloquer en caisse)
+  // 28 Skis 3D (1 starter + 27 skins à débloquer en caisse)
   const SKI_SKINS = [
     { id: 'alpin',       name: 'Alpin',           tag: 'Freeride classique',      rarity: 'common',    starter: true, shape: 'classic', color: [0.88, 0.34, 0.20], accent: [0.16, 0.19, 0.24], spec: 0.65, hex: '#e05733' },
     { id: 'glacier_c',   name: 'Glacier Mat',     tag: 'Bleu givré classique',    rarity: 'common',    shape: 'classic',   color: [0.58, 0.78, 0.92], accent: [0.16, 0.22, 0.30], spec: 0.64, hex: '#94c7eb' },
@@ -10189,20 +10248,26 @@ const AlpineShop = (() => {
     { id: 'carbone',     name: 'Carbone Race',    tag: 'Lames profilées',         rarity: 'rare',      shape: 'race',      color: [0.12, 0.14, 0.18], accent: [0.90, 0.26, 0.20], spec: 0.92, hex: '#1f242e' },
     { id: 'park_lime',   name: 'Park Acide',      tag: 'Double spatule freestyle',rarity: 'rare',      shape: 'park',      color: [0.52, 0.88, 0.16], accent: [0.12, 0.14, 0.18], spec: 0.78, hex: '#85e029' },
     { id: 'sable_exped', name: 'Dune Expédition', tag: 'Rando alpine renforcée',  rarity: 'rare',      shape: 'exped',     color: [0.76, 0.66, 0.46], accent: [0.20, 0.24, 0.28], spec: 0.70, hex: '#c2a875' },
+    { id: 'glace_v',     name: 'Cristal Bleu',    tag: 'Twin-tip bleu arctique',  rarity: 'rare',      shape: 'fat',       color: [0.36, 0.82, 0.96], accent: [0.10, 0.24, 0.42], spec: 0.84, hex: '#5cd1f5' },
     { id: 'bois',        name: 'Bois Artisanal',  tag: 'Noyer & embouts laiton',  rarity: 'epic',      shape: 'exped',     color: [0.54, 0.33, 0.17], accent: [0.88, 0.72, 0.34], spec: 0.66, hex: '#8a542b' },
     { id: 'titane_e',    name: 'Titane F1',       tag: 'Compétition brossée',     rarity: 'epic',      shape: 'carve_pro', color: [0.80, 0.84, 0.90], accent: [0.12, 0.76, 0.88], spec: 0.96, hex: '#ccd6e6' },
     { id: 'emeraude_e',  name: 'Émeraude Ailée',  tag: 'Ailerons vert néon',      rarity: 'epic',      shape: 'winged',    color: [0.12, 0.68, 0.44], accent: [0.94, 0.98, 0.96], spec: 0.90, hex: '#1fad70' },
     { id: 'magenta_p',   name: 'Néon Park',       tag: 'Freestyle rose électrique',rarity: 'epic',     shape: 'park',      color: [0.90, 0.20, 0.58], accent: [0.18, 0.90, 0.94], spec: 0.88, hex: '#e63394' },
     { id: 'bambou_e',    name: 'Bambou Zen',      tag: 'Fibre naturelle & cuivre',rarity: 'epic',      shape: 'exped',     color: [0.72, 0.62, 0.36], accent: [0.84, 0.42, 0.20], spec: 0.72, hex: '#b89e5c' },
     { id: 'chrono_e',    name: 'Chrono GP',       tag: 'Aérodynamique coupe du monde', rarity: 'epic', shape: 'carve_pro', color: [0.14, 0.20, 0.38], accent: [0.98, 0.78, 0.16], spec: 0.94, hex: '#243361' },
+    { id: 'lave_e',      name: 'Basalte Magma',   tag: 'Ailerons lave & obsidienne', rarity: 'epic',   shape: 'winged',    color: [0.16, 0.14, 0.16], accent: [0.98, 0.36, 0.12], spec: 0.90, hex: '#292429' },
     { id: 'or',          name: 'Or Ailé',         tag: 'Ailerons dorés',          rarity: 'legendary', shape: 'winged',    color: [0.94, 0.76, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f0c23d' },
     { id: 'rubis_l',     name: 'Rubis Solaire',   tag: 'Lames cramoisies & or',   rarity: 'legendary', shape: 'winged',    color: [0.86, 0.12, 0.22], accent: [0.98, 0.82, 0.28], spec: 0.96, hex: '#db1f38' },
     { id: 'chrome_l',    name: 'Mercure Pur',     tag: 'Miroir liquide profilé',  rarity: 'legendary', shape: 'carve_pro', color: [0.88, 0.92, 0.98], accent: [0.12, 0.14, 0.20], spec: 1.00, hex: '#e0ebfa' },
+    { id: 'valkyrie_l',  name: 'Valkyrie',        tag: 'Plumes d’argent & azur',  rarity: 'legendary', shape: 'winged',    color: [0.84, 0.90, 0.98], accent: [0.22, 0.72, 0.98], spec: 0.98, hex: '#d6e6fa' },
     { id: 'aurore',      name: 'Aurore Plasma',   tag: 'Double pointe & rails',   rarity: 'mythic',    shape: 'plasma',    color: [0.74, 0.24, 0.92], accent: [0.22, 0.94, 0.96], spec: 1.00, hex: '#bd3deb' },
-    { id: 'solaire_m',   name: 'Supernova',       tag: 'Rails feu & noyau or',    rarity: 'mythic',    shape: 'plasma',    color: [0.98, 0.42, 0.12], accent: [1.00, 0.88, 0.28], spec: 1.00, hex: '#fa6b1f' }
+    { id: 'solaire_m',   name: 'Supernova',       tag: 'Rails feu & noyau or',    rarity: 'mythic',    shape: 'plasma',    color: [0.98, 0.42, 0.12], accent: [1.00, 0.88, 0.28], spec: 1.00, hex: '#fa6b1f' },
+    { id: 'prism_s',     name: 'Prisme Éternel',  tag: 'Cristal céleste & rails cyan', rarity: 'secret', shape: 'celestial', color: [0.82, 0.96, 1.00], accent: [0.14, 0.94, 0.98], spec: 1.00, hex: '#22d3ee' },
+    { id: 'eclipse_s',   name: 'Éclipse Astrale', tag: 'Néant noir & ailerons prisme', rarity: 'secret', shape: 'celestial', color: [0.08, 0.10, 0.18], accent: [0.22, 0.88, 0.98], spec: 1.00, hex: '#38bdf8' },
+    { id: 'seraphin_s',  name: 'Séraphin Divin',  tag: 'Nacre dorée & cœur stellaire', rarity: 'secret', shape: 'celestial', color: [0.98, 0.94, 0.86], accent: [0.40, 0.92, 0.98], spec: 1.00, hex: '#67e8f9' }
   ];
 
-  // 22 Snowboards 3D (1 starter + 21 skins à débloquer en caisse)
+  // 28 Snowboards 3D (1 starter + 27 skins à débloquer en caisse)
   const BOARD_SKINS = [
     { id: 'sb_freeride', name: 'Freeride',        tag: 'Twin-tip polyvalente',     rarity: 'common',    starter: true, shape: 'twin', color: [0.16, 0.21, 0.28], accent: [0.90, 0.36, 0.20], spec: 0.68, hex: '#e65c33' },
     { id: 'sb_neige',    name: 'Poudreuse Mate',  tag: 'Blanc alpin minimaliste',  rarity: 'common',    shape: 'twin',       color: [0.90, 0.93, 0.97], accent: [0.18, 0.24, 0.34], spec: 0.66, hex: '#e5edf7' },
@@ -10215,20 +10280,26 @@ const AlpineShop = (() => {
     { id: 'sb_carve',    name: 'Carbone Carve',   tag: 'Planche alpine effilée',   rarity: 'rare',      shape: 'carve',      color: [0.11, 0.13, 0.17], accent: [0.92, 0.24, 0.20], spec: 0.94, hex: '#1c212b' },
     { id: 'sb_park_g',   name: 'Street Rail',     tag: 'Twin freestyle asymétrique',rarity: 'rare',     shape: 'park',       color: [0.92, 0.64, 0.14], accent: [0.14, 0.16, 0.20], spec: 0.78, hex: '#eba324' },
     { id: 'sb_fish',     name: 'Powder Fish',     tag: 'Spade large hors-piste',   rarity: 'rare',      shape: 'pow_fish',   color: [0.14, 0.48, 0.56], accent: [0.96, 0.78, 0.34], spec: 0.80, hex: '#247a8f' },
+    { id: 'sb_glacier_r',name: 'Crevasse',        tag: 'Spade bleu glacial',       rarity: 'rare',      shape: 'pow_fish',   color: [0.34, 0.78, 0.94], accent: [0.12, 0.20, 0.36], spec: 0.84, hex: '#57c7f0' },
     { id: 'sb_bois',     name: 'Splitboard Bois', tag: 'Noyer & fixations laiton', rarity: 'epic',      shape: 'pow_fish',   color: [0.56, 0.35, 0.18], accent: [0.90, 0.74, 0.34], spec: 0.68, hex: '#8f592e' },
     { id: 'sb_glace',    name: 'Glace Chromée',   tag: 'Carve miroir argenté',     rarity: 'epic',      shape: 'alpine_pro', color: [0.80, 0.90, 0.98], accent: [0.18, 0.56, 0.96], spec: 0.96, hex: '#cce6fa' },
     { id: 'sb_jade',     name: 'Jade Ailé',       tag: 'Ailerons émeraude',        rarity: 'epic',      shape: 'winged',     color: [0.12, 0.66, 0.48], accent: [0.94, 0.80, 0.28], spec: 0.90, hex: '#1fa87a' },
     { id: 'sb_neon_p',   name: 'Park Ultraviolet',tag: 'Freestyle violet & cyan',  rarity: 'epic',      shape: 'park',       color: [0.46, 0.16, 0.78], accent: [0.20, 0.92, 0.94], spec: 0.88, hex: '#7529c7' },
     { id: 'sb_cedre',    name: 'Cèdre Japonais',  tag: 'Swallowtail bois gravé',   rarity: 'epic',      shape: 'swallow',    color: [0.48, 0.24, 0.14], accent: [0.92, 0.26, 0.22], spec: 0.74, hex: '#7a3d24' },
     { id: 'sb_slalom',   name: 'Slalom Pro',      tag: 'Lame alpine compétition',  rarity: 'epic',      shape: 'alpine_pro', color: [0.88, 0.18, 0.22], accent: [0.96, 0.96, 0.98], spec: 0.94, hex: '#e02e38' },
+    { id: 'sb_chrono_e', name: 'Apex Carbone',    tag: 'Carve endurance noir & or',rarity: 'epic',      shape: 'alpine_pro', color: [0.14, 0.16, 0.20], accent: [0.96, 0.78, 0.22], spec: 0.96, hex: '#242933' },
     { id: 'sb_or',       name: 'Or Ailé',         tag: 'Ailerons & coques or',     rarity: 'legendary', shape: 'winged',     color: [0.95, 0.77, 0.24], accent: [0.14, 0.16, 0.22], spec: 0.98, hex: '#f2c43d' },
     { id: 'sb_obsid',    name: 'Obsidienne',      tag: 'Carve noir & reflets rubis',rarity: 'legendary',shape: 'alpine_pro', color: [0.08, 0.09, 0.12], accent: [0.92, 0.16, 0.28], spec: 1.00, hex: '#14171f' },
     { id: 'sb_kintsugi', name: 'Kintsugi',        tag: 'Laque noire & veines or',  rarity: 'legendary', shape: 'pow_fish',   color: [0.12, 0.13, 0.16], accent: [0.96, 0.80, 0.26], spec: 0.96, hex: '#1f2129' },
+    { id: 'sb_dragon_l', name: 'Dragon de Jade',  tag: 'Ailerons jade & or impérial', rarity: 'legendary', shape: 'winged',   color: [0.08, 0.56, 0.38], accent: [0.98, 0.82, 0.24], spec: 0.98, hex: '#148f61' },
     { id: 'sb_plasma',   name: 'Néon Plasma',     tag: 'Double rail énergétique',  rarity: 'mythic',    shape: 'plasma',     color: [0.72, 0.22, 0.94], accent: [0.18, 0.95, 0.96], spec: 1.00, hex: '#b838f0' },
-    { id: 'sb_photon',   name: 'Photon Émeraude', tag: 'Rails laser vert & titane',rarity: 'mythic',    shape: 'plasma',     color: [0.10, 0.86, 0.56], accent: [0.88, 0.98, 0.28], spec: 1.00, hex: '#1adb8f' }
+    { id: 'sb_photon',   name: 'Photon Émeraude', tag: 'Rails laser vert & titane',rarity: 'mythic',    shape: 'plasma',     color: [0.10, 0.86, 0.56], accent: [0.88, 0.98, 0.28], spec: 1.00, hex: '#1adb8f' },
+    { id: 'sb_prisme_s', name: 'Prisme Céleste',  tag: 'Lame cristal & cœur cyan', rarity: 'secret',    shape: 'celestial',  color: [0.84, 0.96, 1.00], accent: [0.14, 0.94, 0.98], spec: 1.00, hex: '#22d3ee' },
+    { id: 'sb_void_s',   name: 'Néant Stellaire', tag: 'Carbone astral & prisme',  rarity: 'secret',    shape: 'celestial',  color: [0.08, 0.10, 0.18], accent: [0.04, 0.82, 0.96], spec: 1.00, hex: '#06b6d4' },
+    { id: 'sb_oracle_s', name: 'Oracle Doré',     tag: 'Nacre divine & aura cyan', rarity: 'secret',    shape: 'celestial',  color: [0.98, 0.94, 0.84], accent: [0.40, 0.92, 0.98], spec: 1.00, hex: '#67e8f9' }
   ];
 
-  // 24 Tenues / Personnages 3D (1 starter + 23 skins à débloquer en caisse)
+  // 30 Tenues / Personnages 3D (1 starter + 29 skins à débloquer en caisse)
   const CHAR_SKINS = [
     { id: 'terracotta',   name: 'Alpiniste',        tag: 'Tenue freeride classique', rarity: 'common',    starter: true, model: 'classic',   jacket: [0.84, 0.34, 0.22], pants: [0.14, 0.17, 0.22], helmet: [0.92, 0.94, 0.97], goggles: [0.16, 0.24, 0.32], hex: '#d65738' },
     { id: 'alpin_bleu',   name: 'Piste Bleue',      tag: 'Veste glacier & noir',     rarity: 'common',    model: 'classic',   jacket: [0.20, 0.50, 0.84], pants: [0.12, 0.15, 0.20], helmet: [0.94, 0.96, 0.99], goggles: [0.14, 0.20, 0.30], hex: '#3380d6' },
@@ -10242,18 +10313,24 @@ const AlpineShop = (() => {
     { id: 'racer_rouge',  name: 'Coureur Coupe',    tag: 'Combinaison aéro & intégral', rarity: 'rare',   model: 'racing',    jacket: [0.86, 0.14, 0.20], pants: [0.14, 0.15, 0.19], helmet: [0.94, 0.96, 0.98], goggles: [0.14, 0.18, 0.24], hex: '#db2433' },
     { id: 'racer_bleu',   name: 'Flèche Bleue',     tag: 'Combi vitesse & dorsale',  rarity: 'rare',      model: 'racing',    jacket: [0.14, 0.38, 0.84], pants: [0.12, 0.16, 0.26], helmet: [0.14, 0.38, 0.84], goggles: [0.96, 0.72, 0.16], hex: '#2461d6' },
     { id: 'park_violet',  name: 'Street Rider',     tag: 'Hoodie mauve & casque',    rarity: 'rare',      model: 'park',      jacket: [0.48, 0.24, 0.76], pants: [0.13, 0.14, 0.18], helmet: [0.16, 0.16, 0.20], goggles: [0.96, 0.82, 0.24], hex: '#7a3dc2' },
+    { id: 'park_rouge',   name: 'Pyro Park',        tag: 'Hoodie braise & casque audio', rarity: 'rare',  model: 'park',      jacket: [0.88, 0.20, 0.20], pants: [0.14, 0.14, 0.18], helmet: [0.14, 0.14, 0.18], goggles: [0.98, 0.66, 0.18], hex: '#e03333' },
     { id: 'pilote_nuit',  name: 'Pilote Furtif',    tag: 'Jetpack noir & cyan',      rarity: 'epic',      model: 'pilote',    jacket: [0.10, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.10, 0.12, 0.16], goggles: [0.18, 0.92, 0.96], hex: '#1a1f29' },
     { id: 'samourai',     name: 'Ronin',            tag: 'Kabuto & 2 katanas',       rarity: 'epic',      model: 'samourai',  jacket: [0.62, 0.13, 0.17], pants: [0.11, 0.12, 0.15], helmet: [0.12, 0.13, 0.16], goggles: [0.92, 0.74, 0.22], hex: '#9e212b' },
     { id: 'shogun_glace', name: 'Ronin de Givre',   tag: 'Armure bleue & katanas',   rarity: 'epic',      model: 'samourai',  jacket: [0.16, 0.36, 0.66], pants: [0.12, 0.16, 0.24], helmet: [0.88, 0.94, 1.00], goggles: [0.22, 0.90, 0.98], hex: '#295ca8' },
     { id: 'viking',       name: 'Vikings des Neiges',tag: 'Casque à cornes & bouclier',rarity: 'epic',     model: 'viking',    jacket: [0.36, 0.24, 0.16], pants: [0.18, 0.15, 0.13], helmet: [0.58, 0.62, 0.68], goggles: [0.84, 0.62, 0.24], hex: '#5c3d29' },
     { id: 'ninja_ombre',  name: 'Shinobi',          tag: 'Cagoule, écharpe & katana',rarity: 'epic',      model: 'ninja',     jacket: [0.11, 0.12, 0.16], pants: [0.09, 0.10, 0.13], helmet: [0.11, 0.12, 0.16], goggles: [0.88, 0.18, 0.24], hex: '#1c1f29' },
+    { id: 'ninja_glace',  name: 'Kage Blanc',       tag: 'Shinobi polaire & katana', rarity: 'epic',      model: 'ninja',     jacket: [0.90, 0.94, 0.98], pants: [0.20, 0.24, 0.32], helmet: [0.92, 0.96, 1.00], goggles: [0.20, 0.84, 0.98], hex: '#e6f0fa' },
     { id: 'cyber_cyan',   name: 'Cyber Runner',     tag: 'Visière LED & colonne néon',rarity: 'epic',     model: 'cyber',     jacket: [0.14, 0.18, 0.26], pants: [0.10, 0.12, 0.18], helmet: [0.12, 0.15, 0.22], goggles: [0.16, 0.94, 0.98], hex: '#242e42' },
     { id: 'astronaute',   name: 'Cosmonaute',       tag: 'Scaphandre & jetpack',     rarity: 'legendary', model: 'astronaut', jacket: [0.93, 0.95, 0.98], pants: [0.86, 0.89, 0.94], helmet: [0.95, 0.97, 1.00], goggles: [0.96, 0.74, 0.20], hex: '#edf2fa' },
     { id: 'cosmo_mars',   name: 'Pionnier Mars',    tag: 'Scaphandre cuivre & or',   rarity: 'legendary', model: 'astronaut', jacket: [0.82, 0.36, 0.16], pants: [0.24, 0.22, 0.24], helmet: [0.94, 0.94, 0.96], goggles: [0.98, 0.78, 0.22], hex: '#d15c29' },
     { id: 'viking_or',    name: 'Jarl Boréal',      tag: 'Armure acier & cape loup', rarity: 'legendary', model: 'viking',    jacket: [0.20, 0.28, 0.36], pants: [0.14, 0.16, 0.20], helmet: [0.82, 0.86, 0.92], goggles: [0.96, 0.76, 0.24], hex: '#33475c' },
     { id: 'cyber_plasma', name: 'Synthwave 2099',   tag: 'Armure néon magenta',      rarity: 'legendary', model: 'cyber',     jacket: [0.22, 0.12, 0.34], pants: [0.11, 0.09, 0.16], helmet: [0.16, 0.10, 0.24], goggles: [0.98, 0.24, 0.78], hex: '#381f57' },
+    { id: 'cyber_or',     name: 'Deus Ex 2099',     tag: 'Armure cyber or & noir',   rarity: 'legendary', model: 'cyber',     jacket: [0.14, 0.14, 0.16], pants: [0.10, 0.10, 0.12], helmet: [0.16, 0.16, 0.18], goggles: [0.98, 0.80, 0.24], hex: '#242429' },
     { id: 'roi',          name: 'Roi des Sommets',  tag: 'Couronne & cape animée',   rarity: 'mythic',    model: 'king',      jacket: [0.15, 0.18, 0.32], pants: [0.11, 0.12, 0.18], helmet: [0.16, 0.19, 0.30], goggles: [0.96, 0.80, 0.28], hex: '#262e52' },
-    { id: 'empereur_or',  name: 'Empereur Solaire', tag: 'Couronne rubis & cape or', rarity: 'mythic',    model: 'king',      jacket: [0.58, 0.12, 0.18], pants: [0.14, 0.10, 0.14], helmet: [0.94, 0.76, 0.22], goggles: [0.98, 0.84, 0.30], hex: '#941f2e' }
+    { id: 'empereur_or',  name: 'Empereur Solaire', tag: 'Couronne rubis & cape or', rarity: 'mythic',    model: 'king',      jacket: [0.58, 0.12, 0.18], pants: [0.14, 0.10, 0.14], helmet: [0.94, 0.76, 0.22], goggles: [0.98, 0.84, 0.30], hex: '#941f2e' },
+    { id: 'archange_s',   name: 'Archange des Cimes',tag: 'Ailes prisme, halo & cape',rarity: 'secret',   model: 'celestial', jacket: [0.90, 0.96, 1.00], pants: [0.76, 0.86, 0.94], helmet: [0.95, 0.98, 1.00], goggles: [0.14, 0.94, 0.98], hex: '#22d3ee' },
+    { id: 'ombre_s',      name: 'Spectre du Néant', tag: 'Ailes astrales & cape nuit',rarity: 'secret',   model: 'celestial', jacket: [0.09, 0.11, 0.20], pants: [0.07, 0.08, 0.14], helmet: [0.08, 0.10, 0.18], goggles: [0.22, 0.88, 0.98], hex: '#38bdf8' },
+    { id: 'astral_s',     name: 'Gardien Astral',   tag: 'Armure or, halo & ailes',  rarity: 'secret',    model: 'celestial', jacket: [0.96, 0.88, 0.68], pants: [0.18, 0.16, 0.22], helmet: [0.98, 0.92, 0.76], goggles: [0.40, 0.92, 0.98], hex: '#67e8f9' }
   ];
 
   // Pool global de tous les items droppables en caisse (hors 3 starters offerts)
@@ -10413,7 +10490,7 @@ const AlpineShop = (() => {
   function rollRarity(odds) {
     const r = Math.random() * 100;
     let acc = 0;
-    for (const key of ['mythic', 'legendary', 'epic', 'rare', 'common']) {
+    for (const key of ['secret', 'mythic', 'legendary', 'epic', 'rare', 'common']) {
       acc += (odds[key] || 0);
       if (r < acc) return key;
     }
@@ -12075,7 +12152,7 @@ const AlpineGame = (() => {
             svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.1 8.4 22 9.4 17 14.2 18.2 21 12 17.8 5.8 21 7 14.2 2 9.4 8.9 8.4"/></svg>'
           }
         };
-        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+        const rarOrder = ['common', 'rare', 'epic', 'legendary', 'mythic', 'secret'];
         shopEl.body.innerHTML = `
           <div class="cases-grid">
             ${AlpineShop.CASES.map(cs => {
@@ -12097,7 +12174,7 @@ const AlpineGame = (() => {
               </div>`;
             }).join('')}
           </div>
-          <div class="cases-foot">34 équipements 3D (Skis, Snowboards & Tenues) · Les doublons sont remboursés en points.</div>
+          <div class="cases-foot">${AlpineShop.DROP_POOL.length} équipements 3D (Skis, Snowboards & Tenues) · Les doublons sont remboursés en points.</div>
         `;
         shopEl.body.querySelectorAll('[data-case]').forEach(btn => {
           btn.addEventListener('click', () => startCaseSpin(btn.dataset.case));
