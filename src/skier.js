@@ -3,6 +3,622 @@ const AlpineSkier = (() => {
   // Stride 9: x, y, z, nx, ny, nz, tr, tg, tb (per-vertex tint for rich multi-tone 3D skins)
   const W = [1, 1, 1];
 
+  // ===== 6-KEYFRAME CATMULL-ROM MULTI-VARIANT ANIMATION ENGINE (56 CLIPS) =====
+  // 28 channels: pelvis pos/rot, torso, head, legs, skis, arms, forearms, poles
+  const CH_NAMES = [
+    'py', 'rx', 'ry', 'rz',
+    'tx', 'ty', 'tz',
+    'hx', 'hy',
+    'ltx', 'lty', 'ltz',
+    'rtx', 'rty', 'rtz',
+    'lsx', 'rsx',
+    'lskp', 'rskp', 'lsky', 'rsky',
+    'lax', 'laz', 'rax', 'raz',
+    'lf', 'rf', 'pol'
+  ];
+  const ANIM_CH = CH_NAMES.length;
+  const CH = {};
+  for (let i = 0; i < ANIM_CH; i++) CH[CH_NAMES[i]] = i;
+
+  function compileClip(kfs) {
+    const n = kfs.length;
+    const buf = new Float32Array(n * ANIM_CH);
+    for (let k = 0; k < n; k++) {
+      const kf = kfs[k];
+      const base = k * ANIM_CH;
+      for (let c = 0; c < ANIM_CH; c++) {
+        const v = kf[CH_NAMES[c]];
+        buf[base + c] = v !== undefined ? v : 0;
+      }
+    }
+    return buf;
+  }
+
+  // Evaluate 6-keyframe clip at normalized phase t in [0..1] using Catmull-Rom cubic interpolation
+  function evalClip(clip, t, out, scale = 1.0, mirror = 1) {
+    const nFrames = (clip.length / ANIM_CH) | 0;
+    const u = AlpineMath.clamp(t, 0, 1) * (nFrames - 1);
+    const i1 = Math.min(nFrames - 2, Math.max(0, Math.floor(u)));
+    const f = u - i1;
+    const f2 = f * f;
+    const f3 = f2 * f;
+    const i0 = Math.max(0, i1 - 1);
+    const i2 = Math.min(nFrames - 1, i1 + 1);
+    const i3 = Math.min(nFrames - 1, i1 + 2);
+    const b0 = i0 * ANIM_CH, b1 = i1 * ANIM_CH, b2 = i2 * ANIM_CH, b3 = i3 * ANIM_CH;
+
+    for (let c = 0; c < ANIM_CH; c++) {
+      const p0 = clip[b0 + c], p1 = clip[b1 + c], p2 = clip[b2 + c], p3 = clip[b3 + c];
+      const val = 0.5 * (
+        (2.0 * p1) +
+        (-p0 + p2) * f +
+        (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f2 +
+        (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * f3
+      );
+      out[c] = val * scale;
+    }
+
+    if (mirror < 0) {
+      const sw = (a, b) => { const tmp = out[a]; out[a] = out[b]; out[b] = tmp; };
+      out[CH.ry] = -out[CH.ry];
+      out[CH.rz] = -out[CH.rz];
+      out[CH.ty] = -out[CH.ty];
+      out[CH.tz] = -out[CH.tz];
+      out[CH.hy] = -out[CH.hy];
+      sw(CH.ltx, CH.rtx);
+      sw(CH.lty, CH.rty); out[CH.lty] = -out[CH.lty]; out[CH.rty] = -out[CH.rty];
+      sw(CH.ltz, CH.rtz); out[CH.ltz] = -out[CH.ltz]; out[CH.rtz] = -out[CH.rtz];
+      sw(CH.lsx, CH.rsx);
+      sw(CH.lskp, CH.rskp);
+      sw(CH.lsky, CH.rsky); out[CH.lsky] = -out[CH.lsky]; out[CH.rsky] = -out[CH.rsky];
+      sw(CH.lax, CH.rax);
+      sw(CH.laz, CH.raz); out[CH.laz] = -out[CH.laz]; out[CH.raz] = -out[CH.raz];
+      sw(CH.lf, CH.rf);
+    }
+    return out;
+  }
+
+  // Helper to ensure every clip has exactly 6 expressive phases (anticipation -> push -> apex -> hold -> tweak -> recovery)
+  const JUMP_CLIPS = [
+    // 0: Classic Pop & Tuck
+    compileClip([
+      { py: -0.05, tx: -0.18, ltx: 0.30, rtx: 0.30, lsx: -0.45, rsx: -0.45, lax: -0.25, rax: -0.25, laz: -0.12, raz: 0.12, lf: 0.3, rf: 0.3, pol: 0.1 },
+      { py:  0.08, tx:  0.08, ltx: -0.18, rtx: -0.18, lsx: 0.10, rsx: 0.10, lax: 0.72, rax: 0.72, laz: -0.28, raz: 0.28, lf: 0.2, rf: 0.2, pol: -0.2 },
+      { py:  0.06, tx: -0.20, ltx: 0.62, rtx: 0.56, lsx: -0.95, rsx: -0.88, lax: 0.42, rax: 0.35, laz: -0.62, raz: 0.58, lf: 0.5, rf: 0.4, pol: 0.2 },
+      { py:  0.02, tx: -0.26, ltx: 0.72, rtx: 0.68, lsx: -1.12, rsx: -1.04, lax: 0.55, rax: 0.48, laz: -0.78, raz: 0.72, lf: 0.6, rf: 0.5, pol: 0.3 },
+      { py:  0.01, tx: -0.14, ltx: 0.42, rtx: 0.44, lsx: -0.68, rsx: -0.70, lax: 0.32, rax: 0.32, laz: -0.55, raz: 0.55, lf: 0.3, rf: 0.3, pol: 0.1 },
+      { py:  0.00, tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.32, rsx: -0.32, lax: 0.12, rax: 0.12, laz: -0.25, raz: 0.25, lf: 0.1, rf: 0.1, pol: 0.0 }
+    ]),
+    // 1: Scissor Kick Pop
+    compileClip([
+      { py: -0.06, tx: -0.22, ltx: 0.36, rtx: 0.28, lsx: -0.52, rsx: -0.44, lax: -0.30, rax: -0.20, laz: -0.20, raz: 0.20, lf: 0.3, rf: 0.3 },
+      { py:  0.09, tx:  0.05, ltx: -0.14, rtx: 0.18, lsx: 0.06, rsx: -0.35, lax: 0.85, rax: -0.15, laz: -0.42, raz: 0.48, lf: 0.2, rf: 0.1 },
+      { py:  0.06, tx: -0.12, ltx: 0.74, rtx: -0.18, lsx: -0.92, rsx: -0.25, lax: 0.32, rax: 0.78, laz: -0.78, raz: 0.52, lf: 0.5, rf: 0.2, lskp: 0.18, rskp: -0.16 },
+      { py:  0.04, tx: -0.14, ltx: -0.16, rtx: 0.72, lsx: -0.26, rsx: -0.95, lax: 0.74, rax: 0.28, laz: -0.52, raz: 0.76, lf: 0.2, rf: 0.5, lskp: -0.16, rskp: 0.18 },
+      { py:  0.02, tx: -0.16, ltx: 0.44, rtx: 0.42, lsx: -0.68, rsx: -0.64, lax: 0.34, rax: 0.30, laz: -0.62, raz: 0.62, lf: 0.3, rf: 0.3 },
+      { py:  0.00, tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.08, rax: 0.08, laz: -0.22, raz: 0.22, lf: 0.1, rf: 0.1 }
+    ]),
+    // 2: Mid-Air Shifty Whip
+    compileClip([
+      { py: -0.04, tx: -0.16, ty: -0.18, ltx: 0.26, rtx: 0.26, lsx: -0.44, rsx: -0.44, lax: -0.18, rax: -0.18, laz: -0.18, raz: 0.18 },
+      { py:  0.08, ry:  0.22, tx:  0.02, ty: -0.34, ltx: 0.12, rtx: 0.10, lsx: -0.24, rsx: -0.20, lax: 0.65, rax: 0.42, laz: -0.55, raz: 0.68 },
+      { py:  0.06, ry:  0.48, rz: -0.16, tx: -0.18, ty: -0.58, ltx: 0.58, rtx: 0.50, lsx: -0.92, rsx: -0.78, lax: 0.25, rax: 0.68, laz: -0.88, raz: 0.62, lskp: 0.12, rskp: 0.12 },
+      { py:  0.04, ry:  0.54, rz: -0.18, tx: -0.22, ty: -0.62, ltx: 0.66, rtx: 0.58, lsx: -1.04, rsx: -0.92, lax: 0.20, rax: 0.62, laz: -0.94, raz: 0.66 },
+      { py:  0.01, ry:  0.14, tx: -0.10, ty: -0.18, ltx: 0.34, rtx: 0.34, lsx: -0.56, rsx: -0.56, lax: 0.18, rax: 0.22, laz: -0.48, raz: 0.48 },
+      { py:  0.00, ry:  0.00, tx: -0.02, ty:  0.00, ltx: 0.12, rtx: 0.12, lsx: -0.22, rsx: -0.22, lax: 0.05, rax: 0.05, laz: -0.18, raz: 0.18 }
+    ]),
+    // 3: Heel-Tuck Swagger
+    compileClip([
+      { py: -0.05, tx: -0.24, ltx: 0.34, rtx: 0.34, lsx: -0.56, rsx: -0.56, lax: -0.22, rax: -0.22 },
+      { py:  0.07, rz:  0.14, tx:  0.06, ltx: 0.04, rtx: 0.22, lsx: -0.30, rsx: -0.55, lax: 0.58, rax: 0.40, laz: -0.48, raz: 0.72 },
+      { py:  0.06, rz:  0.22, tx: -0.10, ty: 0.24, ltx: 0.22, rtx: 0.34, lsx: -1.32, rsx: -1.24, lax: -0.15, rax: 0.34, laz: -1.10, raz: 0.88, lskp: -0.22, rskp: -0.18 },
+      { py:  0.04, rz:  0.18, tx: -0.14, ty: 0.18, ltx: 0.28, rtx: 0.36, lsx: -1.40, rsx: -1.30, lax: -0.20, rax: 0.38, laz: -1.18, raz: 0.94 },
+      { py:  0.01, rz:  0.06, tx: -0.12, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.16, rax: 0.20, laz: -0.46, raz: 0.46 },
+      { py:  0.00, rz:  0.00, tx: -0.04, ltx: 0.14, rtx: 0.14, lsx: -0.24, rsx: -0.24, lax: 0.06, rax: 0.06, laz: -0.20, raz: 0.20 }
+    ])
+  ];
+
+  const LAND_CLIPS = [
+    // 0: Deep Powder Absorb
+    compileClip([
+      { py: -0.04, tx: -0.12, ltx: 0.18, rtx: 0.18, lsx: -0.32, rsx: -0.32, lax: 0.28, rax: 0.28, laz: -0.42, raz: 0.42 },
+      { py: -0.14, tx: -0.36, ltx: 0.72, rtx: 0.72, lsx: -1.18, rsx: -1.18, lax: 0.65, rax: 0.65, laz: -0.68, raz: 0.68, lf: 0.55, rf: 0.55 },
+      { py: -0.11, tx: -0.28, ltx: 0.58, rtx: 0.58, lsx: -0.96, rsx: -0.96, lax: 0.52, rax: 0.52, laz: -0.58, raz: 0.58, lf: 0.42, rf: 0.42 },
+      { py: -0.06, tx: -0.18, ltx: 0.34, rtx: 0.34, lsx: -0.58, rsx: -0.58, lax: 0.30, rax: 0.30, laz: -0.36, raz: 0.36, lf: 0.25, rf: 0.25 },
+      { py: -0.02, tx: -0.08, ltx: 0.14, rtx: 0.14, lsx: -0.24, rsx: -0.24, lax: 0.12, rax: 0.12, laz: -0.16, raz: 0.16, lf: 0.10, rf: 0.10 },
+      { py:  0.00 }
+    ]),
+    // 1: Stomp & Victory Pump
+    compileClip([
+      { py: -0.05, tx: -0.18, ltx: 0.28, rtx: 0.28, lsx: -0.46, rsx: -0.46, lax: 0.12, rax: 0.12, laz: -0.45, raz: 0.45 },
+      { py: -0.13, tx: -0.32, ltx: 0.64, rtx: 0.64, lsx: -1.06, rsx: -1.06, lax: 0.35, rax: 0.35, laz: -0.82, raz: 0.82, lf: 0.45, rf: 0.45 },
+      { py:  0.02, tx:  0.06, ltx: 0.14, rtx: 0.14, lsx: -0.26, rsx: -0.26, lax: -0.35, rax: -0.35, laz: -1.35, raz: 1.35, lf: 0.12, rf: 0.12 },
+      { py:  0.03, tx:  0.08, ltx: 0.08, rtx: 0.08, lsx: -0.16, rsx: -0.16, lax: -0.42, rax: -0.42, laz: -1.48, raz: 1.48, lf: 0.22, rf: 0.22 },
+      { py: -0.02, tx: -0.06, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.05, rax: 0.05, laz: -0.52, raz: 0.52, lf: 0.15, rf: 0.15 },
+      { py:  0.00 }
+    ]),
+    // 2: Carve-Out Save
+    compileClip([
+      { py: -0.04, rz:  0.14, tx: -0.14, ty: -0.18, ltx: 0.24, rtx: 0.28, lsx: -0.42, rsx: -0.46, lax: 0.40, rax: 0.10, laz: -0.68, raz: 0.42 },
+      { py: -0.12, rz:  0.22, tx: -0.28, ty: -0.28, ltx: 0.54, rtx: 0.62, lsx: -0.92, rsx: -1.04, lax: 0.52, rax: -0.12, laz: -0.92, raz: 0.58 },
+      { py: -0.08, rz: -0.10, tx: -0.18, ty:  0.16, ltx: 0.36, rtx: 0.32, lsx: -0.64, rsx: -0.58, lax: 0.16, rax: 0.42, laz: -0.44, raz: 0.72 },
+      { py: -0.04, rz: -0.06, tx: -0.10, ty:  0.10, ltx: 0.22, rtx: 0.20, lsx: -0.40, rsx: -0.36, lax: 0.12, rax: 0.24, laz: -0.28, raz: 0.42 },
+      { py: -0.01, rz: -0.02, tx: -0.04, ty:  0.04, ltx: 0.08, rtx: 0.08, lsx: -0.16, rsx: -0.16, lax: 0.04, rax: 0.08, laz: -0.12, raz: 0.18 },
+      { py:  0.00 }
+    ]),
+    // 3: Telemark Recovery
+    compileClip([
+      { py: -0.05, tx: -0.16, ltx: 0.34, rtx: 0.06, lsx: -0.52, rsx: -0.26, lax: 0.24, rax: -0.16, laz: -0.55, raz: 0.48 },
+      { py: -0.14, tx: -0.24, ltx: 0.82, rtx: -0.22, lsx: -1.16, rsx: -0.68, lax: 0.56, rax: -0.32, laz: -0.82, raz: 0.62, lf: 0.4, rf: 0.25 },
+      { py: -0.10, tx: -0.16, ltx: 0.58, rtx: -0.08, lsx: -0.88, rsx: -0.48, lax: 0.40, rax: -0.18, laz: -0.64, raz: 0.48 },
+      { py: -0.05, tx: -0.10, ltx: 0.30, rtx: 0.08, lsx: -0.48, rsx: -0.28, lax: 0.20, rax: 0.04, laz: -0.34, raz: 0.28 },
+      { py: -0.02, tx: -0.04, ltx: 0.12, rtx: 0.08, lsx: -0.22, rsx: -0.18, lax: 0.08, rax: 0.04, laz: -0.14, raz: 0.14 },
+      { py:  0.00 }
+    ])
+  ];
+
+  // Carve clips authored for RIGHT carve (mirrored automatically when carving LEFT!)
+  const CARVE_CLIPS = [
+    // 0: Race Slalom Pole-Plant
+    compileClip([
+      { rz: -0.10, tx: -0.08, ty: -0.12, ltx: 0.08, rtx: 0.12, lsx: -0.14, rsx: -0.20, lax: 0.10, rax: 0.35, laz: -0.15, raz: 0.28, pol: -0.22 },
+      { rz: -0.24, tx: -0.14, ty: -0.22, ltx: 0.18, rtx: 0.26, lsx: -0.30, rsx: -0.42, lax: -0.10, rax: 0.62, laz: -0.24, raz: 0.38, lf: 0.20, rf: 0.35, pol: -0.40 },
+      { rz: -0.28, tx: -0.16, ty: -0.26, ltx: 0.24, rtx: 0.34, lsx: -0.40, rsx: -0.54, lax: -0.16, rax: 0.42, laz: -0.32, raz: 0.46, lf: 0.25, rf: 0.22, pol: -0.35 },
+      { rz: -0.22, tx: -0.12, ty: -0.18, ltx: 0.18, rtx: 0.26, lsx: -0.30, rsx: -0.42, lax: 0.04, rax: 0.20, laz: -0.24, raz: 0.36, lf: 0.14, rf: 0.15, pol: -0.20 },
+      { rz: -0.14, tx: -0.08, ty: -0.10, ltx: 0.10, rtx: 0.16, lsx: -0.18, rsx: -0.26, lax: 0.12, rax: 0.08, laz: -0.18, raz: 0.22, pol: -0.10 },
+      { rz: -0.08, tx: -0.06, ty: -0.06, ltx: 0.06, rtx: 0.08, lsx: -0.10, rsx: -0.14, lax: 0.08, rax: 0.08, laz: -0.12, raz: 0.16 }
+    ]),
+    // 1: Freeride Low Hand-Drag
+    compileClip([
+      { rz: -0.14, tx: -0.12, ty: -0.08, ltx: 0.16, rtx: 0.20, lsx: -0.28, rsx: -0.34, lax: 0.08, rax: 0.18, laz: -0.26, raz: 0.48 },
+      { rz: -0.30, tx: -0.22, ty: -0.16, ltx: 0.34, rtx: 0.44, lsx: -0.58, rsx: -0.74, lax: -0.12, rax: 0.38, laz: -0.42, raz: 0.88, lf: 0.10, rf: -0.25 },
+      { rz: -0.36, tx: -0.26, ty: -0.20, ltx: 0.42, rtx: 0.54, lsx: -0.70, rsx: -0.88, lax: -0.22, rax: 0.50, laz: -0.52, raz: 1.08, lf: 0.05, rf: -0.35 },
+      { rz: -0.32, tx: -0.22, ty: -0.18, ltx: 0.36, rtx: 0.46, lsx: -0.60, rsx: -0.76, lax: -0.14, rax: 0.34, laz: -0.44, raz: 0.84, rf: -0.20 },
+      { rz: -0.20, tx: -0.14, ty: -0.10, ltx: 0.20, rtx: 0.26, lsx: -0.36, rsx: -0.44, lax: 0.00, rax: 0.16, laz: -0.28, raz: 0.52 },
+      { rz: -0.10, tx: -0.08, ty: -0.04, ltx: 0.10, rtx: 0.12, lsx: -0.18, rsx: -0.20, lax: 0.06, rax: 0.10, laz: -0.16, raz: 0.26 }
+    ]),
+    // 2: Dolphin Powder Bounce
+    compileClip([
+      { py: -0.03, rz: -0.12, tx: -0.14, ltx: 0.24, rtx: 0.24, lsx: -0.42, rsx: -0.42, lax: 0.18, rax: 0.18, laz: -0.22, raz: 0.22 },
+      { py:  0.03, rz: -0.20, tx: -0.04, ltx: 0.04, rtx: 0.06, lsx: -0.10, rsx: -0.14, lax: -0.08, rax: 0.08, laz: -0.48, raz: 0.52 },
+      { py: -0.06, rz: -0.26, tx: -0.24, ltx: 0.44, rtx: 0.46, lsx: -0.72, rsx: -0.76, lax: 0.32, rax: 0.38, laz: -0.58, raz: 0.62, lf: 0.35, rf: 0.35 },
+      { py:  0.04, rz: -0.22, tx: -0.06, ltx: 0.08, rtx: 0.10, lsx: -0.16, rsx: -0.18, lax: -0.12, rax: 0.04, laz: -0.52, raz: 0.56 },
+      { py: -0.05, rz: -0.16, tx: -0.20, ltx: 0.36, rtx: 0.36, lsx: -0.60, rsx: -0.60, lax: 0.26, rax: 0.28, laz: -0.42, raz: 0.46, lf: 0.25, rf: 0.25 },
+      { py:  0.00, rz: -0.10, tx: -0.10, ltx: 0.18, rtx: 0.18, lsx: -0.32, rsx: -0.32, lax: 0.12, rax: 0.12, laz: -0.20, raz: 0.24 }
+    ]),
+    // 3: Aggressive Counter-Whip
+    compileClip([
+      { rz: -0.12, tx: -0.10, ty: -0.22, ltx: 0.14, rtx: 0.18, lsx: -0.26, rsx: -0.30, lax: 0.24, rax: -0.12, laz: -0.32, raz: 0.26 },
+      { rz: -0.26, tx: -0.16, ty: -0.42, tz: 0.20, ltx: 0.28, rtx: 0.36, lsx: -0.46, rsx: -0.60, lax: 0.44, rax: -0.26, laz: -0.48, raz: 0.54, lskp: -0.04, rskp: 0.04 },
+      { rz: -0.30, tx: -0.18, ty: -0.48, tz: 0.26, ltx: 0.32, rtx: 0.42, lsx: -0.54, rsx: -0.68, lax: 0.52, rax: -0.34, laz: -0.56, raz: 0.64 },
+      { rz: -0.22, tx: -0.14, ty: -0.34, tz: 0.18, ltx: 0.24, rtx: 0.30, lsx: -0.42, rsx: -0.50, lax: 0.36, rax: -0.20, laz: -0.42, raz: 0.48 },
+      { rz: -0.14, tx: -0.08, ty: -0.18, tz: 0.08, ltx: 0.14, rtx: 0.18, lsx: -0.24, rsx: -0.30, lax: 0.18, rax: -0.08, laz: -0.26, raz: 0.28 },
+      { rz: -0.08, tx: -0.06, ty: -0.08, tz: 0.02, ltx: 0.08, rtx: 0.10, lsx: -0.14, rsx: -0.16, lax: 0.08, rax: 0.02, laz: -0.14, raz: 0.18 }
+    ])
+  ];
+
+  const TUCK_CLIPS = [
+    // 0: Olympic Downhill Egg
+    compileClip([
+      { tx: -0.20, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.42, rax: 0.42, laz: 0.14, raz: -0.14, lf: 0.32, rf: 0.32, pol: -1.10 },
+      { tx: -0.32, ltx: 0.44, rtx: 0.44, lsx: -0.78, rsx: -0.78, lax: 0.56, rax: 0.56, laz: 0.18, raz: -0.18, lf: 0.42, rf: 0.42, pol: -1.25 },
+      { tx: -0.30, ltx: 0.42, rtx: 0.42, lsx: -0.74, rsx: -0.74, lax: 0.52, rax: 0.52, laz: 0.16, raz: -0.16, lf: 0.38, rf: 0.38, pol: -1.22 },
+      { tx: -0.34, ltx: 0.46, rtx: 0.46, lsx: -0.82, rsx: -0.82, lax: 0.58, rax: 0.58, laz: 0.18, raz: -0.18, lf: 0.44, rf: 0.44, pol: -1.28 },
+      { tx: -0.28, ltx: 0.40, rtx: 0.40, lsx: -0.72, rsx: -0.72, lax: 0.50, rax: 0.50, laz: 0.16, raz: -0.16, lf: 0.36, rf: 0.36, pol: -1.20 },
+      { tx: -0.20, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.42, rax: 0.42, laz: 0.14, raz: -0.14, lf: 0.32, rf: 0.32, pol: -1.10 }
+    ]),
+    // 1: Speed-Wave Pump
+    compileClip([
+      { py: -0.02, tx: -0.24, ltx: 0.34, rtx: 0.34, lsx: -0.60, rsx: -0.60, lax: 0.46, rax: 0.46, laz: 0.12, raz: -0.12, pol: -1.15 },
+      { py:  0.04, tx: -0.12, ltx: 0.14, rtx: 0.14, lsx: -0.26, rsx: -0.26, lax: 0.28, rax: 0.28, laz: 0.08, raz: -0.08, pol: -0.95 },
+      { py: -0.04, tx: -0.36, ltx: 0.54, rtx: 0.54, lsx: -0.94, rsx: -0.94, lax: 0.62, rax: 0.62, laz: 0.20, raz: -0.20, lf: 0.48, rf: 0.48, pol: -1.32 },
+      { py:  0.03, tx: -0.16, ltx: 0.20, rtx: 0.20, lsx: -0.36, rsx: -0.36, lax: 0.32, rax: 0.32, laz: 0.10, raz: -0.10, pol: -1.02 },
+      { py: -0.03, tx: -0.32, ltx: 0.48, rtx: 0.48, lsx: -0.84, rsx: -0.84, lax: 0.56, rax: 0.56, laz: 0.18, raz: -0.18, lf: 0.42, rf: 0.42, pol: -1.26 },
+      { py: -0.02, tx: -0.24, ltx: 0.34, rtx: 0.34, lsx: -0.60, rsx: -0.60, lax: 0.46, rax: 0.46, laz: 0.12, raz: -0.12, pol: -1.15 }
+    ]),
+    // 2: Visor-Check Aero
+    compileClip([
+      { tx: -0.26, ltx: 0.38, rtx: 0.38, lsx: -0.68, rsx: -0.68, lax: 0.50, rax: 0.50, laz: 0.14, raz: -0.14, pol: -1.18 },
+      { tx: -0.30, hy:  0.14, ltx: 0.42, rtx: 0.42, lsx: -0.74, rsx: -0.74, lax: 1.02, rax: 0.54, laz: 0.26, raz: -0.16, lf: 1.05, rf: 0.38, pol: -0.92 },
+      { tx: -0.28, hy: -0.10, ltx: 0.40, rtx: 0.40, lsx: -0.70, rsx: -0.70, lax: 0.96, rax: 0.52, laz: 0.18, raz: -0.14, lf: 0.95, rf: 0.36, pol: -0.96 },
+      { tx: -0.32, hy:  0.00, ltx: 0.46, rtx: 0.46, lsx: -0.82, rsx: -0.82, lax: 0.58, rax: 0.58, laz: 0.18, raz: -0.18, lf: 0.46, rf: 0.46, pol: -1.25 },
+      { tx: -0.28, ltx: 0.40, rtx: 0.40, lsx: -0.72, rsx: -0.72, lax: 0.54, rax: 0.54, laz: 0.16, raz: -0.16, lf: 0.40, rf: 0.40, pol: -1.20 },
+      { tx: -0.26, ltx: 0.38, rtx: 0.38, lsx: -0.68, rsx: -0.68, lax: 0.50, rax: 0.50, laz: 0.14, raz: -0.14, pol: -1.18 }
+    ]),
+    // 3: Power-Glider Crouch
+    compileClip([
+      { tx: -0.22, ty: -0.06, ltx: 0.36, rtx: 0.32, lsx: -0.62, rsx: -0.56, lax: 0.44, rax: 0.38, laz: -0.12, raz: 0.16, pol: -1.08 },
+      { rz: -0.08, tx: -0.30, ty: -0.10, ltx: 0.44, rtx: 0.40, lsx: -0.76, rsx: -0.70, lax: 0.52, rax: 0.46, laz: -0.18, raz: 0.22, pol: -1.22 },
+      { rz:  0.08, tx: -0.28, ty:  0.10, ltx: 0.40, rtx: 0.44, lsx: -0.70, rsx: -0.76, lax: 0.46, rax: 0.52, laz: -0.22, raz: 0.18, pol: -1.22 },
+      { rz: -0.06, tx: -0.32, ty: -0.08, ltx: 0.46, rtx: 0.42, lsx: -0.80, rsx: -0.74, lax: 0.54, rax: 0.48, laz: -0.16, raz: 0.20, pol: -1.26 },
+      { rz:  0.05, tx: -0.26, ty:  0.06, ltx: 0.38, rtx: 0.40, lsx: -0.68, rsx: -0.70, lax: 0.44, rax: 0.48, laz: -0.14, raz: 0.16, pol: -1.16 },
+      { tx: -0.22, ty: -0.06, ltx: 0.36, rtx: 0.32, lsx: -0.62, rsx: -0.56, lax: 0.44, rax: 0.38, laz: -0.12, raz: 0.16, pol: -1.08 }
+    ])
+  ];
+
+  const BRAKE_CLIPS = [
+    // 0: Classic Hockey Stop
+    compileClip([
+      { tx:  0.08, ltx: 0.26, rtx: 0.26, lsx: -0.44, rsx: -0.44, lax: -0.10, rax: 0.10, laz: -0.48, raz: 0.48 },
+      { rz:  0.14, tx: 0.18, ty: -0.26, ltx: 0.46, rtx: 0.42, lsx: -0.78, rsx: -0.70, lax: 0.28, rax: -0.18, laz: -0.84, raz: 0.68, lf: 0.3, rf: 0.2 },
+      { rz:  0.20, tx: 0.22, ty: -0.34, ltx: 0.56, rtx: 0.52, lsx: -0.94, rsx: -0.86, lax: 0.36, rax: -0.26, laz: -0.96, raz: 0.78, lf: 0.35, rf: 0.25 },
+      { rz:  0.16, tx: 0.16, ty: -0.28, ltx: 0.48, rtx: 0.46, lsx: -0.82, rsx: -0.78, lax: 0.24, rax: -0.18, laz: -0.82, raz: 0.68 },
+      { rz:  0.12, tx: 0.12, ty: -0.20, ltx: 0.38, rtx: 0.38, lsx: -0.66, rsx: -0.66, lax: 0.16, rax: -0.10, laz: -0.68, raz: 0.58 },
+      { rz:  0.08, tx: 0.08, ty: -0.16, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.10, rax: 0.00, laz: -0.56, raz: 0.50 }
+    ]),
+    // 1: Low Hand-Spray Slash
+    compileClip([
+      { tx: 0.06, ltx: 0.32, rtx: 0.32, lsx: -0.54, rsx: -0.54, lax: 0.20, rax: -0.10, laz: -0.58, raz: 0.58 },
+      { py: -0.06, rz: 0.24, tx: -0.08, ty: -0.38, ltx: 0.68, rtx: 0.58, lsx: -1.14, rsx: -0.98, lax: 0.62, rax: -0.28, laz: -1.04, raz: 0.86, lf: -0.20, rf: 0.20 },
+      { py: -0.08, rz: 0.28, tx: -0.12, ty: -0.44, ltx: 0.76, rtx: 0.64, lsx: -1.26, rsx: -1.08, lax: 0.74, rax: -0.36, laz: -1.16, raz: 0.94, lf: -0.28, rf: 0.24 },
+      { py: -0.05, rz: 0.22, tx: -0.04, ty: -0.34, ltx: 0.62, rtx: 0.54, lsx: -1.04, rsx: -0.92, lax: 0.54, rax: -0.22, laz: -0.92, raz: 0.76 },
+      { py: -0.02, rz: 0.14, tx:  0.04, ty: -0.24, ltx: 0.44, rtx: 0.40, lsx: -0.74, rsx: -0.68, lax: 0.30, rax: -0.08, laz: -0.66, raz: 0.56 },
+      { py:  0.00, rz: 0.08, tx:  0.08, ty: -0.16, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.14, rax: 0.04, laz: -0.48, raz: 0.44 }
+    ]),
+    // 2: Double-Pole Power Dig
+    compileClip([
+      { tx: 0.12, ltx: 0.30, rtx: 0.30, lsx: -0.52, rsx: -0.52, lax: 0.44, rax: 0.44, laz: -0.34, raz: 0.34, pol: 0.35 },
+      { tx: 0.22, ltx: 0.52, rtx: 0.52, lsx: -0.88, rsx: -0.88, lax: 0.68, rax: 0.68, laz: -0.42, raz: 0.42, lf: 0.48, rf: 0.48, pol: 0.55 },
+      { tx: 0.18, ltx: 0.46, rtx: 0.46, lsx: -0.78, rsx: -0.78, lax: 0.36, rax: 0.36, laz: -0.38, raz: 0.38, lf: 0.28, rf: 0.28, pol: 0.42 },
+      { tx: 0.24, ltx: 0.56, rtx: 0.56, lsx: -0.94, rsx: -0.94, lax: 0.64, rax: 0.64, laz: -0.46, raz: 0.46, lf: 0.46, rf: 0.46, pol: 0.52 },
+      { tx: 0.16, ltx: 0.40, rtx: 0.40, lsx: -0.68, rsx: -0.68, lax: 0.38, rax: 0.38, laz: -0.34, raz: 0.34, pol: 0.30 },
+      { tx: 0.12, ltx: 0.32, rtx: 0.32, lsx: -0.56, rsx: -0.56, lax: 0.26, rax: 0.26, laz: -0.30, raz: 0.30, pol: 0.18 }
+    ]),
+    // 3: Tail-Wash Whip
+    compileClip([
+      { rz: -0.10, ty: 0.14, tx: 0.10, ltx: 0.28, rtx: 0.30, lsx: -0.48, rsx: -0.52, lax: -0.14, rax: 0.22, laz: -0.58, raz: 0.58 },
+      { rz:  0.18, ty: -0.30, tx: 0.16, ltx: 0.48, rtx: 0.44, lsx: -0.82, rsx: -0.76, lax: 0.34, rax: -0.22, laz: -0.88, raz: 0.72 },
+      { rz: -0.18, ty: 0.30, tx: 0.16, ltx: 0.44, rtx: 0.48, lsx: -0.76, rsx: -0.82, lax: -0.22, rax: 0.34, laz: -0.72, raz: 0.88 },
+      { rz:  0.14, ty: -0.24, tx: 0.14, ltx: 0.42, rtx: 0.38, lsx: -0.72, rsx: -0.66, lax: 0.26, rax: -0.14, laz: -0.76, raz: 0.66 },
+      { rz: -0.12, ty: 0.18, tx: 0.12, ltx: 0.36, rtx: 0.38, lsx: -0.62, rsx: -0.66, lax: -0.12, rax: 0.22, laz: -0.62, raz: 0.72 },
+      { rz:  0.04, ty: -0.06, tx: 0.08, ltx: 0.30, rtx: 0.30, lsx: -0.52, rsx: -0.52, lax: 0.08, rax: 0.08, laz: -0.48, raz: 0.48 }
+    ])
+  ];
+
+  const GRIND_CLIPS = [
+    // 0: 50-50 Tightrope Flow
+    compileClip([
+      { rz:  0.06, tx: -0.08, ltx: 0.18, rtx: 0.18, lsx: -0.32, rsx: -0.32, lax: 0.08, rax: 0.08, laz: -1.10, raz: 1.10, lf: -0.4, rf: -0.4 },
+      { rz: -0.12, tx: -0.04, ltx: 0.24, rtx: 0.24, lsx: -0.42, rsx: -0.42, lax: 0.18, rax: -0.08, laz: -1.28, raz: 1.02, lf: -0.5, rf: -0.3 },
+      { rz:  0.14, tx: -0.12, ltx: 0.26, rtx: 0.26, lsx: -0.46, rsx: -0.46, lax: -0.10, rax: 0.22, laz: -1.04, raz: 1.32, lf: -0.3, rf: -0.5 },
+      { rz: -0.08, tx: -0.06, ltx: 0.20, rtx: 0.20, lsx: -0.36, rsx: -0.36, lax: 0.14, rax: -0.04, laz: -1.22, raz: 1.16, lf: -0.4, rf: -0.4 },
+      { rz:  0.10, tx: -0.10, ltx: 0.22, rtx: 0.22, lsx: -0.40, rsx: -0.40, lax: -0.04, rax: 0.16, laz: -1.12, raz: 1.24, lf: -0.4, rf: -0.4 },
+      { rz:  0.06, tx: -0.08, ltx: 0.18, rtx: 0.18, lsx: -0.32, rsx: -0.32, lax: 0.08, rax: 0.08, laz: -1.10, raz: 1.10, lf: -0.4, rf: -0.4 }
+    ]),
+    // 1: Pretzel Counter-Twist
+    compileClip([
+      { ry:  0.12, tx: -0.10, ty: -0.28, ltx: 0.22, rtx: 0.22, lsx: -0.38, rsx: -0.38, lax: 0.34, rax: -0.22, laz: -0.92, raz: 1.04 },
+      { ry:  0.22, tx: -0.14, ty: -0.46, ltx: 0.28, rtx: 0.28, lsx: -0.48, rsx: -0.48, lax: 0.48, rax: -0.34, laz: -1.12, raz: 1.18 },
+      { ry: -0.18, tx: -0.12, ty:  0.38, ltx: 0.26, rtx: 0.26, lsx: -0.46, rsx: -0.46, lax: -0.28, rax: 0.44, laz: -1.14, raz: 1.02 },
+      { ry: -0.24, tx: -0.14, ty:  0.48, ltx: 0.28, rtx: 0.28, lsx: -0.48, rsx: -0.48, lax: -0.36, rax: 0.50, laz: -1.20, raz: 1.12 },
+      { ry:  0.08, tx: -0.10, ty: -0.18, ltx: 0.24, rtx: 0.24, lsx: -0.42, rsx: -0.42, lax: 0.22, rax: -0.12, laz: -0.98, raz: 1.06 },
+      { ry:  0.12, tx: -0.10, ty: -0.28, ltx: 0.22, rtx: 0.22, lsx: -0.38, rsx: -0.38, lax: 0.34, rax: -0.22, laz: -0.92, raz: 1.04 }
+    ]),
+    // 2: Low Nose-Press Slide
+    compileClip([
+      { py: -0.04, rx: -0.14, tx: -0.22, ltx: 0.42, rtx: 0.26, lsx: -0.74, rsx: -0.46, lax: 0.48, rax: -0.14, laz: -0.82, raz: 0.94 },
+      { py: -0.06, rx: -0.20, tx: -0.30, ltx: 0.54, rtx: 0.34, lsx: -0.94, rsx: -0.60, lax: 0.62, rax: -0.24, laz: -0.96, raz: 1.08, lf: 0.25, rf: -0.25 },
+      { py: -0.05, rx: -0.16, rz: -0.08, tx: -0.26, ltx: 0.48, rtx: 0.30, lsx: -0.84, rsx: -0.52, lax: 0.54, rax: -0.18, laz: -0.88, raz: 1.02 },
+      { py: -0.07, rx: -0.22, rz:  0.06, tx: -0.32, ltx: 0.56, rtx: 0.36, lsx: -0.96, rsx: -0.62, lax: 0.66, rax: -0.26, laz: -1.00, raz: 1.14 },
+      { py: -0.05, rx: -0.18, tx: -0.26, ltx: 0.46, rtx: 0.28, lsx: -0.80, rsx: -0.50, lax: 0.52, rax: -0.16, laz: -0.86, raz: 0.98 },
+      { py: -0.04, rx: -0.14, tx: -0.22, ltx: 0.42, rtx: 0.26, lsx: -0.74, rsx: -0.46, lax: 0.48, rax: -0.14, laz: -0.82, raz: 0.94 }
+    ]),
+    // 3: Laid-Back Surf Grind
+    compileClip([
+      { rx: 0.14, tx: 0.18, ty: 0.16, ltx: 0.12, rtx: 0.30, lsx: -0.28, rsx: -0.54, lax: -0.32, rax: 0.36, laz: -1.16, raz: 0.88 },
+      { rx: 0.22, rz: -0.10, tx: 0.26, ty: 0.24, ltx: 0.16, rtx: 0.38, lsx: -0.36, rsx: -0.68, lax: -0.46, rax: 0.48, laz: -1.28, raz: 0.96 },
+      { rx: 0.18, rz:  0.08, tx: 0.22, ty: 0.18, ltx: 0.14, rtx: 0.34, lsx: -0.32, rsx: -0.62, lax: -0.38, rax: 0.40, laz: -1.22, raz: 0.92 },
+      { rx: 0.24, rz: -0.12, tx: 0.28, ty: 0.28, ltx: 0.18, rtx: 0.40, lsx: -0.40, rsx: -0.72, lax: -0.52, rax: 0.54, laz: -1.34, raz: 1.00 },
+      { rx: 0.16, tx: 0.20, ty: 0.18, ltx: 0.14, rtx: 0.32, lsx: -0.30, rsx: -0.58, lax: -0.36, rax: 0.40, laz: -1.18, raz: 0.90 },
+      { rx: 0.14, tx: 0.18, ty: 0.16, ltx: 0.12, rtx: 0.30, lsx: -0.28, rsx: -0.54, lax: -0.32, rax: 0.36, laz: -1.16, raz: 0.88 }
+    ])
+  ];
+
+  const IDLE_CLIPS = [
+    // 0: Alpine Panorama Scan
+    compileClip([
+      { py: 0.00, tx: -0.02, hy:  0.00, ltx: 0.02, rtx: 0.02, lsx: -0.04, rsx: -0.04 },
+      { py: 0.01, tx:  0.02, ty: -0.10, hy: -0.38, hx: 0.06, ltx: 0.04, rtx: 0.00, lsx: -0.06, rsx: -0.02, lax: 0.06, rax: -0.04 },
+      { py: 0.00, tx:  0.00, ty: -0.06, hy: -0.28, hx: 0.04, ltx: 0.02, rtx: 0.02, lsx: -0.04, rsx: -0.04 },
+      { py: 0.01, tx:  0.02, ty:  0.12, hy:  0.42, hx: 0.08, ltx: 0.00, rtx: 0.04, lsx: -0.02, rsx: -0.06, lax: -0.04, rax: 0.06 },
+      { py: 0.00, tx: -0.01, ty:  0.04, hy:  0.18, hx: 0.02, ltx: 0.02, rtx: 0.02, lsx: -0.04, rsx: -0.04 },
+      { py: 0.00, tx: -0.02, hy:  0.00, ltx: 0.02, rtx: 0.02, lsx: -0.04, rsx: -0.04 }
+    ]),
+    // 1: Warm-Up Bounce & Pole Click
+    compileClip([
+      { py:  0.00, ltx: 0.06, rtx: 0.06, lsx: -0.10, rsx: -0.10, lax: 0.14, rax: 0.14, laz: -0.10, raz: 0.10 },
+      { py: -0.04, tx: -0.10, ltx: 0.24, rtx: 0.24, lsx: -0.40, rsx: -0.40, lax: 0.34, rax: 0.34, laz:  0.08, raz: -0.08, lf: 0.42, rf: 0.42, pol: 0.20 },
+      { py:  0.02, tx:  0.02, ltx: 0.04, rtx: 0.04, lsx: -0.08, rsx: -0.08, lax: 0.26, rax: 0.26, laz: -0.16, raz:  0.16, lf: 0.28, rf: 0.28, pol: 0.10 },
+      { py: -0.04, tx: -0.10, ltx: 0.24, rtx: 0.24, lsx: -0.40, rsx: -0.40, lax: 0.34, rax: 0.34, laz:  0.08, raz: -0.08, lf: 0.42, rf: 0.42, pol: 0.20 },
+      { py:  0.01, tx:  0.00, ltx: 0.08, rtx: 0.08, lsx: -0.14, rsx: -0.14, lax: 0.16, rax: 0.16, laz: -0.08, raz:  0.08 },
+      { py:  0.00, ltx: 0.06, rtx: 0.06, lsx: -0.10, rsx: -0.10, lax: 0.14, rax: 0.14, laz: -0.10, raz: 0.10 }
+    ]),
+    // 2: Goggle Tap & Torso Stretch
+    compileClip([
+      { rz:  0.00, tx:  0.00, hy:  0.00, lax: 0.00, rax: 0.00, laz: 0.00, raz: 0.00 },
+      { rz:  0.04, tx: -0.04, ty: -0.14, hy:  0.12, lax: 0.12, rax: 0.92, laz: -0.12, raz: -0.10, lf: 0.10, rf: 1.02 },
+      { rz:  0.04, tx: -0.06, ty: -0.10, hy:  0.06, lax: 0.10, rax: 1.02, laz: -0.10, raz: -0.16, lf: 0.08, rf: 1.12 },
+      { rz: -0.08, tx:  0.06, ty:  0.18, hy: -0.14, lax: 0.16, rax: 0.18, laz: -0.32, raz:  0.34, lf: 0.14, rf: 0.16 },
+      { rz:  0.06, tx:  0.04, ty: -0.14, hy:  0.10, lax: 0.10, rax: 0.12, laz: -0.24, raz:  0.24 },
+      { rz:  0.00, tx:  0.00, hy:  0.00, lax: 0.00, rax: 0.00, laz: 0.00, raz: 0.00 }
+    ]),
+    // 3: Binding Stomp & Swagger
+    compileClip([
+      { py:  0.00, ltx: 0.00, rtx: 0.00, lsx: 0.00, rsx: 0.00 },
+      { py:  0.02, rz: -0.06, ltx: 0.28, rtx: 0.02, lsx: -0.44, rsx: -0.04, lax: -0.08, rax: 0.12, laz: -0.22, raz: 0.22 },
+      { py: -0.03, rz:  0.02, ltx: 0.06, rtx: 0.04, lsx: -0.12, rsx: -0.08, lax: 0.06, rax: 0.04 },
+      { py:  0.02, rz:  0.06, ltx: 0.02, rtx: 0.28, lsx: -0.04, rsx: -0.44, lax: 0.12, rax: -0.08, laz: -0.22, raz: 0.22 },
+      { py: -0.02, rz: -0.02, ltx: 0.08, rtx: 0.08, lsx: -0.14, rsx: -0.14, lax: 0.04, rax: 0.04 },
+      { py:  0.00, ltx: 0.00, rtx: 0.00, lsx: 0.00, rsx: 0.00 }
+    ])
+  ];
+
+  const TUMBLE_CLIPS = [
+    // 0: Forward Tomahawk Roll
+    compileClip([
+      { rx: 0.45, rz: 0.18, tx: -0.35, ltx: 0.55, rtx: 0.30, lsx: -0.90, rsx: -0.50, lax: 1.0, rax: 0.6, laz: -0.8, raz: 0.9 },
+      { rx: 1.35, rz: 0.34, tx: -0.48, ltx: 0.80, rtx: 0.62, lsx: -1.30, rsx: -1.10, lax: 0.4, rax: 1.2, laz: -1.3, raz: 0.4 },
+      { rx: 1.95, rz: -0.22, tx: -0.24, ltx: 0.32, rtx: 0.78, lsx: -0.55, rsx: -1.32, lax: -0.6, rax: 0.3, laz: -1.5, raz: 1.2 },
+      { rx: 1.45, rz: -0.45, tx: 0.22, ltx: 0.18, rtx: 0.42, lsx: -0.32, rsx: -0.78, lax: -0.9, rax: -0.4, laz: -1.2, raz: 1.4 },
+      { rx: 0.68, rz:  0.22, tx: -0.18, ltx: 0.44, rtx: 0.36, lsx: -0.74, rsx: -0.62, lax: 0.3, rax: 0.5, laz: -0.7, raz: 0.8 },
+      { rx: 0.12, rz:  0.04, tx: -0.06, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.1, rax: 0.1, laz: -0.3, raz: 0.3 }
+    ]),
+    // 1: Sideways Washout
+    compileClip([
+      { rx: 0.20, rz: 0.75, tx: -0.10, ty: 0.42, ltx: 0.28, rtx: 0.68, lsx: -0.48, rsx: -1.10, lax: -0.4, rax: 0.9, laz: -1.3, raz: 0.5 },
+      { rx: 0.58, rz: 1.22, tx:  0.25, ty: 0.68, ltx: 0.54, rtx: 0.18, lsx: -0.96, rsx: -0.32, lax: 0.6, rax: -0.5, laz: -0.9, raz: 1.3 },
+      { rx: 0.35, rz: 1.48, tx: -0.28, ty: -0.34, ltx: 0.16, rtx: 0.62, lsx: -0.30, rsx: -1.04, lax: -0.8, rax: 0.7, laz: -1.4, raz: 1.1 },
+      { rx: -0.18, rz: 1.05, tx: 0.16, ty: -0.52, ltx: 0.48, rtx: 0.38, lsx: -0.82, rsx: -0.66, lax: 0.5, rax: -0.3, laz: -1.0, raz: 1.2 },
+      { rx: 0.24, rz: 0.52, tx: -0.12, ty: 0.18, ltx: 0.32, rtx: 0.36, lsx: -0.54, rsx: -0.60, lax: 0.2, rax: 0.2, laz: -0.6, raz: 0.6 },
+      { rx: 0.08, rz: 0.14, tx: -0.04, ltx: 0.14, rtx: 0.14, lsx: -0.24, rsx: -0.24, lax: 0.1, rax: 0.1, laz: -0.2, raz: 0.2 }
+    ]),
+    // 2: Backseat Flip-Back
+    compileClip([
+      { rx: -0.45, rz: -0.20, tx: 0.38, ltx: 0.68, rtx: 0.54, lsx: -0.80, rsx: -0.62, lax: -0.7, rax: -0.4, laz: -1.2, raz: 1.3 },
+      { rx: -1.18, rz: -0.32, tx: 0.52, ltx: 0.96, rtx: 0.84, lsx: -1.18, rsx: -1.04, lax: -0.9, rax: -0.8, laz: -1.5, raz: 1.5 },
+      { rx: -1.45, rz:  0.24, tx: 0.30, ltx: 0.60, rtx: 0.90, lsx: -0.92, rsx: -1.28, lax: 0.2, rax: -0.5, laz: -1.1, raz: 1.2 },
+      { rx: -0.92, rz:  0.38, tx: -0.14, ltx: 0.44, rtx: 0.38, lsx: -0.74, rsx: -0.64, lax: 0.6, rax: 0.4, laz: -0.8, raz: 0.9 },
+      { rx: -0.38, rz:  0.14, tx: -0.18, ltx: 0.32, rtx: 0.32, lsx: -0.54, rsx: -0.54, lax: 0.3, rax: 0.3, laz: -0.5, raz: 0.5 },
+      { rx: -0.06, rz:  0.02, tx: -0.04, ltx: 0.14, rtx: 0.14, lsx: -0.24, rsx: -0.24, lax: 0.1, rax: 0.1, laz: -0.2, raz: 0.2 }
+    ]),
+    // 3: Helicopter Spin Wipeout
+    compileClip([
+      { rx: 0.32, ry: 0.55, rz: 0.42, tx: -0.24, ltx: 0.45, rtx: 0.22, lsx: -0.78, rsx: -0.36, lax: 0.8, rax: -0.6, laz: -1.3, raz: 1.2 },
+      { rx: 0.56, ry: 1.35, rz: -0.46, tx: 0.18, ltx: 0.28, rtx: 0.68, lsx: -0.46, rsx: -1.16, lax: -0.7, rax: 0.9, laz: -1.4, raz: 1.3 },
+      { rx: 0.72, ry: 2.10, rz: 0.58, tx: -0.30, ltx: 0.66, rtx: 0.38, lsx: -1.12, rsx: -0.64, lax: 0.9, rax: -0.7, laz: -1.5, raz: 1.4 },
+      { rx: 0.48, ry: 1.40, rz: -0.38, tx: 0.12, ltx: 0.36, rtx: 0.52, lsx: -0.60, rsx: -0.88, lax: -0.4, rax: 0.6, laz: -1.1, raz: 1.0 },
+      { rx: 0.24, ry: 0.55, rz:  0.18, tx: -0.10, ltx: 0.26, rtx: 0.26, lsx: -0.44, rsx: -0.44, lax: 0.2, rax: 0.2, laz: -0.6, raz: 0.6 },
+      { rx: 0.06, ry: 0.10, rz:  0.04, tx: -0.02, ltx: 0.12, rtx: 0.12, lsx: -0.20, rsx: -0.20, lax: 0.1, rax: 0.1, laz: -0.2, raz: 0.2 }
+    ])
+  ];
+
+  // 6 Trick Groups x 4 Distinct 6-Keyframe Freestyle Air Animations = 24 Named Tricks!
+  // Matches TRICK_NAMES in src/physics.js 1-to-1
+  const TRICK_CLIPS = [
+    // Group 1 (Digit1 / Shift neutral): Method, Mute, Safety, Japan Air
+    [
+      compileClip([ // 0: Method Grab
+        { rx: -0.10, ry: 0.16, rz: 0.22, tx: -0.18, ty: 0.18, ltx: 0.42, rtx: 0.38, lsx: -0.72, rsx: -0.64, lax: 0.55, rax: -0.12, laz: -0.38, raz: 0.92, lf: 0.4, rf: 0.2 },
+        { rx: -0.14, ry: 0.30, rz: 0.46, tx: -0.24, ty: 0.28, ltx: 0.72, rtx: 0.68, lsx: -1.32, rsx: -1.24, lax: 1.12, rax: -0.34, laz: -0.22, raz: 1.34, lf: 0.72, rf: 0.18, lskp: 0.12, rskp: 0.10 },
+        { rx: -0.16, ry: 0.34, rz: 0.52, tx: -0.28, ty: 0.34, ltx: 0.78, rtx: 0.72, lsx: -1.44, rsx: -1.36, lax: 1.18, rax: -0.40, laz: -0.18, raz: 1.44, lf: 0.78, rf: 0.15, lskp: 0.18, rskp: 0.14, lsky: -0.18, rsky: 0.18 },
+        { rx: -0.12, ry: 0.32, rz: 0.48, tx: -0.24, ty: 0.30, ltx: 0.76, rtx: 0.70, lsx: -1.40, rsx: -1.32, lax: 1.14, rax: -0.36, laz: -0.22, raz: 1.38, lf: 0.74, rf: 0.16, lskp: 0.16, rskp: 0.12 },
+        { rx: -0.06, ry: 0.18, rz: 0.26, tx: -0.14, ty: 0.16, ltx: 0.48, rtx: 0.46, lsx: -0.84, rsx: -0.80, lax: 0.62, rax: -0.12, laz: -0.36, raz: 0.94, lf: 0.42, rf: 0.20 },
+        { rx:  0.00, ry: 0.00, rz: 0.00, tx: -0.06, ty: 0.00, ltx: 0.20, rtx: 0.20, lsx: -0.34, rsx: -0.34, lax: 0.15, rax: 0.15, laz: -0.26, raz: 0.26, lf: 0.2, rf: 0.2 }
+      ]),
+      compileClip([ // 1: Mute Grab (cross-arm grab with crossed skis)
+        { tx: -0.22, ltx: 0.50, rtx: 0.50, lsx: -0.84, rsx: -0.84, lax: 0.48, rax: 0.48, laz: -0.32, raz: 0.32, lf: 0.5, rf: 0.5 },
+        { rx: -0.08, rz: -0.18, tx: -0.34, ty: -0.28, ltx: 0.88, rtx: 0.76, lsx: -1.42, rsx: -1.24, lax: 1.24, rax: 0.12, laz: 0.28, raz: 1.16, lf: 0.85, rf: 0.22, lsky: -0.34, rsky: 0.34 },
+        { rx: -0.10, rz: -0.22, tx: -0.38, ty: -0.34, ltx: 0.94, rtx: 0.82, lsx: -1.52, rsx: -1.32, lax: 1.32, rax: 0.06, laz: 0.36, raz: 1.26, lf: 0.92, rf: 0.18, lsky: -0.44, rsky: 0.44, lskp: 0.14, rskp: -0.10 },
+        { rx: -0.08, rz: -0.18, tx: -0.34, ty: -0.26, ltx: 0.86, rtx: 0.78, lsx: -1.42, rsx: -1.26, lax: 1.26, rax: 0.10, laz: 0.30, raz: 1.18, lf: 0.86, rf: 0.20, lsky: -0.36, rsky: 0.36 },
+        { rx: -0.04, rz: -0.08, tx: -0.18, ty: -0.10, ltx: 0.48, rtx: 0.46, lsx: -0.82, rsx: -0.78, lax: 0.62, rax: 0.12, laz: -0.12, raz: 0.62, lf: 0.44, rf: 0.22 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Safety Grab (compact centered tuck grab)
+        { tx: -0.24, ltx: 0.56, rtx: 0.56, lsx: -0.96, rsx: -0.96, lax: 0.55, rax: 0.55, laz: -0.24, raz: 0.24, lf: 0.55, rf: 0.55 },
+        { py: 0.04, tx: -0.42, ltx: 0.96, rtx: 0.84, lsx: -1.56, rsx: -1.36, lax: 1.20, rax: 0.42, laz: -0.10, raz: 0.88, lf: 0.92, rf: 0.40 },
+        { py: 0.06, rz: -0.14, tx: -0.46, ty: 0.14, ltx: 1.04, rtx: 0.90, lsx: -1.66, rsx: -1.46, lax: 1.28, rax: 0.36, laz: -0.06, raz: 1.02, lf: 0.98, rf: 0.36, lskp: 0.08, rskp: 0.04 },
+        { py: 0.04, rz: -0.10, tx: -0.42, ty: 0.10, ltx: 0.98, rtx: 0.86, lsx: -1.58, rsx: -1.40, lax: 1.22, rax: 0.40, laz: -0.08, raz: 0.96, lf: 0.92, rf: 0.38 },
+        { py: 0.02, tx: -0.22, ltx: 0.52, rtx: 0.48, lsx: -0.88, rsx: -0.82, lax: 0.58, rax: 0.28, laz: -0.22, raz: 0.52, lf: 0.48, rf: 0.32 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Japan Air (deep dramatic side bend + knees tucked behind)
+        { rz: 0.22, tx: -0.12, ltx: 0.32, rtx: 0.38, lsx: -0.84, rsx: -0.92, lax: 0.35, rax: 0.18, laz: -0.68, raz: 0.62 },
+        { rx: 0.14, ry: -0.24, rz: 0.58, tx: -0.10, ty: 0.36, ltx: 0.26, rtx: 0.34, lsx: -1.62, rsx: -1.54, lax: -0.22, rax: 1.18, laz: -1.42, raz: -0.24, lf: 0.22, rf: 0.88, lskp: -0.26, rskp: -0.22 },
+        { rx: 0.18, ry: -0.30, rz: 0.66, tx: -0.14, ty: 0.44, ltx: 0.22, rtx: 0.30, lsx: -1.72, rsx: -1.64, lax: -0.32, rax: 1.24, laz: -1.52, raz: -0.30, lf: 0.18, rf: 0.94, lskp: -0.32, rskp: -0.28, lsky: 0.22, rsky: -0.22 },
+        { rx: 0.14, ry: -0.24, rz: 0.58, tx: -0.10, ty: 0.36, ltx: 0.26, rtx: 0.34, lsx: -1.64, rsx: -1.56, lax: -0.24, rax: 1.18, laz: -1.42, raz: -0.24, lf: 0.20, rf: 0.88 },
+        { rx: 0.06, ry: -0.10, rz: 0.28, tx: -0.06, ty: 0.16, ltx: 0.28, rtx: 0.30, lsx: -0.82, rsx: -0.78, lax: 0.04, rax: 0.52, laz: -0.68, raz: 0.28, lf: 0.16, rf: 0.42 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ])
+    ],
+    // Group 2 (Digit2 / Shift+Up): Nose Grab, Rocket Air, Nuclear Grab, Nose Poke
+    [
+      compileClip([ // 0: Nose Grab
+        { rx: -0.14, tx: -0.28, ltx: 0.58, rtx: 0.52, lsx: -0.86, rsx: -0.80, lax: 0.82, rax: 0.64, laz: -0.26, raz: 0.26, lf: 0.4, rf: 0.4 },
+        { rx: -0.28, tx: -0.46, ltx: 1.04, rtx: 0.86, lsx: -1.32, rsx: -1.18, lax: 1.48, rax: 1.02, laz: -0.18, raz: 0.38, lf: 0.35, rf: 0.52, lskp: 0.28, rskp: 0.22 },
+        { rx: -0.32, tx: -0.52, ltx: 1.12, rtx: 0.92, lsx: -1.38, rsx: -1.24, lax: 1.56, rax: 1.10, laz: -0.14, raz: 0.42, lf: 0.28, rf: 0.56, lskp: 0.34, rskp: 0.26 },
+        { rx: -0.26, tx: -0.46, ltx: 1.06, rtx: 0.88, lsx: -1.34, rsx: -1.20, lax: 1.50, rax: 1.04, laz: -0.16, raz: 0.38, lf: 0.32, rf: 0.52, lskp: 0.30, rskp: 0.24 },
+        { rx: -0.12, tx: -0.24, ltx: 0.54, rtx: 0.48, lsx: -0.84, rsx: -0.78, lax: 0.72, rax: 0.48, laz: -0.22, raz: 0.32, lf: 0.28, rf: 0.32 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 1: Rocket Air (both skis straight up forward, both hands grabbing tips!)
+        { rx: -0.20, tx: -0.32, ltx: 0.72, rtx: 0.72, lsx: -0.72, rsx: -0.72, lax: 1.05, rax: 1.05, laz: -0.14, raz: 0.14, lf: 0.2, rf: 0.2 },
+        { rx: -0.42, tx: -0.58, ltx: 1.32, rtx: 1.32, lsx: -0.92, rsx: -0.92, lax: 1.62, rax: 1.62, laz: -0.08, raz: 0.08, lf: 0.18, rf: 0.18, lskp: 0.42, rskp: 0.42 },
+        { rx: -0.48, tx: -0.64, ltx: 1.42, rtx: 1.42, lsx: -0.86, rsx: -0.86, lax: 1.68, rax: 1.68, laz: -0.06, raz: 0.06, lf: 0.12, rf: 0.12, lskp: 0.48, rskp: 0.48 },
+        { rx: -0.44, tx: -0.60, ltx: 1.36, rtx: 1.36, lsx: -0.90, rsx: -0.90, lax: 1.64, rax: 1.64, laz: -0.08, raz: 0.08, lf: 0.16, rf: 0.16, lskp: 0.44, rskp: 0.44 },
+        { rx: -0.20, tx: -0.30, ltx: 0.68, rtx: 0.68, lsx: -0.68, rsx: -0.68, lax: 0.86, rax: 0.86, laz: -0.18, raz: 0.18 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Nuclear Grab (crossed twist forward nose grab)
+        { ry: -0.22, rx: -0.14, tx: -0.26, ty: 0.28, ltx: 0.62, rtx: 0.56, lsx: -0.96, rsx: -0.88, lax: 0.88, rax: -0.18, laz: 0.14, raz: 0.72 },
+        { ry: -0.34, rx: -0.26, rz: -0.20, tx: -0.46, ty: 0.46, ltx: 1.08, rtx: 0.94, lsx: -1.36, rsx: -1.24, lax: 1.48, rax: -0.42, laz: 0.28, raz: 1.18, lf: 0.45, rf: 0.22, lskp: 0.28, rskp: 0.20 },
+        { ry: -0.38, rx: -0.30, rz: -0.24, tx: -0.52, ty: 0.52, ltx: 1.16, rtx: 1.00, lsx: -1.44, rsx: -1.30, lax: 1.56, rax: -0.48, laz: 0.34, raz: 1.28, lf: 0.50, rf: 0.18, lskp: 0.34, rskp: 0.24 },
+        { ry: -0.34, rx: -0.26, rz: -0.20, tx: -0.46, ty: 0.46, ltx: 1.10, rtx: 0.96, lsx: -1.38, rsx: -1.26, lax: 1.50, rax: -0.42, laz: 0.30, raz: 1.20, lf: 0.46, rf: 0.22 },
+        { ry: -0.16, rx: -0.12, rz: -0.08, tx: -0.22, ty: 0.20, ltx: 0.56, rtx: 0.52, lsx: -0.88, rsx: -0.82, lax: 0.74, rax: -0.12, laz: 0.08, raz: 0.58 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Nose Poke (right leg extended straight out forward, left tucked)
+        { rx: -0.14, tx: -0.26, ltx: 0.68, rtx: 0.24, lsx: -1.10, rsx: -0.36, lax: 0.86, rax: 0.22, laz: -0.26, raz: 0.68 },
+        { rx: -0.28, rz: 0.14, tx: -0.44, ty: -0.20, ltx: 1.18, rtx: 0.14, lsx: -1.56, rsx: -0.18, lax: 1.44, rax: -0.34, laz: -0.18, raz: 1.26, lf: 0.52, rf: 0.20, lskp: 0.34, rskp: -0.18 },
+        { rx: -0.34, rz: 0.18, tx: -0.48, ty: -0.24, ltx: 1.26, rtx: 0.08, lsx: -1.62, rsx: -0.12, lax: 1.52, rax: -0.40, laz: -0.16, raz: 1.36, lf: 0.58, rf: 0.16, lskp: 0.40, rskp: -0.24 },
+        { rx: -0.28, rz: 0.14, tx: -0.44, ty: -0.20, ltx: 1.20, rtx: 0.14, lsx: -1.56, rsx: -0.18, lax: 1.46, rax: -0.34, laz: -0.18, raz: 1.26 },
+        { rx: -0.12, rz: 0.06, tx: -0.22, ty: -0.08, ltx: 0.58, rtx: 0.22, lsx: -0.92, rsx: -0.38, lax: 0.68, rax: -0.04, laz: -0.22, raz: 0.62 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ])
+    ],
+    // Group 3 (Digit3 / Shift+Down): Tail Grab, Tailfish, Seatbelt, Stalefish
+    [
+      compileClip([ // 0: Tail Grab
+        { rx: 0.16, tx: 0.16, ltx: 0.24, rtx: 0.26, lsx: -0.92, rsx: -0.98, lax: -0.22, rax: 0.48, laz: -0.64, raz: 0.48 },
+        { rx: 0.30, rz: -0.14, tx: 0.30, ty: 0.18, ltx: 0.20, rtx: 0.34, lsx: -1.48, rsx: -1.62, lax: -0.58, rax: 1.08, laz: -1.04, raz: 0.18, lf: 0.32, rf: 0.72, lskp: -0.32, rskp: -0.28 },
+        { rx: 0.34, rz: -0.18, tx: 0.34, ty: 0.22, ltx: 0.18, rtx: 0.38, lsx: -1.56, rsx: -1.72, lax: -0.66, rax: 1.18, laz: -1.16, raz: 0.14, lf: 0.38, rf: 0.78, lskp: -0.38, rskp: -0.34 },
+        { rx: 0.28, rz: -0.14, tx: 0.28, ty: 0.18, ltx: 0.22, rtx: 0.34, lsx: -1.48, rsx: -1.64, lax: -0.60, rax: 1.08, laz: -1.04, raz: 0.18, lf: 0.34, rf: 0.72 },
+        { rx: 0.12, rz: -0.06, tx: 0.10, ty: 0.08, ltx: 0.26, rtx: 0.28, lsx: -0.82, rsx: -0.88, lax: -0.24, rax: 0.52, laz: -0.54, raz: 0.24 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 1: Tailfish (double back kick + hand behind reaching tail)
+        { rx: 0.22, tx: 0.22, ltx: 0.08, rtx: 0.12, lsx: -1.08, rsx: -1.12, lax: -0.34, rax: -0.22, laz: -0.88, raz: 0.88 },
+        { rx: 0.40, rz: 0.22, tx: 0.38, ty: -0.32, ltx: -0.18, rtx: -0.08, lsx: -1.78, rsx: -1.70, lax: -0.78, rax: -0.42, laz: -0.42, raz: 1.38, lf: 0.62, rf: 0.20, lskp: -0.42, rskp: -0.36 },
+        { rx: 0.46, rz: 0.26, tx: 0.42, ty: -0.38, ltx: -0.24, rtx: -0.12, lsx: -1.86, rsx: -1.78, lax: -0.88, rax: -0.48, laz: -0.38, raz: 1.48, lf: 0.68, rf: 0.16, lskp: -0.48, rskp: -0.42 },
+        { rx: 0.40, rz: 0.22, tx: 0.38, ty: -0.32, ltx: -0.18, rtx: -0.08, lsx: -1.78, rsx: -1.72, lax: -0.78, rax: -0.42, laz: -0.42, raz: 1.38 },
+        { rx: 0.18, rz: 0.08, tx: 0.14, ty: -0.12, ltx: 0.12, rtx: 0.14, lsx: -0.88, rsx: -0.88, lax: -0.28, rax: -0.12, laz: -0.58, raz: 0.72 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Seatbelt Grab (one arm diagonally across chest to back tail)
+        { rx: 0.10, ry: -0.20, tx: -0.12, ty: 0.34, ltx: 0.42, rtx: 0.38, lsx: -0.96, rsx: -0.92, lax: 0.92, rax: -0.32, laz: 0.28, raz: 0.92 },
+        { rx: 0.18, ry: -0.34, rz: 0.24, tx: -0.20, ty: 0.54, ltx: 0.52, rtx: 0.44, lsx: -1.52, rsx: -1.42, lax: 1.42, rax: -0.58, laz: 0.46, raz: 1.36, lf: 0.84, rf: 0.22, lskp: -0.26, rskp: -0.20 },
+        { rx: 0.22, ry: -0.38, rz: 0.28, tx: -0.24, ty: 0.62, ltx: 0.56, rtx: 0.48, lsx: -1.62, rsx: -1.50, lax: 1.50, rax: -0.66, laz: 0.52, raz: 1.44, lf: 0.92, rf: 0.18, lskp: -0.32, rskp: -0.26 },
+        { rx: 0.18, ry: -0.32, rz: 0.24, tx: -0.20, ty: 0.54, ltx: 0.52, rtx: 0.44, lsx: -1.52, rsx: -1.42, lax: 1.42, rax: -0.58, laz: 0.46, raz: 1.36 },
+        { rx: 0.08, ry: -0.14, rz: 0.10, tx: -0.10, ty: 0.24, ltx: 0.34, rtx: 0.32, lsx: -0.82, rsx: -0.78, lax: 0.68, rax: -0.22, laz: 0.14, raz: 0.68 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Stalefish (trailing hand reaches behind knee to outer edge)
+        { rx: 0.14, rz: -0.18, tx: -0.16, ty: -0.22, ltx: 0.44, rtx: 0.48, lsx: -1.04, rsx: -1.16, lax: 0.22, rax: -0.18, laz: -0.92, raz: 0.52 },
+        { rx: 0.24, rz: -0.38, tx: -0.26, ty: -0.44, ltx: 0.58, rtx: 0.66, lsx: -1.48, rsx: -1.66, lax: 0.14, rax: -0.62, laz: -1.36, raz: 0.24, lf: 0.18, rf: 0.86, lskp: -0.24, rskp: -0.28 },
+        { rx: 0.28, rz: -0.44, tx: -0.30, ty: -0.52, ltx: 0.62, rtx: 0.72, lsx: -1.56, rsx: -1.76, lax: 0.08, rax: -0.72, laz: -1.46, raz: 0.18, lf: 0.14, rf: 0.94, lskp: -0.30, rskp: -0.34 },
+        { rx: 0.24, rz: -0.38, tx: -0.26, ty: -0.44, ltx: 0.58, rtx: 0.66, lsx: -1.48, rsx: -1.66, lax: 0.14, rax: -0.62, laz: -1.36, raz: 0.24 },
+        { rx: 0.10, rz: -0.16, tx: -0.12, ty: -0.20, ltx: 0.36, rtx: 0.40, lsx: -0.84, rsx: -0.92, lax: 0.12, rax: -0.24, laz: -0.72, raz: 0.28 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ])
+    ],
+    // Group 4 (Digit4 / Shift+Side): Indy, Melon, Roast Beef, Octograb
+    [
+      compileClip([ // 0: Indy Grab
+        { rx: -0.08, rz: -0.12, tx: -0.22, ltx: 0.54, rtx: 0.48, lsx: -0.92, rsx: -0.84, lax: -0.18, rax: 0.68, laz: -0.88, raz: 0.38 },
+        { rx: -0.14, rz: -0.28, tx: -0.36, ty: -0.18, ltx: 0.88, rtx: 0.78, lsx: -1.46, rsx: -1.32, lax: -0.38, rax: 1.24, laz: -1.34, raz: 0.14, lf: 0.22, rf: 0.78, lsky: -0.28, rsky: 0.28 },
+        { rx: -0.18, rz: -0.34, tx: -0.40, ty: -0.22, ltx: 0.96, rtx: 0.84, lsx: -1.56, rsx: -1.40, lax: -0.44, rax: 1.32, laz: -1.44, raz: 0.10, lf: 0.18, rf: 0.84, lsky: -0.34, rsky: 0.34 },
+        { rx: -0.14, rz: -0.28, tx: -0.36, ty: -0.18, ltx: 0.88, rtx: 0.78, lsx: -1.46, rsx: -1.32, lax: -0.38, rax: 1.24, laz: -1.34, raz: 0.14 },
+        { rx: -0.06, rz: -0.12, tx: -0.18, ty: -0.08, ltx: 0.48, rtx: 0.44, lsx: -0.82, rsx: -0.76, lax: -0.12, rax: 0.64, laz: -0.76, raz: 0.22 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 1: Melon Grab (stylish heel-edge grab leaning opposite)
+        { rx: -0.06, rz: 0.20, tx: -0.20, ty: 0.14, ltx: 0.56, rtx: 0.48, lsx: -0.96, rsx: -0.82, lax: 0.62, rax: -0.18, laz: -0.42, raz: 0.88 },
+        { rx: -0.12, rz: 0.44, tx: -0.32, ty: 0.26, ltx: 0.92, rtx: 0.76, lsx: -1.52, rsx: -1.28, lax: 1.18, rax: -0.38, laz: -0.18, raz: 1.38, lf: 0.76, rf: 0.18, lskp: 0.20, rskp: 0.10 },
+        { rx: -0.16, rz: 0.50, tx: -0.36, ty: 0.30, ltx: 0.98, rtx: 0.82, lsx: -1.62, rsx: -1.36, lax: 1.24, rax: -0.44, laz: -0.14, raz: 1.48, lf: 0.82, rf: 0.14, lskp: 0.26, rskp: 0.14 },
+        { rx: -0.12, rz: 0.44, tx: -0.32, ty: 0.26, ltx: 0.92, rtx: 0.76, lsx: -1.52, rsx: -1.28, lax: 1.18, rax: -0.38, laz: -0.18, raz: 1.38 },
+        { rx: -0.06, rz: 0.20, tx: -0.16, ty: 0.12, ltx: 0.48, rtx: 0.42, lsx: -0.82, rsx: -0.74, lax: 0.58, rax: -0.12, laz: -0.34, raz: 0.76 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Roast Beef (hand dives between legs!)
+        { rx: -0.18, tx: -0.34, ltx: 0.62, rtx: 0.62, ltz: -0.16, rtz: 0.16, lsx: -1.04, rsx: -1.04, lax: 0.72, rax: 0.18, laz: -0.20, raz: 0.86 },
+        { rx: -0.32, tx: -0.56, ty: -0.14, ltx: 1.06, rtx: 0.98, ltz: -0.24, rtz: 0.24, lsx: -1.54, rsx: -1.44, lax: 1.54, rax: -0.32, laz: 0.08, raz: 1.28, lf: 0.88, rf: 0.20, lskp: 0.22, rskp: 0.18 },
+        { rx: -0.36, tx: -0.62, ty: -0.18, ltx: 1.14, rtx: 1.04, ltz: -0.26, rtz: 0.26, lsx: -1.62, rsx: -1.52, lax: 1.62, rax: -0.38, laz: 0.10, raz: 1.38, lf: 0.96, rf: 0.16, lskp: 0.26, rskp: 0.22 },
+        { rx: -0.30, tx: -0.54, ty: -0.14, ltx: 1.06, rtx: 0.98, ltz: -0.22, rtz: 0.22, lsx: -1.52, rsx: -1.44, lax: 1.52, rax: -0.30, laz: 0.08, raz: 1.26 },
+        { rx: -0.14, tx: -0.26, ltx: 0.56, rtx: 0.54, ltz: -0.10, rtz: 0.10, lsx: -0.90, rsx: -0.88, lax: 0.72, rax: -0.02, laz: -0.14, raz: 0.64 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Octograb (both hands wrapping shins/skis in compact ball)
+        { rx: -0.14, tx: -0.30, ltx: 0.64, rtx: 0.64, lsx: -1.06, rsx: -1.06, lax: 0.82, rax: 0.82, laz: -0.16, raz: 0.16, lf: 0.6, rf: 0.6 },
+        { rx: -0.26, tx: -0.54, ltx: 1.12, rtx: 1.12, lsx: -1.68, rsx: -1.68, lax: 1.38, rax: 1.38, laz: 0.12, raz: -0.12, lf: 1.02, rf: 1.02, lsky: -0.32, rsky: 0.32 },
+        { rx: -0.30, tx: -0.58, ltx: 1.20, rtx: 1.20, lsx: -1.78, rsx: -1.78, lax: 1.46, rax: 1.46, laz: 0.16, raz: -0.16, lf: 1.10, rf: 1.10, lsky: -0.40, rsky: 0.40 },
+        { rx: -0.26, tx: -0.54, ltx: 1.14, rtx: 1.14, lsx: -1.70, rsx: -1.70, lax: 1.38, rax: 1.38, laz: 0.12, raz: -0.12, lf: 1.02, rf: 1.02, lsky: -0.34, rsky: 0.34 },
+        { rx: -0.12, tx: -0.26, ltx: 0.56, rtx: 0.56, lsx: -0.94, rsx: -0.94, lax: 0.68, rax: 0.68, laz: -0.14, raz: 0.14, lf: 0.52, rf: 0.52 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ])
+    ],
+    // Group 5 (Digit5 / F): Spread Eagle, Daffy, Cossack, Superman
+    [
+      compileClip([ // 0: Spread Eagle (starburst!)
+        { rx: 0.06, tx: 0.08, ltx: 0.12, rtx: 0.12, ltz: -0.22, rtz: 0.22, lsx: -0.18, rsx: -0.18, lax: -0.10, rax: -0.10, laz: -0.88, raz: 0.88 },
+        { rx: 0.14, tx: 0.18, ltx: 0.02, rtx: 0.02, ltz: -0.62, rtz: 0.62, lsx: -0.06, rsx: -0.06, lax: -0.36, rax: -0.36, laz: -1.62, raz: 1.62, lf: 0.06, rf: 0.06, pol: -0.35 },
+        { rx: 0.18, tx: 0.24, ltx: -0.04, rtx: -0.04, ltz: -0.72, rtz: 0.72, lsx: -0.02, rsx: -0.02, lax: -0.44, rax: -0.44, laz: -1.78, raz: 1.78, lf: 0.02, rf: 0.02, pol: -0.28 },
+        { rx: 0.14, tx: 0.20, ltx: 0.00, rtx: 0.00, ltz: -0.64, rtz: 0.64, lsx: -0.06, rsx: -0.06, lax: -0.36, rax: -0.36, laz: -1.64, raz: 1.64 },
+        { rx: 0.06, tx: 0.08, ltx: 0.10, rtx: 0.10, ltz: -0.28, rtz: 0.28, lsx: -0.18, rsx: -0.18, lax: -0.12, rax: -0.12, laz: -0.88, raz: 0.88 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 1: Daffy (front/back giant split!)
+        { rx: 0.06, tx: -0.04, ltx: 0.42, rtx: -0.28, lsx: -0.18, rsx: -0.20, lax: 0.44, rax: -0.42, laz: -0.48, raz: 0.48 },
+        { rx: 0.12, tx:  0.04, ltx: 1.02, rtx: -0.78, lsx: -0.12, rsx: -0.18, lax: 0.96, rax: -0.92, laz: -0.68, raz: 0.68, lf: 0.10, rf: 0.12, lskp: 0.36, rskp: -0.42 },
+        { rx: 0.16, tx:  0.08, ltx: 1.16, rtx: -0.92, lsx: -0.08, rsx: -0.16, lax: 1.08, rax: -1.04, laz: -0.74, raz: 0.74, lf: 0.08, rf: 0.10, lskp: 0.42, rskp: -0.48 },
+        { rx: 0.12, tx:  0.04, ltx: 1.02, rtx: -0.78, lsx: -0.12, rsx: -0.18, lax: 0.96, rax: -0.92, laz: -0.68, raz: 0.68 },
+        { rx: 0.06, tx: -0.02, ltx: 0.48, rtx: -0.32, lsx: -0.20, rsx: -0.20, lax: 0.44, rax: -0.38, laz: -0.44, raz: 0.44 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Cossack (V-pike straight legs high forward + arms touching toes!)
+        { rx: -0.16, tx: -0.28, ltx: 0.66, rtx: 0.66, ltz: -0.22, rtz: 0.22, lsx: -0.18, rsx: -0.18, lax: 0.78, rax: 0.78, laz: -0.32, raz: 0.32 },
+        { rx: -0.32, tx: -0.58, ltx: 1.24, rtx: 1.24, ltz: -0.54, rtz: 0.54, lsx: -0.06, rsx: -0.06, lax: 1.38, rax: 1.38, laz: -0.56, raz: 0.56, lf: 0.10, rf: 0.10, lskp: 0.28, rskp: 0.28 },
+        { rx: -0.36, tx: -0.64, ltx: 1.36, rtx: 1.36, ltz: -0.64, rtz: 0.64, lsx: -0.04, rsx: -0.04, lax: 1.48, rax: 1.48, laz: -0.64, raz: 0.64, lf: 0.08, rf: 0.08, lskp: 0.32, rskp: 0.32 },
+        { rx: -0.32, tx: -0.58, ltx: 1.24, rtx: 1.24, ltz: -0.54, rtz: 0.54, lsx: -0.06, rsx: -0.06, lax: 1.38, rax: 1.38, laz: -0.56, raz: 0.56 },
+        { rx: -0.14, tx: -0.26, ltx: 0.58, rtx: 0.58, ltz: -0.24, rtz: 0.24, lsx: -0.18, rsx: -0.18, lax: 0.68, rax: 0.68, laz: -0.32, raz: 0.32 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Superman (full horizontal dive, arms superman forward, legs straight back!)
+        { rx: -0.32, tx: -0.18, ltx: -0.16, rtx: -0.16, lsx: -0.18, rsx: -0.18, lax: 1.24, rax: 1.24, laz: -0.18, raz: 0.18, lf: 0.06, rf: 0.06 },
+        { rx: -0.78, tx: -0.24, ltx: -0.44, rtx: -0.44, lsx: -0.08, rsx: -0.08, lax: 2.38, rax: 2.38, laz: -0.08, raz: 0.08, lf: 0.04, rf: 0.04, lskp: -0.36, rskp: -0.36, pol: -1.4 },
+        { rx: -0.88, tx: -0.28, ltx: -0.52, rtx: -0.52, lsx: -0.04, rsx: -0.04, lax: 2.52, rax: 2.52, laz: -0.06, raz: 0.06, lf: 0.02, rf: 0.02, lskp: -0.42, rskp: -0.42, pol: -1.5 },
+        { rx: -0.78, tx: -0.24, ltx: -0.44, rtx: -0.44, lsx: -0.08, rsx: -0.08, lax: 2.38, rax: 2.38, laz: -0.08, raz: 0.08, lf: 0.04, rf: 0.04 },
+        { rx: -0.34, tx: -0.16, ltx: -0.12, rtx: -0.12, lsx: -0.20, rsx: -0.20, lax: 1.12, rax: 1.12, laz: -0.18, raz: 0.18 },
+        { tx: -0.06, ltx: 0.18, rtx: 0.18, lsx: -0.30, rsx: -0.30, lax: 0.12, rax: 0.12, laz: -0.24, raz: 0.24 }
+      ])
+    ],
+    // Group 6 (Digit6): Big Shifty, Backscratcher, Helicopter Tweak, Victory Salute
+    [
+      compileClip([ // 0: Big Shifty (massive mid-air counter-twist left then right!)
+        { ry: 0.34, tx: -0.12, ty: -0.44, ltx: 0.36, rtx: 0.34, lsx: -0.62, rsx: -0.58, lax: 0.56, rax: -0.22, laz: -0.82, raz: 0.72 },
+        { ry: 0.78, rz: -0.22, tx: -0.18, ty: -0.92, ltx: 0.48, rtx: 0.44, lsx: -0.82, rsx: -0.76, lax: 0.84, rax: -0.42, laz: -1.12, raz: 0.94, lskp: 0.14, rskp: 0.14 },
+        { ry: -0.68, rz: 0.20, tx: -0.18, ty: 0.82, ltx: 0.44, rtx: 0.48, lsx: -0.76, rsx: -0.82, lax: -0.38, rax: 0.80, laz: -0.92, raz: 1.10, lskp: 0.12, rskp: 0.12 },
+        { ry: -0.82, rz: 0.24, tx: -0.20, ty: 0.96, ltx: 0.46, rtx: 0.50, lsx: -0.80, rsx: -0.86, lax: -0.46, rax: 0.86, laz: -0.98, raz: 1.18 },
+        { ry: -0.28, rz: 0.08, tx: -0.10, ty: 0.32, ltx: 0.32, rtx: 0.32, lsx: -0.54, rsx: -0.54, lax: -0.10, rax: 0.32, laz: -0.48, raz: 0.56 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 1: Backscratcher (dramatic arched back, heels touch spine!)
+        { rx: 0.22, tx: 0.28, ltx: -0.08, rtx: -0.08, lsx: -1.18, rsx: -1.18, lax: -0.34, rax: -0.34, laz: -0.88, raz: 0.88 },
+        { rx: 0.48, tx: 0.54, ltx: -0.32, rtx: -0.32, lsx: -1.88, rsx: -1.88, lax: -0.78, rax: -0.78, laz: -1.42, raz: 1.42, lf: 0.22, rf: 0.22, lskp: -0.36, rskp: -0.36 },
+        { rx: 0.56, tx: 0.62, ltx: -0.38, rtx: -0.38, lsx: -1.98, rsx: -1.98, lax: -0.92, rax: -0.92, laz: -1.56, raz: 1.56, lf: 0.18, rf: 0.18, lskp: -0.44, rskp: -0.44 },
+        { rx: 0.48, tx: 0.54, ltx: -0.32, rtx: -0.32, lsx: -1.88, rsx: -1.88, lax: -0.78, rax: -0.78, laz: -1.42, raz: 1.42 },
+        { rx: 0.20, tx: 0.24, ltx: -0.04, rtx: -0.04, lsx: -0.98, rsx: -0.98, lax: -0.28, rax: -0.28, laz: -0.72, raz: 0.72 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 2: Helicopter Tweak (wide arms whipping + alternating crossed skis)
+        { ry: 0.24, rz: 0.14, tx: -0.08, ty: 0.22, ltx: 0.42, rtx: 0.26, lsx: -0.72, rsx: -0.44, lax: -0.18, rax: 0.18, laz: -1.42, raz: 1.42 },
+        { ry: 0.52, rz: -0.22, tx: -0.14, ty: -0.38, ltx: 0.34, rtx: 0.62, lsx: -0.58, rsx: -1.04, lax: 0.42, rax: -0.42, laz: -1.56, raz: 1.56, lsky: -0.36, rsky: 0.36 },
+        { ry: -0.48, rz: 0.24, tx: -0.14, ty: 0.44, ltx: 0.64, rtx: 0.32, lsx: -1.08, rsx: -0.56, lax: -0.44, rax: 0.44, laz: -1.62, raz: 1.62, lsky: 0.32, rsky: -0.32 },
+        { ry: 0.44, rz: -0.18, tx: -0.12, ty: -0.34, ltx: 0.36, rtx: 0.58, lsx: -0.62, rsx: -0.98, lax: 0.34, rax: -0.34, laz: -1.50, raz: 1.50, lsky: -0.30, rsky: 0.30 },
+        { ry: -0.16, rz: 0.08, tx: -0.06, ty: 0.14, ltx: 0.28, rtx: 0.28, lsx: -0.48, rsx: -0.48, lax: 0.10, rax: 0.10, laz: -0.82, raz: 0.82 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ]),
+      compileClip([ // 3: Victory Salute (one fist skyward, knees kicked stylishly!)
+        { rx: 0.06, rz: -0.10, tx: 0.10, ty: -0.12, ltx: 0.24, rtx: 0.34, lsx: -0.48, rsx: -0.78, lax: 0.22, rax: -0.20, laz: -0.64, raz: 1.48 },
+        { rx: 0.14, rz: -0.20, tx: 0.18, ty: -0.22, ltx: 0.18, rtx: 0.44, lsx: -0.42, rsx: -1.24, lax: -0.18, rax: -0.46, laz: -0.92, raz: 2.38, lf: 0.45, rf: 0.18, lskp: 0.14, rskp: -0.22 },
+        { rx: 0.16, rz: -0.24, tx: 0.22, ty: -0.26, ltx: 0.16, rtx: 0.48, lsx: -0.38, rsx: -1.36, lax: -0.24, rax: -0.52, laz: -1.04, raz: 2.54, lf: 0.52, rf: 0.12, lskp: 0.18, rskp: -0.28 },
+        { rx: 0.14, rz: -0.20, tx: 0.18, ty: -0.22, ltx: 0.20, rtx: 0.44, lsx: -0.44, rsx: -1.22, lax: -0.16, rax: -0.44, laz: -0.88, raz: 2.34 },
+        { rx: 0.06, rz: -0.08, tx: 0.08, ty: -0.10, ltx: 0.22, rtx: 0.28, lsx: -0.42, rsx: -0.56, lax: 0.06, rax: -0.10, laz: -0.48, raz: 1.12 },
+        { tx: -0.04, ltx: 0.16, rtx: 0.16, lsx: -0.28, rsx: -0.28, lax: 0.10, rax: 0.10, laz: -0.24, raz: 0.24 }
+      ])
+    ]
+  ];
+
+  const ANIM_CATALOG = {
+    jump: JUMP_CLIPS,
+    land: LAND_CLIPS,
+    carve: CARVE_CLIPS,
+    tuck: TUCK_CLIPS,
+    brake: BRAKE_CLIPS,
+    grind: GRIND_CLIPS,
+    idle: IDLE_CLIPS,
+    tumble: TUMBLE_CLIPS,
+    tricks: TRICK_CLIPS
+  };
+
   function pushV(verts, x, y, z, nx, ny, nz, t = W) {
     verts.push(x, y, z, nx, ny, nz, t[0], t[1], t[2]);
   }
@@ -924,7 +1540,8 @@ const AlpineSkier = (() => {
     lShin.children.push(lBoot);
     lBoot.localPos = [0, -0.27, 0];
     lBoot.children.push(lSki);
-    lSki.localPos = [0, -0.10, -0.03];
+    lSki.localPos = [0, -0.164, -0.059];
+    lSki.localRot = [0, 0, 0];
 
     rThigh.localPos = [0.135, -0.04, 0];
     rThigh.children.push(rShin);
@@ -932,7 +1549,8 @@ const AlpineSkier = (() => {
     rShin.children.push(rBoot);
     rBoot.localPos = [0, -0.27, 0];
     rBoot.children.push(rSki);
-    rSki.localPos = [0, -0.10, -0.03];
+    rSki.localPos = [0, -0.164, -0.059];
+    rSki.localRot = [0, 0, 0];
 
     const lSkiAcc = createNode('lSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
     const rSkiAcc = createNode('rSkiAcc', makeSkiAccentMesh('classic'), trimCol, 0.78);
@@ -1283,197 +1901,399 @@ const AlpineSkier = (() => {
 
     const tempMat = AlpineMath.mat4Create();
     const baseMat = AlpineMath.mat4Create();
+    const poseBuf = new Float32Array(ANIM_CH);
+    const tmpBuf = new Float32Array(ANIM_CH);
     const anim = {
       knee: 0.36, lean: -0.22, twist: 0, edge: 0, tumble: 0,
       airStyle: 0, grindBlend: 0, capeFlap: 0, idleTime: 0,
-      lArmX: 0.30, rArmX: 0.30, lArmZ: -0.34, rArmZ: 0.34, lFore: 0.84, rFore: 0.84
+      grabBlend: 0,
+      pyOff: 0,
+      rootRx: 0, rootRy: 0, rootRz: 0,
+      torsoRx: -0.22, torsoRy: 0, torsoRz: 0,
+      headRx: 0.14, headRy: 0,
+      lTx: 0.28, lTy: 0, lTz: 0,
+      rTx: 0.28, rTy: 0, rTz: 0,
+      lSx: -0.50, rSx: -0.50,
+      lSkp: 0, rSkp: 0, lSky: 0, rSky: 0,
+      lArmX: 0.30, rArmX: 0.30, lArmZ: -0.34, rArmZ: 0.34, lFore: 0.84, rFore: 0.84, pole: -1.05,
+      // Transition & multi-variant cycling state (0..3 per category)
+      wasGrounded: true, wasTuck: false, wasBrake: false, wasGrinding: false, wasTumbling: false,
+      prevCarveDir: 0,
+      jumpVar: 0, landVar: 0, carveVar: 0, tuckVar: 0, brakeVar: 0, grindVar: 0, idleVar: 0, tumbleVar: 0,
+      jumpTimer: 0, landTimer: 0, carveTimer: 0, tuckTimer: 0, brakeTimer: 0, grindTimer: 0, idleClipTimer: 0, tumbleTimer: 0
     };
     let skiVisualScale = 1.0;
     let isBoard = false;
 
+    function addBufScaled(dst, src, w) {
+      for (let i = 0; i < ANIM_CH; i++) dst[i] += src[i] * w;
+    }
+
+    function computeBoardAnkleFK(tx, sx, sSpread) {
+      // Exact match to walk(): Ry(0)*Rx(tx)*Rz(-s) -> T(0,-0.38,0) -> Rx(sx)*Rz(+s) -> T(0,-0.27,0)
+      const cs = Math.cos(sSpread), ss = Math.sin(sSpread);
+      const cx = Math.cos(sx), sxS = Math.sin(sx);
+      const ct = Math.cos(tx), st = Math.sin(tx);
+      const p2x = 0.27 * ss;
+      const p2y = -0.27 * cs * cx;
+      const p2z = -0.27 * cs * sxS;
+      const r2x = p2x * cs + p2y * ss;
+      const r2y = -p2x * ss + p2y * cs;
+      const ly = -0.38 * cs + r2y;
+      const lx = -0.38 * ss + r2x;
+      return [
+        lx,
+        -0.04 + ly * ct - p2z * st,
+        ly * st + p2z * ct
+      ];
+    }
+
+    function alignBootToBoardEuler(tx, sx, sSpread, duckYaw) {
+      // Exact inverse of Ry(0)*Rx(tx)*Rz(-s)*Rx(sx)*Rz(+s) composed with desired board-space duckYaw
+      // In math.js col-major: col0=(c, -s, 0), col1=(s, c, 0) for Rz; col1=(0, c, s), col2=(0, -s, c) for Rx
+      const rotZ = (m, a) => {
+        const c = Math.cos(a), s = Math.sin(a);
+        const a0 = m[0], a1 = m[1], a2 = m[2], b0 = m[3], b1 = m[4], b2 = m[5];
+        m[0] = a0*c + b0*s; m[1] = a1*c + b1*s; m[2] = a2*c + b2*s;
+        m[3] = b0*c - a0*s; m[4] = b1*c - a1*s; m[5] = b2*c - a2*s;
+      };
+      const rotX = (m, a) => {
+        const c = Math.cos(a), s = Math.sin(a);
+        const b0 = m[3], b1 = m[4], b2 = m[5], c0 = m[6], c1 = m[7], c2 = m[8];
+        m[3] = b0*c + c0*s; m[4] = b1*c + c1*s; m[5] = b2*c + c2*s;
+        m[6] = c0*c - b0*s; m[7] = c1*c - b1*s; m[8] = c2*c - b2*s;
+      };
+      const m = [1,0,0, 0,1,0, 0,0,1];
+      rotX(m, tx); rotZ(m, -sSpread); rotX(m, sx); rotZ(m, sSpread);
+      // Desired boot orientation in root space: Ry(duckYaw) (col0=(cy,0,-sy), col1=(0,1,0), col2=(sy,0,cy))
+      const cy = Math.cos(duckYaw), sy = Math.sin(duckYaw);
+      // R = M_shin^T * Ry(duckYaw)
+      const r00 = m[0]*cy - m[2]*sy, r10 = m[3]*cy - m[5]*sy, r20 = m[6]*cy - m[8]*sy;
+      const r11 = m[4];
+      const r02 = m[0]*sy + m[2]*cy, r12 = m[3]*sy + m[5]*cy, r22 = m[6]*sy + m[8]*cy;
+      return [
+        Math.asin(AlpineMath.clamp(-r12, -1, 1)),
+        Math.atan2(r02, r22),
+        Math.atan2(r10, r11)
+      ];
+    }
+
     function updatePose(state, dt) {
       anim.idleTime += dt;
       const spd = state.speedKmh || 0;
-      const isIdle = state.grounded && spd < 2.2 && !state.tuck && !state.grinding && !(state.chargeJump > 0);
-      const breath = Math.sin(anim.idleTime * 2.3) * 0.032;
+      const isIdle = state.grounded && spd < 2.2 && !state.tuck && !state.grinding && !(state.chargeJump > 0) && !(state.brake > 0.2);
+      const isBrake = state.grounded && state.brake > 0.2 && !state.grinding;
+      const isTuck = state.grounded && !!state.tuck && !isBrake && !state.grinding;
+      const isCarve = state.grounded && !isIdle && !isBrake && !isTuck && !state.grinding && Math.abs(state.carveTilt || 0) > 0.16;
+      const carveDir = (state.carveTilt || 0) > 0.16 ? 1 : ((state.carveTilt || 0) < -0.16 ? -1 : 0);
+      const isTumble = state.tumbling > 0;
+      const breath = Math.sin(anim.idleTime * 2.3) * 0.028;
+
+      // Advance 0->1->2->3->0 variant index on every new action trigger
+      if (state.grounded && !anim.wasGrounded && !isTumble) {
+        anim.landVar = (anim.landVar + 1) & 3;
+        anim.landTimer = 0.001;
+      }
+      if (!state.grounded && anim.wasGrounded) {
+        anim.jumpVar = (anim.jumpVar + 1) & 3;
+        anim.jumpTimer = 0.001;
+      }
+      if (isTuck && !anim.wasTuck) { anim.tuckVar = (anim.tuckVar + 1) & 3; anim.tuckTimer = 0; }
+      if (isBrake && !anim.wasBrake) { anim.brakeVar = (anim.brakeVar + 1) & 3; anim.brakeTimer = 0; }
+      if (state.grinding && !anim.wasGrinding) { anim.grindVar = (anim.grindVar + 1) & 3; anim.grindTimer = 0; }
+      if (isTumble && !anim.wasTumbling) { anim.tumbleVar = (anim.tumbleVar + 1) & 3; anim.tumbleTimer = 0; }
+      if (carveDir !== 0 && carveDir !== anim.prevCarveDir) {
+        anim.carveVar = (anim.carveVar + 1) & 3;
+        anim.carveTimer = 0;
+      }
+
+      anim.wasGrounded = !!state.grounded;
+      anim.wasTuck = isTuck;
+      anim.wasBrake = isBrake;
+      anim.wasGrinding = !!state.grinding;
+      anim.wasTumbling = isTumble;
+      anim.prevCarveDir = carveDir;
 
       const airSpin = !state.grounded && (Math.abs(state.airYawVel || 0) > 1.0 || Math.abs(state.airPitchVel || 0) > 1.0 || (state.airTime || 0) > 0.32);
       const targetAirStyle = !state.grounded ? (airSpin ? 1.0 : Math.min(0.65, (state.airTime || 0) * 1.1)) : 0;
       const targetGrind = state.grinding ? 1.0 : 0.0;
 
       const targetKnee = state.grinding
-        ? 0.66
+        ? 0.62
         : state.grounded
-          ? (state.tuck ? 0.86 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : (isBoard ? 0.42 : 0.32) + state.compression * 0.52 + state.snowSink * 0.8 + (isIdle ? breath * 0.8 : 0)))
-          : (0.58 + targetAirStyle * 0.38);
+          ? (state.tuck ? 0.78 : (state.chargeJump > 0 ? 0.74 + state.chargeJump * 0.28 : (isBoard ? 0.42 : 0.32) + state.compression * 0.46 + state.snowSink * 0.6 + (isIdle ? breath * 0.6 : 0)))
+          : (0.48 + targetAirStyle * 0.32);
 
       const targetLean = state.grinding
-        ? -0.24
+        ? -0.20
         : state.grounded
-          ? (state.tuck ? (isBoard ? -0.58 : -0.82) : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.16 : -0.20 - state.carveAbs * 0.14)))
-          : (-0.26 - targetAirStyle * 0.20);
+          ? (state.tuck ? (isBoard ? -0.44 : -0.62) : (state.chargeJump > 0 ? -0.44 - state.chargeJump * 0.16 : (state.brake > 0.2 ? 0.12 : -0.18 - state.carveAbs * 0.12)))
+          : (-0.18 - targetAirStyle * 0.14);
 
       anim.knee       = AlpineMath.damp(anim.knee, targetKnee, 14, dt);
       anim.lean       = AlpineMath.damp(anim.lean, targetLean, 12, dt);
-      anim.twist      = AlpineMath.damp(anim.twist, -state.steer * 0.25 + (state.fakie ? 0.28 : 0), 12, dt);
-      anim.edge       = AlpineMath.damp(anim.edge, state.carveTilt, 14, dt);
-      anim.tumble     = AlpineMath.damp(anim.tumble, state.tumbling > 0 ? 1.25 : 0, 10, dt);
+      anim.twist      = AlpineMath.damp(anim.twist, -state.steer * 0.22 + (state.fakie ? 0.24 : 0), 12, dt);
+      anim.edge       = AlpineMath.damp(anim.edge, state.carveTilt || 0, 14, dt);
+      anim.tumble     = AlpineMath.damp(anim.tumble, isTumble ? 1.0 : 0, 10, dt);
       anim.airStyle   = AlpineMath.damp(anim.airStyle, targetAirStyle, 9, dt);
       anim.grindBlend = AlpineMath.damp(anim.grindBlend, targetGrind, 14, dt);
-      const gt = (!state.grounded && state.grabType) ? state.grabType : 0;
-      anim.grabBlend  = AlpineMath.damp(anim.grabBlend || 0, gt > 0 ? 1 : 0, 14, dt);
-      const gb = anim.grabBlend;
 
-      const pelvisY = 0.89 - anim.knee * 0.24 - state.snowSink * 0.18 - (state.tumbling > 0 ? 0.48 : 0) + (isIdle ? breath * 0.35 : 0);
-      root.localPos = [0, pelvisY, 0];
+      const gt = (!state.grounded && state.grabType >= 1 && state.grabType <= 6) ? state.grabType : 0;
+      const gv = gt > 0 ? ((state.grabVariant || 0) & 3) : 0;
+      anim.grabBlend = AlpineMath.damp(anim.grabBlend || 0, gt > 0 ? 1 : 0, 14, dt);
+
+      // Build additive 6-keyframe clip overlay into poseBuf (zero GC)
+      poseBuf.fill(0);
+      let activeAirClip = false;
+
+      if (isTumble) {
+        anim.tumbleTimer += dt;
+        evalClip(TUMBLE_CLIPS[anim.tumbleVar], Math.min(1, anim.tumbleTimer / 1.05), poseBuf, 1.0, 1);
+      } else if (state.grinding) {
+        anim.grindTimer += dt;
+        const tG = (anim.grindTimer * 0.85) % 1.0;
+        evalClip(GRIND_CLIPS[anim.grindVar], tG, poseBuf, 1.0, 1);
+      } else if (!state.grounded) {
+        anim.jumpTimer += dt;
+        if (gt > 0) {
+          activeAirClip = true;
+          const phase = Math.min(1, (state.grabAnimTime || 0) / 0.85);
+          evalClip(TRICK_CLIPS[gt - 1][gv], phase, poseBuf, 1.0, 1);
+        } else {
+          const jPhase = Math.min(1, anim.jumpTimer / 0.92);
+          evalClip(JUMP_CLIPS[anim.jumpVar], jPhase, poseBuf, 1.0, 1);
+        }
+      } else {
+        if (isIdle) {
+          anim.idleClipTimer += dt;
+          if (anim.idleClipTimer >= 3.4) {
+            anim.idleClipTimer -= 3.4;
+            anim.idleVar = (anim.idleVar + 1) & 3;
+          }
+          evalClip(IDLE_CLIPS[anim.idleVar], anim.idleClipTimer / 3.4, poseBuf, 1.0, 1);
+        } else if (isTuck) {
+          anim.tuckTimer += dt;
+          evalClip(TUCK_CLIPS[anim.tuckVar], (anim.tuckTimer * 0.55) % 1.0, poseBuf, 1.0, 1);
+        } else if (isBrake) {
+          anim.brakeTimer += dt;
+          evalClip(BRAKE_CLIPS[anim.brakeVar], Math.min(1, anim.brakeTimer / 0.85), poseBuf, 1.0, 1);
+        } else if (isCarve) {
+          anim.carveTimer += dt;
+          const cMirror = carveDir < 0 ? -1 : 1;
+          const cScale = AlpineMath.clamp(Math.abs(state.carveTilt || 0) * 1.15, 0.25, 1.05);
+          evalClip(CARVE_CLIPS[anim.carveVar], Math.min(1, anim.carveTimer / 1.15), poseBuf, cScale, cMirror);
+        }
+        // Blend 6-keyframe landing recovery smoothly on top right after touchdown
+        if (anim.landTimer > 0) {
+          anim.landTimer += dt;
+          const lPhase = anim.landTimer / 0.58;
+          if (lPhase >= 1.0) {
+            anim.landTimer = 0;
+          } else {
+            evalClip(LAND_CLIPS[anim.landVar], lPhase, tmpBuf, 1.0, 1);
+            addBufScaled(poseBuf, tmpBuf, 1.0 - lPhase * 0.35);
+          }
+        }
+      }
+
       const fAng = (state.fakieAngle || 0) + (state.grinding ? (state.grindYaw || 1.38) : 0);
       const fCos = Math.cos(fAng);
-      const grindSway = anim.grindBlend * Math.sin(anim.idleTime * 9.5) * 0.08;
-      const idleLook = isIdle ? Math.sin(anim.idleTime * 0.75) * 0.26 : 0;
+      const idleLook = isIdle ? Math.sin(anim.idleTime * 0.72) * 0.16 : 0;
 
       if (isBoard) {
-        // Sideways snowboard stance (~74° across the board, nose pointing -Z)
-        const stanceYaw = 1.28;
+        // Regular stance: left foot forward, toes (-Z) aligned to board +X toe straps, heels (+Z) nestled in -X highbacks!
+        const stanceYaw = -Math.PI * 0.5;
         const boardYaw = fAng + (state.brake > 0.2 ? state.brakeYaw : 0);
-        const methodRoll = gt === 1 ? gb * 0.42 : 0;
-        root.localRot = [
-          state.tumbling > 0 ? anim.tumble : (gt === 2 ? gb * -0.24 : (gt === 3 ? gb * 0.24 : 0)),
-          boardYaw + stanceYaw,
-          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.14 + methodRoll)
-        ];
-        // Counter-rotate board so nose points straight along travel direction, carving edge with anim.edge
-        board.localPos = [0, -(pelvisY - 0.055 + state.snowSink * 0.18 - gb * (gt === 5 ? 0 : 0.14)), 0];
-        board.localRot = [gt === 2 ? gb * 0.28 : (gt === 3 ? gb * -0.28 : 0), -stanceYaw, -anim.edge * 0.58 * fCos + methodRoll * 0.5];
 
-        // Wide athletic snowboard stance (legs angled outward onto front & rear bindings)
-        const grabKnee = (gt === 5 ? -0.35 : 0.35) * gb;
-        const thighFlex = anim.knee * 0.80 + grabKnee;
-        const shinFlex  = -anim.knee * 1.48 - grabKnee * 1.3;
-        lThigh.localRot = [thighFlex,  0.14, -0.24 - (gt === 5 ? gb * 0.32 : 0)];
-        rThigh.localRot = [thighFlex, -0.14,  0.24 + (gt === 5 ? gb * 0.32 : 0)];
-        lShin.localRot  = [shinFlex, 0,  0.22];
-        rShin.localRot  = [shinFlex, 0, -0.22];
+        // Average leg flexion so both boots ALWAYS remain squarely planted inside the two fixed board bindings
+        const avgClipTx = (poseBuf[CH.ltx] + poseBuf[CH.rtx]) * 0.5;
+        const avgClipSx = (poseBuf[CH.lsx] + poseBuf[CH.rsx]) * 0.5;
+        const baseThigh = activeAirClip ? avgClipTx : (anim.knee * 0.76 + avgClipTx * 0.65);
+        const baseShin  = activeAirClip ? avgClipSx : (-anim.knee * 1.44 + avgClipSx * 0.65);
+        const tLTx = AlpineMath.clamp(baseThigh, -0.35, 1.25);
+        let tLSx = AlpineMath.clamp(baseShin, -1.42, 0.08);
+        // Keep combined hip+knee flexion inside [-1.30, +1.30] so boot Euler stays upright with zero gimbal flip
+        if (tLTx + tLSx < -1.30) tLSx = -1.30 - tLTx;
+        if (tLTx + tLSx >  1.30) tLSx =  1.30 - tLTx;
 
-        // Torso leans onto toe/heel edge; head looks downhill over front shoulder
-        torso.localRot = [anim.lean * 0.65 + anim.edge * 0.42 * fCos + (gt === 2 ? gb * -0.35 : (gt === 3 ? gb * 0.35 : 0)), -0.32 + anim.twist * 0.7, -grindSway * 1.1];
-        head.localRot  = [-anim.lean * 0.40, -0.92 + (state.fakie ? 1.55 : 0) + idleLook, 0];
+        // Edge carve rolls around root X axis (board longitudinal axis when stanceYaw = -PI/2)
+        const tRootRx = isTumble ? poseBuf[CH.rx] : (state.grounded ? AlpineMath.clamp(-anim.edge * 0.42 * fCos + poseBuf[CH.rz] * 0.18 + poseBuf[CH.rx] * 0.32, -0.45, 0.45) : (-anim.edge * 0.52 * fCos + poseBuf[CH.rz] * 0.24 + poseBuf[CH.rx] * 0.38));
+        const tRootRy = boardYaw + stanceYaw + poseBuf[CH.ry] * 0.45;
+        const tRootRz = isTumble ? poseBuf[CH.rz] : (state.grounded ? AlpineMath.clamp(poseBuf[CH.rx] * 0.18 - poseBuf[CH.rz] * 0.14, -0.25, 0.25) : (poseBuf[CH.rx] * 0.22 - poseBuf[CH.rz] * 0.18));
 
-        // Snowboard balance arms (no poles: wide balance, low tuck, distinct grabs in air)
-        let tLArmX = 0.16, tRArmX = 0.16, tLArmZ = -0.82, tRArmZ = 0.74, tLFore = 0.35, tRFore = 0.35;
-        if (state.grinding) {
-          const bal = Math.sin(anim.idleTime * 8.5) * 0.16;
-          tLArmZ = -1.26 + bal; tRArmZ = 1.26 + bal; tLFore = 0.18; tRFore = 0.18;
-        } else if (state.tuck && state.grounded) {
-          tLArmX = 0.55; tRArmX = 0.55; tLArmZ = -0.32; tRArmZ = 0.32; tLFore = 0.95; tRFore = 0.95;
-        } else if (!state.grounded) {
-          if (gt === 5) {
-            tLArmX = -0.25; tRArmX = -0.25; tLArmZ = -1.38; tRArmZ = 1.38; tLFore = 0.15; tRFore = 0.15;
-          } else if (gt === 2) {
-            tLArmX = 1.15; tRArmX = 0.35; tLArmZ = -0.25; tRArmZ = 0.85; tLFore = 0.45; tRFore = 0.35;
-          } else if (gt === 3) {
-            tLArmX = -0.20; tRArmX = 1.05; tLArmZ = -0.95; tRArmZ = 0.25; tLFore = 0.25; tRFore = 0.55;
-          } else {
-            tLArmX = 0.85 + anim.airStyle * 0.45; tRArmX = -0.22;
-            tLArmZ = -0.30; tRArmZ = 1.20 + anim.airStyle * 0.25;
-            tLFore = 0.72; tRFore = 0.22;
-          }
-        } else {
-          const sway = Math.sin((state.runTime || anim.idleTime) * 3.4) * 0.08;
-          tLArmZ = -0.78 - state.carveAbs * 0.25 + sway;
-          tRArmZ =  0.72 + state.carveAbs * 0.25 + sway;
+        const tTorsoRx = anim.lean * 0.55 + anim.edge * 0.28 * fCos + poseBuf[CH.tx] * 0.75;
+        const tTorsoRy = 0.32 + anim.twist * 0.68 + poseBuf[CH.ty] * 0.75;
+        const tTorsoRz = poseBuf[CH.tz] * 0.55;
+        const tHeadRx  = -anim.lean * 0.35 + poseBuf[CH.hx] * 0.65;
+        const tHeadRy  = 1.24 + (state.fakie ? -2.35 : 0) + idleLook + poseBuf[CH.hy] * 0.6;
+
+        let tLArmX = 0.14 + poseBuf[CH.lax], tRArmX = 0.14 + poseBuf[CH.rax];
+        let tLArmZ = -0.78 + poseBuf[CH.laz], tRArmZ = 0.72 + poseBuf[CH.raz];
+        let tLFore = 0.32 + poseBuf[CH.lf], tRFore = 0.32 + poseBuf[CH.rf];
+        if (!state.grounded && !activeAirClip) {
+          tLArmX += 0.42; tRArmX += 0.05; tLArmZ -= 0.18; tRArmZ += 0.32;
+        } else if (isIdle) {
+          tLArmZ = -0.58 + poseBuf[CH.laz] * 0.8; tRArmZ = 0.54 + poseBuf[CH.raz] * 0.8;
         }
+
+        anim.rootRx = AlpineMath.damp(anim.rootRx, tRootRx, 14, dt);
+        anim.rootRz = AlpineMath.damp(anim.rootRz, tRootRz, 14, dt);
+        anim.torsoRx = AlpineMath.damp(anim.torsoRx, tTorsoRx, 12, dt);
+        anim.torsoRy = AlpineMath.damp(anim.torsoRy, tTorsoRy, 12, dt);
+        anim.torsoRz = AlpineMath.damp(anim.torsoRz, tTorsoRz, 12, dt);
+        anim.headRx = AlpineMath.damp(anim.headRx, tHeadRx, 12, dt);
+        anim.headRy = AlpineMath.damp(anim.headRy, tHeadRy, 12, dt);
+        anim.lTx = AlpineMath.damp(anim.lTx, tLTx, 14, dt);
+        anim.rTx = anim.lTx;
+        anim.lSx = AlpineMath.damp(anim.lSx, tLSx, 14, dt);
+        anim.rSx = anim.lSx;
         anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
         anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
         anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
         anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
         anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
         anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+        anim.pyOff = AlpineMath.damp(anim.pyOff, poseBuf[CH.py], 12, dt);
 
+        // Adaptive sSpread keeps ankle X centered squarely at +/-0.25 m bindings even in deep knee bends!
+        const sSpread = AlpineMath.clamp(0.305 + 0.095 * (1.0 - Math.cos(anim.lSx)), 0.305, 0.41);
+        lThigh.localRot = [anim.lTx, 0, -sSpread];
+        rThigh.localRot = [anim.rTx, 0,  sSpread];
+        lShin.localRot  = [anim.lSx, 0,  sSpread];
+        rShin.localRot  = [anim.rSx, 0, -sSpread];
+
+        // Exact 3x3 inverse locks both boot soles 100% flat on board with natural +/-7 deg duck stance
+        lBoot.localRot = alignBootToBoardEuler(anim.lTx, anim.lSx,  sSpread,  0.12);
+        rBoot.localRot = alignBootToBoardEuler(anim.rTx, anim.rSx, -sSpread, -0.12);
+
+        const ank = computeBoardAnkleFK(anim.lTx, anim.lSx, sSpread);
+        const boardLocalY = ank[1] - 0.162;
+        const boardLocalZ = ank[2] - 0.058;
+        const crx = Math.cos(anim.rootRx), srx = Math.sin(anim.rootRx);
+        const crz = Math.cos(anim.rootRz), srz = Math.sin(anim.rootRz);
+        const bHeight = -(boardLocalY * crx * crz - boardLocalZ * srx);
+        const groundPelvisY = bHeight - state.snowSink * 0.14;
+        const pelvisY = (state.grounded ? groundPelvisY : 0.84 + anim.pyOff) - (isTumble ? 0.38 : 0) + (isIdle ? breath * 0.25 : 0);
+        root.localPos = [0, pelvisY, 0];
+        root.localRot = [anim.rootRx, tRootRy, anim.rootRz];
+
+        board.localPos = [0, boardLocalY, boardLocalZ];
+        board.localRot = [0, -stanceYaw, 0];
+
+        torso.localRot = [anim.torsoRx, anim.torsoRy, anim.torsoRz];
+        head.localRot  = [anim.headRx, anim.headRy, 0];
         lUpperArm.localRot = [anim.lArmX, 0.10, anim.lArmZ];
         rUpperArm.localRot = [anim.rArmX, -0.10, anim.rArmZ];
         lForearm.localRot  = [anim.lFore, 0, 0];
         rForearm.localRot  = [anim.rFore, 0, 0];
       } else {
-        const methodRoll = gt === 1 ? gb * 0.48 : 0;
-        root.localRot = [
-          state.tumbling > 0 ? anim.tumble : (gt === 2 ? gb * -0.22 : (gt === 3 ? gb * 0.25 : 0)),
-          fAng + (state.brake > 0.2 ? state.brakeYaw : 0) + (gt === 1 ? gb * 0.28 : 0),
-          state.tumbling > 0 ? 0.55 : (-anim.edge * 0.78 * fCos + grindSway + methodRoll)
-        ];
+        // Skis: rigid boot-to-ski lock (lSki/rSki stay [0,0,0] forever; all compensation on lBoot/rBoot!)
+        const baseThigh = activeAirClip ? 0 : anim.knee * 0.82;
+        const baseShin  = activeAirClip ? 0 : -anim.knee * 1.48;
+        const tLTx = AlpineMath.clamp(baseThigh + poseBuf[CH.ltx] * (activeAirClip ? 1.0 : 0.72), -1.05, 1.55);
+        const tRTx = AlpineMath.clamp(baseThigh + poseBuf[CH.rtx] * (activeAirClip ? 1.0 : 0.72), -1.05, 1.55);
+        const tLTy = (!state.grounded ? poseBuf[CH.lty] : 0);
+        const tRTy = (!state.grounded ? poseBuf[CH.rty] : 0);
+        const tLTz = (!state.grounded ? poseBuf[CH.ltz] : 0);
+        const tRTz = (!state.grounded ? poseBuf[CH.rtz] : 0);
+        const tLSx = AlpineMath.clamp(baseShin + poseBuf[CH.lsx] * (activeAirClip ? 1.0 : 0.72), -2.05, 0.12);
+        const tRSx = AlpineMath.clamp(baseShin + poseBuf[CH.rsx] * (activeAirClip ? 1.0 : 0.72), -2.05, 0.12);
 
-        const grabKnee = (gt === 5 ? -0.34 : 0.36) * gb;
-        const thighFlex = anim.knee * 0.86 + grabKnee;
-        const shinFlex  = -anim.knee * 1.56 - grabKnee * 1.3;
-        const airSpread = anim.airStyle * 0.12 + (gt === 5 ? gb * 0.42 : 0);
-        lThigh.localRot = [thighFlex + airSpread * 0.4, anim.airStyle * 0.14, -0.02 - airSpread];
-        rThigh.localRot = [thighFlex - airSpread * 0.2, -anim.airStyle * 0.14, 0.02 + airSpread];
-        lShin.localRot  = [shinFlex - anim.airStyle * 0.16, 0, 0];
-        rShin.localRot  = [shinFlex + anim.airStyle * 0.08, 0, 0];
+        const tLSkp = poseBuf[CH.lskp] * (state.grounded ? 0.15 : 1.0);
+        const tRSkp = poseBuf[CH.rskp] * (state.grounded ? 0.15 : 1.0);
+        const tLSky = (state.brake > 0.2 ? 0.14 : 0) + (!state.grounded ? poseBuf[CH.lsky] : 0);
+        const tRSky = (state.brake > 0.2 ? -0.14 : 0) + (!state.grounded ? poseBuf[CH.rsky] : 0);
 
-        const skiPitch = -(thighFlex + shinFlex) + anim.airStyle * 0.18 + (gt === 2 ? gb * 0.24 : (gt === 3 ? gb * -0.28 : 0));
-        const airCross = anim.airStyle * 0.18 + (gt === 1 || gt === 4 ? gb * 0.32 : 0);
-        lSki.localRot = [skiPitch, (state.brake > 0.2 ? 0.15 : 0) - airCross, -anim.edge * 0.24];
-        rSki.localRot = [skiPitch, (state.brake > 0.2 ? -0.15 : 0) + airCross, -anim.edge * 0.24];
+        const tRootRx = poseBuf[CH.rx];
+        const tRootRy = fAng + (state.brake > 0.2 ? state.brakeYaw : 0) + poseBuf[CH.ry];
+        const tRootRz = isTumble ? poseBuf[CH.rz] : (state.grounded ? AlpineMath.clamp(-anim.edge * 0.34 * fCos + poseBuf[CH.rz] * 0.36, -0.36, 0.36) : (-anim.edge * 0.68 * fCos + poseBuf[CH.rz]));
 
-        torso.localRot = [anim.lean + (isIdle ? breath * 0.5 : 0) + (gt === 2 ? gb * -0.35 : (gt === 3 ? gb * 0.28 : 0)), anim.twist, anim.edge * 0.25 - grindSway * 1.2];
-        head.localRot  = [-anim.lean * 0.62, -anim.twist * 0.45 + (state.fakie ? 0.56 : 0) + idleLook, -anim.edge * 0.10];
+        const tTorsoRx = (activeAirClip ? 0 : anim.lean) + (isIdle ? breath * 0.45 : 0) + poseBuf[CH.tx];
+        const tTorsoRy = anim.twist + poseBuf[CH.ty];
+        const tTorsoRz = anim.edge * 0.22 + poseBuf[CH.tz];
+        const tHeadRx  = -tTorsoRx * 0.62 + poseBuf[CH.hx];
+        const tHeadRy  = -tTorsoRy * 0.42 + (state.fakie ? 0.56 : 0) + idleLook + poseBuf[CH.hy];
 
-        let tLArmX = 0.30, tRArmX = 0.30, tLArmZ = -0.34, tRArmZ = 0.34, tLFore = 0.84, tRFore = 0.84, tPole = -1.05;
-        if (state.grinding) {
-          const bal = Math.sin(anim.idleTime * 8.5) * 0.14;
-          tLArmX = 0.12; tRArmX = 0.12;
-          tLArmZ = -1.18 + bal; tRArmZ = 1.18 + bal;
-          tLFore = 0.24; tRFore = 0.24;
-          tPole  = -0.65;
-        } else if (state.tuck && state.grounded) {
-          tLArmX = 0.78; tRArmX = 0.78;
-          tLArmZ = -0.18; tRArmZ = 0.18;
-          tLFore = 1.18; tRFore = 1.18;
-          tPole  = -2.28;
+        let tLArmX = 0.28, tRArmX = 0.28, tLArmZ = -0.32, tRArmZ = 0.32, tLFore = 0.78, tRFore = 0.78, tPole = -1.05;
+        if (state.tuck && state.grounded) {
+          tLArmX = 0.52; tRArmX = 0.52; tLArmZ = -0.18; tRArmZ = 0.18; tLFore = 0.96; tRFore = 0.96; tPole = -1.45;
+        } else if (state.grinding) {
+          tLArmX = 0.10; tRArmX = 0.10; tLArmZ = -0.10; tRArmZ = 0.10; tLFore = 0.62; tRFore = 0.62; tPole = -0.65;
+        } else if (activeAirClip) {
+          tLArmX = 0.0; tRArmX = 0.0; tLArmZ = 0.0; tRArmZ = 0.0; tLFore = 0.16; tRFore = 0.16; tPole = -0.82;
         } else if (!state.grounded) {
-          if (gt === 5) {
-            tLArmX = -0.25; tRArmX = -0.25; tLArmZ = -1.38; tRArmZ = 1.38; tLFore = 0.15; tRFore = 0.15; tPole = -0.35;
-          } else if (gt === 2) {
-            tLArmX = 1.18; tRArmX = 1.18; tLArmZ = -0.22; tRArmZ = 0.22; tLFore = 0.38; tRFore = 0.38; tPole = -1.4;
-          } else if (gt === 3) {
-            tLArmX = -0.55; tRArmX = 0.95; tLArmZ = -0.85; tRArmZ = 0.22; tLFore = 0.35; tRFore = 0.65; tPole = -0.6;
-          } else if (gt === 1 || gt === 4) {
-            tLArmX = 1.05; tRArmX = -0.25; tLArmZ = -0.25; tRArmZ = 1.15; tLFore = 0.62; tRFore = 0.28; tPole = -0.9;
-          } else {
-            tLArmX = 0.45 + anim.airStyle * 0.52;
-            tRArmX = 0.18 - anim.airStyle * 0.15;
-            tLArmZ = -0.52 - anim.airStyle * 0.38;
-            tRArmZ =  0.64 + anim.airStyle * 0.48;
-            tLFore = 0.96 + anim.airStyle * 0.28;
-            tRFore = 0.52;
-            tPole  = -0.85;
-          }
+          tLArmX = 0.24; tRArmX = 0.24; tLArmZ = -0.22; tRArmZ = 0.22; tLFore = 0.46; tRFore = 0.46; tPole = -0.86;
         } else if (state.chargeJump > 0) {
-          tLArmX = -0.25 - state.chargeJump * 0.35;
-          tRArmX = -0.25 - state.chargeJump * 0.35;
-          tLArmZ = -0.45; tRArmZ = 0.45;
-          tLFore = 0.65; tRFore = 0.65;
+          tLArmX = -0.25 - state.chargeJump * 0.32; tRArmX = -0.25 - state.chargeJump * 0.32;
+          tLArmZ = -0.45; tRArmZ = 0.45; tLFore = 0.62; tRFore = 0.62;
         } else {
-          const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.03 : 0.065);
-          tLArmX = 0.30 + sway - state.steer * 0.12;
-          tRArmX = 0.30 - sway + state.steer * 0.12;
-          tLArmZ = -0.34 - state.carveAbs * 0.24;
-          tRArmZ =  0.34 + state.carveAbs * 0.24;
+          const sway = Math.sin((state.runTime || anim.idleTime) * (isIdle ? 1.8 : 4.2)) * (isIdle ? 0.02 : 0.055);
+          tLArmX += sway - state.steer * 0.08;
+          tRArmX -= sway - state.steer * 0.08;
+          tLArmZ -= state.carveAbs * 0.16;
+          tRArmZ += state.carveAbs * 0.16;
         }
+        tLArmX += poseBuf[CH.lax]; tRArmX += poseBuf[CH.rax];
+        tLArmZ += poseBuf[CH.laz]; tRArmZ += poseBuf[CH.raz];
+        tLFore += poseBuf[CH.lf];  tRFore += poseBuf[CH.rf];
+        tPole  += poseBuf[CH.pol];
 
+        anim.rootRx = AlpineMath.damp(anim.rootRx, tRootRx, 14, dt);
+        anim.rootRz = AlpineMath.damp(anim.rootRz, tRootRz, 14, dt);
+        anim.torsoRx = AlpineMath.damp(anim.torsoRx, tTorsoRx, 12, dt);
+        anim.torsoRy = AlpineMath.damp(anim.torsoRy, tTorsoRy, 12, dt);
+        anim.torsoRz = AlpineMath.damp(anim.torsoRz, tTorsoRz, 12, dt);
+        anim.headRx = AlpineMath.damp(anim.headRx, tHeadRx, 12, dt);
+        anim.headRy = AlpineMath.damp(anim.headRy, tHeadRy, 12, dt);
+        anim.lTx = AlpineMath.damp(anim.lTx, tLTx, 14, dt);
+        anim.rTx = AlpineMath.damp(anim.rTx, tRTx, 14, dt);
+        anim.lTy = AlpineMath.damp(anim.lTy, tLTy, 14, dt);
+        anim.rTy = AlpineMath.damp(anim.rTy, tRTy, 14, dt);
+        anim.lTz = AlpineMath.damp(anim.lTz, tLTz, 14, dt);
+        anim.rTz = AlpineMath.damp(anim.rTz, tRTz, 14, dt);
+        anim.lSx = AlpineMath.damp(anim.lSx, tLSx, 14, dt);
+        anim.rSx = AlpineMath.damp(anim.rSx, tRSx, 14, dt);
+        anim.lSkp = AlpineMath.damp(anim.lSkp, tLSkp, 14, dt);
+        anim.rSkp = AlpineMath.damp(anim.rSkp, tRSkp, 14, dt);
+        anim.lSky = AlpineMath.damp(anim.lSky, tLSky, 14, dt);
+        anim.rSky = AlpineMath.damp(anim.rSky, tRSky, 14, dt);
         anim.lArmX = AlpineMath.damp(anim.lArmX, tLArmX, 12, dt);
         anim.rArmX = AlpineMath.damp(anim.rArmX, tRArmX, 12, dt);
         anim.lArmZ = AlpineMath.damp(anim.lArmZ, tLArmZ, 12, dt);
         anim.rArmZ = AlpineMath.damp(anim.rArmZ, tRArmZ, 12, dt);
         anim.lFore = AlpineMath.damp(anim.lFore, tLFore, 12, dt);
         anim.rFore = AlpineMath.damp(anim.rFore, tRFore, 12, dt);
+        anim.pole  = AlpineMath.damp(anim.pole,  tPole,  12, dt);
+        anim.pyOff = AlpineMath.damp(anim.pyOff, poseBuf[CH.py], 12, dt);
 
+        lThigh.localRot = [anim.lTx, anim.lTy, anim.lTz];
+        rThigh.localRot = [anim.rTx, anim.rTy, anim.rTz];
+        lShin.localRot  = [anim.lSx, 0, 0];
+        rShin.localRot  = [anim.rSx, 0, 0];
+
+        lBoot.localRot = [-(anim.lTx + anim.lSx) + anim.lSkp, anim.lSky - anim.lTy * 0.85, -anim.lTz];
+        rBoot.localRot = [-(anim.rTx + anim.rSx) + anim.rSkp, anim.rSky - anim.rTy * 0.85, -anim.rTz];
+        lSki.localRot  = [0, 0, 0];
+        rSki.localRot  = [0, 0, 0];
+
+        // Exact dynamic grounded leg reach including carved rootRz/rootRx so lower ski sits flush on snow!
+        const lReach = 0.04 + 0.38 * Math.cos(anim.lTx) * Math.cos(anim.lTz) + 0.27 * Math.cos(anim.lTx + anim.lSx) + 0.164;
+        const rReach = 0.04 + 0.38 * Math.cos(anim.rTx) * Math.cos(anim.rTz) + 0.27 * Math.cos(anim.rTx + anim.rSx) + 0.164;
+        const lY = lReach * Math.cos(anim.rootRz) + 0.135 * Math.sin(anim.rootRz);
+        const rY = rReach * Math.cos(anim.rootRz) - 0.135 * Math.sin(anim.rootRz);
+        const groundPelvisY = Math.max(lY, rY) * Math.cos(anim.rootRx) - state.snowSink * 0.14;
+        const pelvisY = (state.grounded ? groundPelvisY : 0.85 + anim.pyOff) - (isTumble ? 0.38 : 0) + (isIdle ? breath * 0.25 : 0);
+        root.localPos = [0, pelvisY, 0];
+        root.localRot = [anim.rootRx, tRootRy, anim.rootRz];
+
+        torso.localRot = [anim.torsoRx, anim.torsoRy, anim.torsoRz];
+        head.localRot  = [anim.headRx, anim.headRy, -anim.edge * 0.08];
         lUpperArm.localRot = [anim.lArmX, 0.16, anim.lArmZ];
         rUpperArm.localRot = [anim.rArmX, -0.16, anim.rArmZ];
         lForearm.localRot  = [anim.lFore, 0, 0];
         rForearm.localRot  = [anim.rFore, 0, 0];
-        lPole.localRot     = [tPole, 0, 0];
-        rPole.localRot     = [tPole, 0, 0];
+        lPole.localRot     = [anim.pole, 0, 0];
+        rPole.localRot     = [anim.pole, 0, 0];
       }
 
       if (!accCapeCloth.hidden || !accNinjaScarf.hidden || !accVikingCloak.hidden) {
@@ -1650,18 +2470,30 @@ const AlpineSkier = (() => {
     }
 
     function setShowcasePose(t = 0) {
-      root.localPos = [0, 0.78, 0];
-      root.localRot = [0, 0, -0.06];
-      lThigh.localRot = [0.22, 0.08, -0.07];
-      rThigh.localRot = [0.16, -0.08, 0.07];
-      lShin.localRot  = [-0.30, 0, 0];
-      rShin.localRot  = [-0.24, 0, 0];
-      torso.localRot  = [-0.08, 0.04, 0.04];
-      head.localRot   = [0.06, -0.04, 0];
-      lUpperArm.localRot = [0.18, 0.08, -0.26];
-      rUpperArm.localRot = [0.14, -0.08, 0.26];
-      lForearm.localRot  = [0.42, 0, 0];
-      rForearm.localRot  = [0.38, 0, 0];
+      const phase = ((t || 0) * 0.28) % 1.0;
+      evalClip(IDLE_CLIPS[0], phase, poseBuf, 1.0, 1);
+      const lTx = 0.22 + poseBuf[CH.ltx] * 0.5;
+      const rTx = 0.18 + poseBuf[CH.rtx] * 0.5;
+      const lSx = -0.32 + poseBuf[CH.lsx] * 0.5;
+      const rSx = -0.26 + poseBuf[CH.rsx] * 0.5;
+      const lReach = 0.04 + 0.38 * Math.cos(lTx) + 0.27 * Math.cos(lTx + lSx) + 0.164;
+      const rReach = 0.04 + 0.38 * Math.cos(rTx) + 0.27 * Math.cos(rTx + rSx) + 0.164;
+      root.localPos = [0, Math.min(lReach, rReach), 0];
+      root.localRot = [0, 0, -0.04 + poseBuf[CH.rz] * 0.4];
+      lThigh.localRot = [lTx, 0, 0];
+      rThigh.localRot = [rTx, 0, 0];
+      lShin.localRot  = [lSx, 0, 0];
+      rShin.localRot  = [rSx, 0, 0];
+      lBoot.localRot  = [-(lTx + lSx), 0, 0];
+      rBoot.localRot  = [-(rTx + rSx), 0, 0];
+      lSki.localRot   = [0, 0, 0];
+      rSki.localRot   = [0, 0, 0];
+      torso.localRot  = [-0.08 + poseBuf[CH.tx], 0.04 + poseBuf[CH.ty], 0.03 + poseBuf[CH.tz]];
+      head.localRot   = [0.06 + poseBuf[CH.hx], -0.04 + poseBuf[CH.hy], 0];
+      lUpperArm.localRot = [0.18 + poseBuf[CH.lax], 0.08, -0.26 + poseBuf[CH.laz]];
+      rUpperArm.localRot = [0.14 + poseBuf[CH.rax], -0.08, 0.26 + poseBuf[CH.raz]];
+      lForearm.localRot  = [0.42 + poseBuf[CH.lf], 0, 0];
+      rForearm.localRot  = [0.38 + poseBuf[CH.rf], 0, 0];
       if (!accCapeCloth.hidden) stepClothNode(accCapeCloth, 1 / 60, t, 3.6, 0.2, 0.12, 0.55);
       if (!accNinjaScarf.hidden) stepClothNode(accNinjaScarf, 1 / 60, t, 4.2, 0.3, 0.18, 0.65);
       if (!accVikingCloak.hidden) stepClothNode(accVikingCloak, 1 / 60, t, 3.2, 0.15, 0.10, 0.45);
@@ -1982,5 +2814,5 @@ const AlpineSkier = (() => {
     };
   }
 
-  return { buildHierarchy, createSkinPreviewer };
+  return { buildHierarchy, createSkinPreviewer, ANIM_CATALOG };
 })();

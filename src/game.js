@@ -3641,6 +3641,14 @@ const AlpineGame = (() => {
       if (mOn) axisX = AlpineMath.clamp(axisX + mouseState.axisX, -1, 1);
       if (touchSteerAxis !== 0) axisX = AlpineMath.clamp(axisX + touchSteerAxis, -1, 1);
 
+      let trickKey = 0;
+      if (keys.has('Digit1')) trickKey = 1;
+      else if (keys.has('Digit2')) trickKey = 2;
+      else if (keys.has('Digit3')) trickKey = 3;
+      else if (keys.has('Digit4')) trickKey = 4;
+      else if (keys.has('Digit5')) trickKey = 5;
+      else if (keys.has('Digit6')) trickKey = 6;
+
       return {
         left:  keys.has('KeyA') || keys.has('ArrowLeft') || touchState.left,
         right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.right,
@@ -3650,6 +3658,7 @@ const AlpineGame = (() => {
         grab:  keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE'),
         tweak: keys.has('KeyF'),
         recover: keys.has('KeyQ'),
+        trickKey,
         axisX, axisY
       };
     }
