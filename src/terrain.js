@@ -764,7 +764,10 @@ const AlpineTerrain = (() => {
       return false;
     };
 
-    // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
+    // Pine trees (natural glades along the valley flanks + sparse scattered conifers, strictly off cliffs)
+    const baseNy = 1.0 / Math.hypot(1.0, map.openMountain ? 0.40 : map.slope);
+    const minLocalNy = map.openMountain ? 0.86 : Math.max(0.72, Math.min(0.89, baseNy - 0.075));
+    const minMacroNy = map.openMountain ? 0.85 : Math.max(0.70, Math.min(0.88, baseNy - 0.085));
     const treeTries = Math.round(14 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
@@ -778,7 +781,11 @@ const AlpineTerrain = (() => {
         if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
       } else {
         if (Math.abs(z + 20) < 34 && distCenter < 18) continue;
-        if (distCenter > 180) continue;
+        if (distCenter > 180 || distCenter > map.valleyHalf + map.valleyW * 1.35) continue;
+        if (map.cliff > 0) {
+          const cRem = ((z % map.cliffPeriod) + map.cliffPeriod) % map.cliffPeriod;
+          if (cRem < 20) continue;
+        }
         if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
         const dP = distToCorridorPiste(x, z);
         // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
@@ -787,14 +794,24 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < (map.openMountain ? 0.83 : 0.85)) continue;
-      const h1 = getBaseHeight(x + 1.5, z, 0), h2 = getBaseHeight(x - 1.5, z, 0);
-      const h3 = getBaseHeight(x, z + 1.5, 0), h4 = getBaseHeight(x, z - 1.5, 0);
-      const minFootH = Math.min(s.height, h1, h2, h3, h4);
-      if (s.height - minFootH > 1.35) continue;
+      if (s.ny < minLocalNy || Math.abs(s.nx) > 0.42) continue;
+
+      const epsM = 4.5;
+      const hMacro = getBaseHeight(x, z, 999);
+      const mhx = getBaseHeight(x + epsM, z, 999) - getBaseHeight(x - epsM, z, 999);
+      const mhz = getBaseHeight(x, z + epsM, 999) - getBaseHeight(x, z - epsM, 999);
+      let mnx = -mhx / (2.0 * epsM), mny = 1.0, mnz = -mhz / (2.0 * epsM);
+      const mInv = 1.0 / Math.hypot(mnx, mny, mnz);
+      mnx *= mInv; mny *= mInv;
+      if (mny < minMacroNy || Math.abs(mnx) > 0.42) continue;
+
+      const h1 = getBaseHeight(x + 2.2, z, 999), h2 = getBaseHeight(x - 2.2, z, 999);
+      const h3 = getBaseHeight(x, z + 2.2, 999), h4 = getBaseHeight(x, z - 2.2, 999);
+      const minFootH = Math.min(s.height, hMacro, h1, h2, h3, h4);
+      if (s.height - minFootH > 1.25 || Math.abs(s.height - hMacro) > 1.35) continue;
 
       const scale = 1.05 + rng() * 1.00;
-      const treeY = minFootH - 0.35;
+      const treeY = minFootH - 0.55;
       trees.push(x, treeY, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.65 * scale, h: 11.5 * scale, type: 'tree' });
       if (onSplitIsland && rng() < 0.28) {

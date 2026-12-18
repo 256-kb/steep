@@ -33,6 +33,29 @@ const AlpineMeshes = (() => {
       this.addTriangle(p0, p2, p3, col, spec, emissive);
     }
 
+    addSmoothTriangle(p0, n0, u0, p1, n1, u1, p2, n2, u2, col, emissive = 0.0) {
+      const base = this.verts.length / 11;
+      const pts = [p0, p1, p2];
+      const nms = [n0, n1, n2];
+      const us  = [u0, u1, u2];
+      for (let i = 0; i < 3; i++) {
+        const n = nms[i];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1;
+        this.verts.push(
+          pts[i][0], pts[i][1], pts[i][2],
+          n[0] / l, n[1] / l, n[2] / l,
+          col[0], col[1], col[2],
+          us[i], emissive
+        );
+      }
+      this.indices.push(base, base + 1, base + 2);
+    }
+
+    addSmoothQuad(p0, n0, u0, p1, n1, u1, p2, n2, u2, p3, n3, u3, col, emissive = 0.0) {
+      this.addSmoothTriangle(p0, n0, u0, p1, n1, u1, p2, n2, u2, col, emissive);
+      this.addSmoothTriangle(p0, n0, u0, p2, n2, u2, p3, n3, u3, col, emissive);
+    }
+
     addBox(cx, cy, cz, sx, sy, sz, col, spec = 0.1, emissive = 0.0, topCol = null) {
       const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
       const v = [
@@ -630,105 +653,160 @@ const AlpineMeshes = (() => {
 
   function createPineTreeAAAMesh() {
     const mb = new MeshBuilder();
-    const barkDark = [0.18, 0.12, 0.08];
-    const barkMid  = [0.25, 0.17, 0.11];
-    const pineDeep = [0.05, 0.14, 0.09];
-    const pineMid  = [0.08, 0.22, 0.13];
-    const pineTip  = [0.12, 0.29, 0.18];
-    const snowCol  = [0.94, 0.97, 1.00];
-    const snowRim  = [0.84, 0.90, 0.97];
+    const barkDark = [0.21, 0.14, 0.09];
+    const barkMid  = [0.27, 0.18, 0.12];
+    const pineDeep = [0.06, 0.16, 0.10];
+    const pineMid  = [0.09, 0.22, 0.13];
+    const pineTip  = [0.12, 0.28, 0.16];
 
-    // Detailed trunk with root buttresses (anchored deep down to -3.0m)
-    mb.addCylinder(0, -3.0, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
-    mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
+    // Exposed bark trunk anchored deep to -3.8m (visible at base & peeking through sky gaps)
+    mb.addCylinder(0, -3.8, 1.2, 0, 0.50, 0.30, 8, barkDark, 0.05, -1.2);
+    mb.addCylinder(0,  1.2, 11.0, 0, 0.30, 0.06, 7, barkMid,  0.05, -1.2);
     for (let r = 0; r < 4; r++) {
-      const a = (r / 4) * Math.PI * 2 + 0.3;
-      const rx = Math.cos(a) * 0.42, rz = Math.sin(a) * 0.42;
-      mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
+      const a = (r / 4) * Math.PI * 2 + 0.35;
+      const rx = Math.cos(a) * 0.38, rz = Math.sin(a) * 0.38;
+      mb.addBox(rx, -0.325, rz, 0.22, 1.75, 0.22, barkDark, 0.05, -1.2);
     }
 
-    // 5 organic tiers of crossed radial pine branch planes (~30% lower alpha-cutout overdraw) + inner bough core
+    // 7 irregular downward-sloping conical bough skirts with visible sky gaps between tiers
     const tiers = [
-      { yBase: 1.5,  yTip: 4.8,  r: 3.12, segs: 5, droop: 0.72 },
-      { yBase: 3.5,  yTip: 6.7,  r: 2.58, segs: 5, droop: 0.56 },
-      { yBase: 5.5,  yTip: 8.6,  r: 2.02, segs: 4, droop: 0.42 },
-      { yBase: 7.5,  yTip: 10.4, r: 1.42, segs: 4, droop: 0.28 },
-      { yBase: 9.4,  yTip: 12.2, r: 0.80, segs: 3, droop: 0.14 }
+      { yIn: 3.30,  r: 2.95, droop: 1.25, lobes: 7 },
+      { yIn: 4.80,  r: 2.58, droop: 1.18, lobes: 7 },
+      { yIn: 6.25,  r: 2.18, droop: 1.08, lobes: 6 },
+      { yIn: 7.65,  r: 1.76, droop: 0.96, lobes: 6 },
+      { yIn: 8.95,  r: 1.32, droop: 0.82, lobes: 5 },
+      { yIn: 10.15, r: 0.88, droop: 0.66, lobes: 5 },
+      { yIn: 11.25, r: 0.48, droop: 0.46, lobes: 4 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tierCol = t >= 3 ? pineTip : pineMid;
-      // Small inner core cone for silhouette fullness & clean shadow casting
-      const coreR = tr.r * 0.36;
-      const tip = [0, tr.yTip - 0.25, 0];
-      for (let i = 0; i < 5; i++) {
-        const a0 = (i / 5) * Math.PI * 2 + t * 0.4;
-        const a1 = ((i + 1) / 5) * Math.PI * 2 + t * 0.4;
-        mb.addTriangle(
-          [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
-          [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
-          tip, pineDeep, 0.05, 0
+      const N = tr.lobes * 2;
+      const phase = t * 0.73;
+      const tierCol = t <= 1 ? pineDeep : (t >= 5 ? pineTip : pineMid);
+      const pIn = [], nIn = [], pMid = [], nMid = [], pOut = [], nOut = [], uOutArr = [];
+
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const isLobe = (i % 2) === 0;
+        const rScale = isLobe
+          ? (1.08 + Math.sin(i * 2.7 + t * 1.9) * 0.12)
+          : (0.56 + Math.sin(i * 3.3 + t * 2.1) * 0.08);
+        const dropScale = isLobe
+          ? (1.10 + Math.cos(i * 1.9 + t) * 0.08)
+          : 0.58;
+        const rOut = tr.r * rScale;
+        const yDrop = tr.droop * dropScale;
+
+        const rI = 0.16 * tr.r;
+        const rM = rOut * 0.56;
+        pIn.push([ca * rI, tr.yIn, sa * rI]);
+        nIn.push([ca * 0.42, 0.91, sa * 0.42]);
+
+        pMid.push([ca * rM, tr.yIn - yDrop * 0.36, sa * rM]);
+        nMid.push([ca * 0.58, 0.81, sa * 0.58]);
+
+        pOut.push([ca * rOut, tr.yIn - yDrop, sa * rOut]);
+        nOut.push([ca * 0.84, 0.54, sa * 0.84]);
+        uOutArr.push(isLobe ? 1.0 : 0.82);
+      }
+
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        mb.addSmoothQuad(
+          pIn[i], nIn[i], 0.0,
+          pIn[j], nIn[j], 0.0,
+          pMid[j], nMid[j], 0.54,
+          pMid[i], nMid[i], 0.54,
+          tierCol, -2.0
+        );
+        mb.addSmoothQuad(
+          pMid[i], nMid[i], 0.54,
+          pMid[j], nMid[j], 0.54,
+          pOut[j], nOut[j], uOutArr[j],
+          pOut[i], nOut[i], uOutArr[i],
+          tierCol, -2.0
         );
       }
-
-      // Crossed organic branch planes (tagged with emissive = -1.0 for mipmapped needle alpha-cutout)
-      const tierFrac = t / (tiers.length - 1);
-      for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
-        const jit = Math.sin(i * 3.1 + t * 2.3) * 0.12;
-        const rOut = tr.r * (1.0 + jit);
-        const cx = Math.cos(a), cz = Math.sin(a);
-        const px = -cz, pz = cx;
-        const hw = rOut * 0.66;
-        const yIn = tr.yBase + 0.50;
-        const yOut = tr.yBase - tr.droop;
-
-        const p0 = [cx * 0.10 - px * hw * 0.38, yIn, cz * 0.10 - pz * hw * 0.38];
-        const p1 = [cx * 0.10 + px * hw * 0.38, yIn, cz * 0.10 + pz * hw * 0.38];
-        const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
-        const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
-        mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
-
-        const q0 = [cx * 0.10, yIn + hw * 0.28, cz * 0.10];
-        const q1 = [cx * 0.10, yIn - hw * 0.28, cz * 0.10];
-        const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
-        const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
-        mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
-      }
     }
+
+    // Crisp top spire crown (5 segs, outward-upward smooth normals)
+    const spireSegs = 5;
+    const tip = [0, 12.65, 0];
+    const tipN = [0, 1, 0];
+    const spPts = [], spN = [];
+    for (let i = 0; i < spireSegs; i++) {
+      const a = (i / spireSegs) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      spPts.push([ca * 0.30, 11.15, sa * 0.30]);
+      spN.push([ca * 0.90, 0.44, sa * 0.90]);
+    }
+    for (let i = 0; i < spireSegs; i++) {
+      const j = (i + 1) % spireSegs;
+      mb.addSmoothTriangle(
+        spPts[j], spN[j], 0.55,
+        spPts[i], spN[i], 0.55,
+        tip, tipN, 0.25,
+        pineTip, -2.0
+      );
+    }
+
     return mb.toData();
   }
 
   function createPineTreeLodAAAMesh() {
     const mb = new MeshBuilder();
-    const trunkCol = [0.20, 0.14, 0.09];
+    const trunkCol = [0.23, 0.16, 0.10];
     const tierCols = [
-      [0.05, 0.14, 0.09],
-      [0.07, 0.19, 0.12],
-      [0.10, 0.24, 0.16],
-      [0.24, 0.36, 0.30] // lightly frosted crown tips (never harsh white cones)
+      [0.06, 0.16, 0.10],
+      [0.08, 0.20, 0.12],
+      [0.10, 0.24, 0.14],
+      [0.12, 0.28, 0.16]
     ];
 
-    mb.addCylinder(0, -3.2, 2.6, 0, 0.44, 0.19, 4, trunkCol, 0.05, 0);
-    // 2 crossed multi-tier spruce silhouette planes (emissive = 0 -> zero discard, full early-Z on 3,600 far trees)
+    // Exposed deep trunk anchored to -3.8m
+    mb.addCylinder(0, -3.8, 3.0, 0, 0.46, 0.18, 4, trunkCol, 0.05, -1.2);
+
+    // 4 sculpted irregular downward-sloping conical skirts (no discard, full early-Z, matching outward normals)
     const lodTiers = [
-      { y0: 1.3, y1: 4.5, r0: 2.85, r1: 1.45 },
-      { y0: 3.9, y1: 7.0, r0: 2.30, r1: 1.05 },
-      { y0: 6.4, y1: 9.4, r0: 1.65, r1: 0.62 },
-      { y0: 8.8, y1: 12.1, r0: 1.02, r1: 0.06 }
+      { yIn: 3.60,  r: 2.90, droop: 1.45, lobes: 5 },
+      { yIn: 6.20,  r: 2.25, droop: 1.35, lobes: 5 },
+      { yIn: 8.65,  r: 1.55, droop: 1.15, lobes: 4 },
+      { yIn: 10.95, r: 0.92, droop: 0.90, lobes: 3 }
     ];
-    for (let i = 0; i < 2; i++) {
-      const a = i * (Math.PI * 0.5);
-      const ux = Math.cos(a), uz = Math.sin(a);
-      for (let t = 0; t < lodTiers.length; t++) {
-        const lt = lodTiers[t];
-        const col = tierCols[t];
-        const p0 = [-ux * lt.r0, lt.y0, -uz * lt.r0];
-        const p1 = [ ux * lt.r0, lt.y0,  uz * lt.r0];
-        const p2 = [ ux * lt.r1, lt.y1,  uz * lt.r1];
-        const p3 = [-ux * lt.r1, lt.y1, -uz * lt.r1];
-        mb.addQuad(p0, p1, p2, p3, col, t === 3 ? 0.16 : 0.06, 0);
+    for (let t = 0; t < lodTiers.length; t++) {
+      const tr = lodTiers[t];
+      const N = tr.lobes * 2;
+      const phase = t * 0.78;
+      const col = tierCols[t];
+      const pIn = [], nIn = [], pOut = [], nOut = [];
+
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const isLobe = (i % 2) === 0;
+        const rScale = isLobe ? 1.08 : 0.62;
+        const dropScale = isLobe ? 1.08 : 0.66;
+        const rI = 0.14 * tr.r;
+        const rO = tr.r * rScale;
+
+        pIn.push([ca * rI, tr.yIn, sa * rI]);
+        nIn.push([ca * 0.44, 0.90, sa * 0.44]);
+
+        pOut.push([ca * rO, tr.yIn - tr.droop * dropScale, sa * rO]);
+        nOut.push([ca * 0.78, 0.63, sa * 0.78]);
+      }
+
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        mb.addSmoothQuad(
+          pIn[i], nIn[i], 0.0,
+          pIn[j], nIn[j], 0.0,
+          pOut[j], nOut[j], 0.85,
+          pOut[i], nOut[i], 0.85,
+          col, -2.5
+        );
       }
     }
     return mb.toData();

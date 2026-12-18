@@ -718,6 +718,7 @@ const AlpineShaders = (() => {
     out vec3 vColor;
     out vec2 vMat;
     out float vVar;
+    out float vSnowDens;
     out vec4 vLightPos;
 
     mat3 rotY(float a) {
@@ -728,16 +729,38 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
     }
+    mat3 rotZ(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0);
+    }
 
     void main() {
-      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y);
-      vec3 wp = aInstPosScale.xyz + r * (aPos * aInstPosScale.w);
+      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y) * rotZ(aInstRotVar.z);
+      float seed = aInstRotVar.w;
+      vec3 localPos = aPos * aInstPosScale.w;
+      vec3 norm = aNormal;
+      float snowDens = 0.0;
+      if (aMat.y < -1.0) {
+        vec3 treeScale = vec3(
+          0.84 + 0.34 * seed,
+          0.84 + 0.36 * fract(seed * 7.13 + 0.19),
+          0.84 + 0.34 * seed
+        );
+        float tiltX = (fract(seed * 13.37 + aInstRotVar.x * 0.31) - 0.5) * 0.11;
+        float tiltZ = (fract(seed * 29.71 - aInstRotVar.x * 0.23) - 0.5) * 0.11;
+        r = r * rotX(tiltX) * rotZ(tiltZ);
+        localPos *= treeScale;
+        norm = norm / treeScale;
+        snowDens = fract(seed * 17.83 + 0.37);
+      }
+      vec3 wp = aInstPosScale.xyz + r * localPos;
       vWorldPos = wp;
       vLocalPos = aPos;
-      vNormal = normalize(r * aNormal);
+      vNormal = normalize(r * norm);
       vColor = aColor;
       vMat = aMat;
-      vVar = aInstRotVar.w;
+      vVar = seed;
+      vSnowDens = snowDens;
       vLightPos = uLightViewProj * vec4(wp, 1.0);
       gl_Position = uViewProj * vec4(wp, 1.0);
     }
@@ -751,6 +774,7 @@ const AlpineShaders = (() => {
     in vec3 vColor;
     in vec2 vMat;
     in float vVar;
+    in float vSnowDens;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -794,25 +818,49 @@ const AlpineShaders = (() => {
       vec3 baseCol = vColor * mix(0.90, 1.10, vVar);
       float specAmt = vMat.x;
 
-      // Procedural organic pine branch alpha-cutout for crossed AAA branch cards (vMat.y < -0.5)
-      if (vMat.y < -0.5) {
+      // Sculpted AAA alpine spruce trunk (vMat.y in (-1.5, -1.05)) & bough skirts (vMat.y <= -1.5)
+      if (vMat.y < -1.0) {
         if (uRealistic < 0.5) discard;
-        vec2 cardUv = vLocalPos.xz * 0.16 + vec2(0.5);
-        float rad = length(vLocalPos.xz);
-        float tipFade = smoothstep(3.45, 2.10, rad);
-        vec4 needleTex = texture(uDetailTex, cardUv * 1.4 + vec2(vLocalPos.y * 0.19, 0.0));
-        float needles = needleTex.a;
-        float bough = needleTex.r;
-        float alpha = needles * 0.82 + bough * 0.22 + tipFade * 0.20;
-        if (alpha < 0.54) discard;
+        if (vMat.y > -1.5) {
+          float bark = texture(uDetailTex, vec2(atan(vLocalPos.z, vLocalPos.x) * 1.5, vLocalPos.y * 0.18)).r;
+          float canopyAO = mix(0.50, 1.0, smoothstep(3.8, 1.4, vLocalPos.y));
+          baseCol = vColor * mix(0.74, 1.18, bark) * canopyAO;
+          specAmt = 0.06;
+        } else {
+          float boughU = vMat.x;
+          bool isNearPine = vMat.y > -2.25;
+          if (isNearPine && boughU > 0.64) {
+            float ang = atan(vLocalPos.z, vLocalPos.x);
+            float frond = sin(ang * 22.0 + vLocalPos.y * 1.6) * 0.5 + 0.5;
+            float fineNeedle = texture(uDetailTex, vec2(ang * 2.0, boughU * 1.6 + vLocalPos.y * 0.12)).a;
+            float edgeField = (1.0 - boughU) * 1.55 + frond * 0.22 + fineNeedle * 0.20;
+            float fw = max(fwidth(edgeField), 0.015);
+            float alpha = smoothstep(0.45 - fw * 0.5, 0.45 + fw * 0.5, edgeField);
+            if (alpha < 0.5) discard;
+          }
 
-        // Organic outward bough normal + snow frosting on upper needle surfaces
-        vec3 outN = normalize(vec3(vLocalPos.x, 0.85, vLocalPos.z) + vec3(0.0, 0.001, 0.0));
-        N = normalize(mix(N, outN, 0.62) + vec3((needles - 0.5) * 0.35, 0.0, (bough - 0.5) * 0.35));
-        baseCol *= mix(0.68, 1.28, needles * 0.65 + bough * 0.35);
-        float snowFrost = smoothstep(0.32, 0.72, N.y) * smoothstep(0.38, 0.76, needles) * (0.45 + 0.55 * vMat.x);
-        baseCol = mix(baseCol, vec3(0.93, 0.96, 1.00), snowFrost * 0.72);
-        specAmt = mix(0.08, 0.28, snowFrost);
+          float isTopFace = gl_FrontFacing ? 1.0 : 0.0;
+          if (!gl_FrontFacing) {
+            N = normalize(vec3(N.x * 0.60, -abs(N.y) - 0.44, N.z * 0.60));
+          }
+
+          float boughTex = texture(uDetailTex, vWorldPos.xz * 0.12 + vec2(vLocalPos.y * 0.07, 0.0)).r;
+          float innerAO = mix(0.46, 1.06, smoothstep(0.06, 0.80, boughU)) * mix(0.52, 1.0, isTopFace);
+          vec3 needleTint = mix(vec3(0.84, 0.96, 0.90), vec3(1.06, 1.02, 0.93), vVar);
+          baseCol = vColor * needleTint * innerAO * mix(0.86, 1.14, boughTex);
+
+          float upDot = dot(N, vec3(0.0, 1.0, 0.0));
+          float clump = texture(uDetailTex, vWorldPos.xz * 0.06 + vec2(vLocalPos.y * 0.035, vSnowDens)).r;
+          float crownBoost = mix(0.72, 1.12, smoothstep(2.2, 9.8, vLocalPos.y));
+          float snowThresh = mix(0.84, 0.48, vSnowDens);
+          float snowMask = isTopFace
+            * smoothstep(snowThresh, snowThresh + 0.18, upDot * crownBoost + (clump - 0.5) * 0.22)
+            * smoothstep(0.14, 0.44, boughU)
+            * (1.0 - smoothstep(0.84, 0.99, boughU) * 0.65);
+          float snowCover = smoothstep(0.22, 0.68, snowMask);
+          baseCol = mix(baseCol, vec3(0.95, 0.975, 1.00), snowCover * 0.94);
+          specAmt = mix(0.07, 0.34, snowCover);
+        }
       }
 
       // Texture procédurale 3D roche/pierre/béton (triplanar mipmappée en AAA, classique sinon)

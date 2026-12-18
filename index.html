@@ -4056,6 +4056,7 @@ const AlpineShaders = (() => {
     out vec3 vColor;
     out vec2 vMat;
     out float vVar;
+    out float vSnowDens;
     out vec4 vLightPos;
 
     mat3 rotY(float a) {
@@ -4066,16 +4067,38 @@ const AlpineShaders = (() => {
       float c = cos(a), s = sin(a);
       return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
     }
+    mat3 rotZ(float a) {
+      float c = cos(a), s = sin(a);
+      return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0);
+    }
 
     void main() {
-      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y);
-      vec3 wp = aInstPosScale.xyz + r * (aPos * aInstPosScale.w);
+      mat3 r = rotY(aInstRotVar.x) * rotX(aInstRotVar.y) * rotZ(aInstRotVar.z);
+      float seed = aInstRotVar.w;
+      vec3 localPos = aPos * aInstPosScale.w;
+      vec3 norm = aNormal;
+      float snowDens = 0.0;
+      if (aMat.y < -1.0) {
+        vec3 treeScale = vec3(
+          0.84 + 0.34 * seed,
+          0.84 + 0.36 * fract(seed * 7.13 + 0.19),
+          0.84 + 0.34 * seed
+        );
+        float tiltX = (fract(seed * 13.37 + aInstRotVar.x * 0.31) - 0.5) * 0.11;
+        float tiltZ = (fract(seed * 29.71 - aInstRotVar.x * 0.23) - 0.5) * 0.11;
+        r = r * rotX(tiltX) * rotZ(tiltZ);
+        localPos *= treeScale;
+        norm = norm / treeScale;
+        snowDens = fract(seed * 17.83 + 0.37);
+      }
+      vec3 wp = aInstPosScale.xyz + r * localPos;
       vWorldPos = wp;
       vLocalPos = aPos;
-      vNormal = normalize(r * aNormal);
+      vNormal = normalize(r * norm);
       vColor = aColor;
       vMat = aMat;
-      vVar = aInstRotVar.w;
+      vVar = seed;
+      vSnowDens = snowDens;
       vLightPos = uLightViewProj * vec4(wp, 1.0);
       gl_Position = uViewProj * vec4(wp, 1.0);
     }
@@ -4089,6 +4112,7 @@ const AlpineShaders = (() => {
     in vec3 vColor;
     in vec2 vMat;
     in float vVar;
+    in float vSnowDens;
     in vec4 vLightPos;
 
     uniform vec3 uCamPos;
@@ -4132,25 +4156,49 @@ const AlpineShaders = (() => {
       vec3 baseCol = vColor * mix(0.90, 1.10, vVar);
       float specAmt = vMat.x;
 
-      // Procedural organic pine branch alpha-cutout for crossed AAA branch cards (vMat.y < -0.5)
-      if (vMat.y < -0.5) {
+      // Sculpted AAA alpine spruce trunk (vMat.y in (-1.5, -1.05)) & bough skirts (vMat.y <= -1.5)
+      if (vMat.y < -1.0) {
         if (uRealistic < 0.5) discard;
-        vec2 cardUv = vLocalPos.xz * 0.16 + vec2(0.5);
-        float rad = length(vLocalPos.xz);
-        float tipFade = smoothstep(3.45, 2.10, rad);
-        vec4 needleTex = texture(uDetailTex, cardUv * 1.4 + vec2(vLocalPos.y * 0.19, 0.0));
-        float needles = needleTex.a;
-        float bough = needleTex.r;
-        float alpha = needles * 0.82 + bough * 0.22 + tipFade * 0.20;
-        if (alpha < 0.54) discard;
+        if (vMat.y > -1.5) {
+          float bark = texture(uDetailTex, vec2(atan(vLocalPos.z, vLocalPos.x) * 1.5, vLocalPos.y * 0.18)).r;
+          float canopyAO = mix(0.50, 1.0, smoothstep(3.8, 1.4, vLocalPos.y));
+          baseCol = vColor * mix(0.74, 1.18, bark) * canopyAO;
+          specAmt = 0.06;
+        } else {
+          float boughU = vMat.x;
+          bool isNearPine = vMat.y > -2.25;
+          if (isNearPine && boughU > 0.64) {
+            float ang = atan(vLocalPos.z, vLocalPos.x);
+            float frond = sin(ang * 22.0 + vLocalPos.y * 1.6) * 0.5 + 0.5;
+            float fineNeedle = texture(uDetailTex, vec2(ang * 2.0, boughU * 1.6 + vLocalPos.y * 0.12)).a;
+            float edgeField = (1.0 - boughU) * 1.55 + frond * 0.22 + fineNeedle * 0.20;
+            float fw = max(fwidth(edgeField), 0.015);
+            float alpha = smoothstep(0.45 - fw * 0.5, 0.45 + fw * 0.5, edgeField);
+            if (alpha < 0.5) discard;
+          }
 
-        // Organic outward bough normal + snow frosting on upper needle surfaces
-        vec3 outN = normalize(vec3(vLocalPos.x, 0.85, vLocalPos.z) + vec3(0.0, 0.001, 0.0));
-        N = normalize(mix(N, outN, 0.62) + vec3((needles - 0.5) * 0.35, 0.0, (bough - 0.5) * 0.35));
-        baseCol *= mix(0.68, 1.28, needles * 0.65 + bough * 0.35);
-        float snowFrost = smoothstep(0.32, 0.72, N.y) * smoothstep(0.38, 0.76, needles) * (0.45 + 0.55 * vMat.x);
-        baseCol = mix(baseCol, vec3(0.93, 0.96, 1.00), snowFrost * 0.72);
-        specAmt = mix(0.08, 0.28, snowFrost);
+          float isTopFace = gl_FrontFacing ? 1.0 : 0.0;
+          if (!gl_FrontFacing) {
+            N = normalize(vec3(N.x * 0.60, -abs(N.y) - 0.44, N.z * 0.60));
+          }
+
+          float boughTex = texture(uDetailTex, vWorldPos.xz * 0.12 + vec2(vLocalPos.y * 0.07, 0.0)).r;
+          float innerAO = mix(0.46, 1.06, smoothstep(0.06, 0.80, boughU)) * mix(0.52, 1.0, isTopFace);
+          vec3 needleTint = mix(vec3(0.84, 0.96, 0.90), vec3(1.06, 1.02, 0.93), vVar);
+          baseCol = vColor * needleTint * innerAO * mix(0.86, 1.14, boughTex);
+
+          float upDot = dot(N, vec3(0.0, 1.0, 0.0));
+          float clump = texture(uDetailTex, vWorldPos.xz * 0.06 + vec2(vLocalPos.y * 0.035, vSnowDens)).r;
+          float crownBoost = mix(0.72, 1.12, smoothstep(2.2, 9.8, vLocalPos.y));
+          float snowThresh = mix(0.84, 0.48, vSnowDens);
+          float snowMask = isTopFace
+            * smoothstep(snowThresh, snowThresh + 0.18, upDot * crownBoost + (clump - 0.5) * 0.22)
+            * smoothstep(0.14, 0.44, boughU)
+            * (1.0 - smoothstep(0.84, 0.99, boughU) * 0.65);
+          float snowCover = smoothstep(0.22, 0.68, snowMask);
+          baseCol = mix(baseCol, vec3(0.95, 0.975, 1.00), snowCover * 0.94);
+          specAmt = mix(0.07, 0.34, snowCover);
+        }
       }
 
       // Texture procédurale 3D roche/pierre/béton (triplanar mipmappée en AAA, classique sinon)
@@ -4639,6 +4687,29 @@ const AlpineMeshes = (() => {
     addQuad(p0, p1, p2, p3, col, spec = 0.1, emissive = 0.0) {
       this.addTriangle(p0, p1, p2, col, spec, emissive);
       this.addTriangle(p0, p2, p3, col, spec, emissive);
+    }
+
+    addSmoothTriangle(p0, n0, u0, p1, n1, u1, p2, n2, u2, col, emissive = 0.0) {
+      const base = this.verts.length / 11;
+      const pts = [p0, p1, p2];
+      const nms = [n0, n1, n2];
+      const us  = [u0, u1, u2];
+      for (let i = 0; i < 3; i++) {
+        const n = nms[i];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1;
+        this.verts.push(
+          pts[i][0], pts[i][1], pts[i][2],
+          n[0] / l, n[1] / l, n[2] / l,
+          col[0], col[1], col[2],
+          us[i], emissive
+        );
+      }
+      this.indices.push(base, base + 1, base + 2);
+    }
+
+    addSmoothQuad(p0, n0, u0, p1, n1, u1, p2, n2, u2, p3, n3, u3, col, emissive = 0.0) {
+      this.addSmoothTriangle(p0, n0, u0, p1, n1, u1, p2, n2, u2, col, emissive);
+      this.addSmoothTriangle(p0, n0, u0, p2, n2, u2, p3, n3, u3, col, emissive);
     }
 
     addBox(cx, cy, cz, sx, sy, sz, col, spec = 0.1, emissive = 0.0, topCol = null) {
@@ -5238,105 +5309,160 @@ const AlpineMeshes = (() => {
 
   function createPineTreeAAAMesh() {
     const mb = new MeshBuilder();
-    const barkDark = [0.18, 0.12, 0.08];
-    const barkMid  = [0.25, 0.17, 0.11];
-    const pineDeep = [0.05, 0.14, 0.09];
-    const pineMid  = [0.08, 0.22, 0.13];
-    const pineTip  = [0.12, 0.29, 0.18];
-    const snowCol  = [0.94, 0.97, 1.00];
-    const snowRim  = [0.84, 0.90, 0.97];
+    const barkDark = [0.21, 0.14, 0.09];
+    const barkMid  = [0.27, 0.18, 0.12];
+    const pineDeep = [0.06, 0.16, 0.10];
+    const pineMid  = [0.09, 0.22, 0.13];
+    const pineTip  = [0.12, 0.28, 0.16];
 
-    // Detailed trunk with root buttresses (anchored deep down to -3.0m)
-    mb.addCylinder(0, -3.0, 0.9, 0, 0.54, 0.35, 10, barkDark, 0.05, 0);
-    mb.addCylinder(0,  0.9, 4.4, 0, 0.35, 0.14, 10, barkMid,  0.05, 0);
+    // Exposed bark trunk anchored deep to -3.8m (visible at base & peeking through sky gaps)
+    mb.addCylinder(0, -3.8, 1.2, 0, 0.50, 0.30, 8, barkDark, 0.05, -1.2);
+    mb.addCylinder(0,  1.2, 11.0, 0, 0.30, 0.06, 7, barkMid,  0.05, -1.2);
     for (let r = 0; r < 4; r++) {
-      const a = (r / 4) * Math.PI * 2 + 0.3;
-      const rx = Math.cos(a) * 0.42, rz = Math.sin(a) * 0.42;
-      mb.addBox(rx, -0.4, rz, 0.24, 1.4, 0.24, barkDark, 0.05, 0);
+      const a = (r / 4) * Math.PI * 2 + 0.35;
+      const rx = Math.cos(a) * 0.38, rz = Math.sin(a) * 0.38;
+      mb.addBox(rx, -0.325, rz, 0.22, 1.75, 0.22, barkDark, 0.05, -1.2);
     }
 
-    // 5 organic tiers of crossed radial pine branch planes (~30% lower alpha-cutout overdraw) + inner bough core
+    // 7 irregular downward-sloping conical bough skirts with visible sky gaps between tiers
     const tiers = [
-      { yBase: 1.5,  yTip: 4.8,  r: 3.12, segs: 5, droop: 0.72 },
-      { yBase: 3.5,  yTip: 6.7,  r: 2.58, segs: 5, droop: 0.56 },
-      { yBase: 5.5,  yTip: 8.6,  r: 2.02, segs: 4, droop: 0.42 },
-      { yBase: 7.5,  yTip: 10.4, r: 1.42, segs: 4, droop: 0.28 },
-      { yBase: 9.4,  yTip: 12.2, r: 0.80, segs: 3, droop: 0.14 }
+      { yIn: 3.30,  r: 2.95, droop: 1.25, lobes: 7 },
+      { yIn: 4.80,  r: 2.58, droop: 1.18, lobes: 7 },
+      { yIn: 6.25,  r: 2.18, droop: 1.08, lobes: 6 },
+      { yIn: 7.65,  r: 1.76, droop: 0.96, lobes: 6 },
+      { yIn: 8.95,  r: 1.32, droop: 0.82, lobes: 5 },
+      { yIn: 10.15, r: 0.88, droop: 0.66, lobes: 5 },
+      { yIn: 11.25, r: 0.48, droop: 0.46, lobes: 4 }
     ];
 
     for (let t = 0; t < tiers.length; t++) {
       const tr = tiers[t];
-      const tierCol = t >= 3 ? pineTip : pineMid;
-      // Small inner core cone for silhouette fullness & clean shadow casting
-      const coreR = tr.r * 0.36;
-      const tip = [0, tr.yTip - 0.25, 0];
-      for (let i = 0; i < 5; i++) {
-        const a0 = (i / 5) * Math.PI * 2 + t * 0.4;
-        const a1 = ((i + 1) / 5) * Math.PI * 2 + t * 0.4;
-        mb.addTriangle(
-          [Math.cos(a0) * coreR, tr.yBase - 0.1, Math.sin(a0) * coreR],
-          [Math.cos(a1) * coreR, tr.yBase - 0.1, Math.sin(a1) * coreR],
-          tip, pineDeep, 0.05, 0
+      const N = tr.lobes * 2;
+      const phase = t * 0.73;
+      const tierCol = t <= 1 ? pineDeep : (t >= 5 ? pineTip : pineMid);
+      const pIn = [], nIn = [], pMid = [], nMid = [], pOut = [], nOut = [], uOutArr = [];
+
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const isLobe = (i % 2) === 0;
+        const rScale = isLobe
+          ? (1.08 + Math.sin(i * 2.7 + t * 1.9) * 0.12)
+          : (0.56 + Math.sin(i * 3.3 + t * 2.1) * 0.08);
+        const dropScale = isLobe
+          ? (1.10 + Math.cos(i * 1.9 + t) * 0.08)
+          : 0.58;
+        const rOut = tr.r * rScale;
+        const yDrop = tr.droop * dropScale;
+
+        const rI = 0.16 * tr.r;
+        const rM = rOut * 0.56;
+        pIn.push([ca * rI, tr.yIn, sa * rI]);
+        nIn.push([ca * 0.42, 0.91, sa * 0.42]);
+
+        pMid.push([ca * rM, tr.yIn - yDrop * 0.36, sa * rM]);
+        nMid.push([ca * 0.58, 0.81, sa * 0.58]);
+
+        pOut.push([ca * rOut, tr.yIn - yDrop, sa * rOut]);
+        nOut.push([ca * 0.84, 0.54, sa * 0.84]);
+        uOutArr.push(isLobe ? 1.0 : 0.82);
+      }
+
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        mb.addSmoothQuad(
+          pIn[i], nIn[i], 0.0,
+          pIn[j], nIn[j], 0.0,
+          pMid[j], nMid[j], 0.54,
+          pMid[i], nMid[i], 0.54,
+          tierCol, -2.0
+        );
+        mb.addSmoothQuad(
+          pMid[i], nMid[i], 0.54,
+          pMid[j], nMid[j], 0.54,
+          pOut[j], nOut[j], uOutArr[j],
+          pOut[i], nOut[i], uOutArr[i],
+          tierCol, -2.0
         );
       }
-
-      // Crossed organic branch planes (tagged with emissive = -1.0 for mipmapped needle alpha-cutout)
-      const tierFrac = t / (tiers.length - 1);
-      for (let i = 0; i < tr.segs; i++) {
-        const a = (i / tr.segs) * Math.PI * 2 + t * 0.618;
-        const jit = Math.sin(i * 3.1 + t * 2.3) * 0.12;
-        const rOut = tr.r * (1.0 + jit);
-        const cx = Math.cos(a), cz = Math.sin(a);
-        const px = -cz, pz = cx;
-        const hw = rOut * 0.66;
-        const yIn = tr.yBase + 0.50;
-        const yOut = tr.yBase - tr.droop;
-
-        const p0 = [cx * 0.10 - px * hw * 0.38, yIn, cz * 0.10 - pz * hw * 0.38];
-        const p1 = [cx * 0.10 + px * hw * 0.38, yIn, cz * 0.10 + pz * hw * 0.38];
-        const p2 = [cx * rOut + px * hw, yOut, cz * rOut + pz * hw];
-        const p3 = [cx * rOut - px * hw, yOut, cz * rOut - pz * hw];
-        mb.addQuad(p0, p1, p2, p3, tierCol, tierFrac, -1.0);
-
-        const q0 = [cx * 0.10, yIn + hw * 0.28, cz * 0.10];
-        const q1 = [cx * 0.10, yIn - hw * 0.28, cz * 0.10];
-        const q2 = [cx * rOut, yOut - hw * 0.45, cz * rOut];
-        const q3 = [cx * rOut, yOut + hw * 0.45, cz * rOut];
-        mb.addQuad(q0, q1, q2, q3, pineDeep, tierFrac, -1.0);
-      }
     }
+
+    // Crisp top spire crown (5 segs, outward-upward smooth normals)
+    const spireSegs = 5;
+    const tip = [0, 12.65, 0];
+    const tipN = [0, 1, 0];
+    const spPts = [], spN = [];
+    for (let i = 0; i < spireSegs; i++) {
+      const a = (i / spireSegs) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      spPts.push([ca * 0.30, 11.15, sa * 0.30]);
+      spN.push([ca * 0.90, 0.44, sa * 0.90]);
+    }
+    for (let i = 0; i < spireSegs; i++) {
+      const j = (i + 1) % spireSegs;
+      mb.addSmoothTriangle(
+        spPts[j], spN[j], 0.55,
+        spPts[i], spN[i], 0.55,
+        tip, tipN, 0.25,
+        pineTip, -2.0
+      );
+    }
+
     return mb.toData();
   }
 
   function createPineTreeLodAAAMesh() {
     const mb = new MeshBuilder();
-    const trunkCol = [0.20, 0.14, 0.09];
+    const trunkCol = [0.23, 0.16, 0.10];
     const tierCols = [
-      [0.05, 0.14, 0.09],
-      [0.07, 0.19, 0.12],
-      [0.10, 0.24, 0.16],
-      [0.24, 0.36, 0.30] // lightly frosted crown tips (never harsh white cones)
+      [0.06, 0.16, 0.10],
+      [0.08, 0.20, 0.12],
+      [0.10, 0.24, 0.14],
+      [0.12, 0.28, 0.16]
     ];
 
-    mb.addCylinder(0, -3.2, 2.6, 0, 0.44, 0.19, 4, trunkCol, 0.05, 0);
-    // 2 crossed multi-tier spruce silhouette planes (emissive = 0 -> zero discard, full early-Z on 3,600 far trees)
+    // Exposed deep trunk anchored to -3.8m
+    mb.addCylinder(0, -3.8, 3.0, 0, 0.46, 0.18, 4, trunkCol, 0.05, -1.2);
+
+    // 4 sculpted irregular downward-sloping conical skirts (no discard, full early-Z, matching outward normals)
     const lodTiers = [
-      { y0: 1.3, y1: 4.5, r0: 2.85, r1: 1.45 },
-      { y0: 3.9, y1: 7.0, r0: 2.30, r1: 1.05 },
-      { y0: 6.4, y1: 9.4, r0: 1.65, r1: 0.62 },
-      { y0: 8.8, y1: 12.1, r0: 1.02, r1: 0.06 }
+      { yIn: 3.60,  r: 2.90, droop: 1.45, lobes: 5 },
+      { yIn: 6.20,  r: 2.25, droop: 1.35, lobes: 5 },
+      { yIn: 8.65,  r: 1.55, droop: 1.15, lobes: 4 },
+      { yIn: 10.95, r: 0.92, droop: 0.90, lobes: 3 }
     ];
-    for (let i = 0; i < 2; i++) {
-      const a = i * (Math.PI * 0.5);
-      const ux = Math.cos(a), uz = Math.sin(a);
-      for (let t = 0; t < lodTiers.length; t++) {
-        const lt = lodTiers[t];
-        const col = tierCols[t];
-        const p0 = [-ux * lt.r0, lt.y0, -uz * lt.r0];
-        const p1 = [ ux * lt.r0, lt.y0,  uz * lt.r0];
-        const p2 = [ ux * lt.r1, lt.y1,  uz * lt.r1];
-        const p3 = [-ux * lt.r1, lt.y1, -uz * lt.r1];
-        mb.addQuad(p0, p1, p2, p3, col, t === 3 ? 0.16 : 0.06, 0);
+    for (let t = 0; t < lodTiers.length; t++) {
+      const tr = lodTiers[t];
+      const N = tr.lobes * 2;
+      const phase = t * 0.78;
+      const col = tierCols[t];
+      const pIn = [], nIn = [], pOut = [], nOut = [];
+
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const isLobe = (i % 2) === 0;
+        const rScale = isLobe ? 1.08 : 0.62;
+        const dropScale = isLobe ? 1.08 : 0.66;
+        const rI = 0.14 * tr.r;
+        const rO = tr.r * rScale;
+
+        pIn.push([ca * rI, tr.yIn, sa * rI]);
+        nIn.push([ca * 0.44, 0.90, sa * 0.44]);
+
+        pOut.push([ca * rO, tr.yIn - tr.droop * dropScale, sa * rO]);
+        nOut.push([ca * 0.78, 0.63, sa * 0.78]);
+      }
+
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        mb.addSmoothQuad(
+          pIn[i], nIn[i], 0.0,
+          pIn[j], nIn[j], 0.0,
+          pOut[j], nOut[j], 0.85,
+          pOut[i], nOut[i], 0.85,
+          col, -2.5
+        );
       }
     }
     return mb.toData();
@@ -8287,7 +8413,10 @@ const AlpineTerrain = (() => {
       return false;
     };
 
-    // Pine trees (natural glades along the valley flanks + sparse scattered conifers)
+    // Pine trees (natural glades along the valley flanks + sparse scattered conifers, strictly off cliffs)
+    const baseNy = 1.0 / Math.hypot(1.0, map.openMountain ? 0.40 : map.slope);
+    const minLocalNy = map.openMountain ? 0.86 : Math.max(0.72, Math.min(0.89, baseNy - 0.075));
+    const minMacroNy = map.openMountain ? 0.85 : Math.max(0.70, Math.min(0.88, baseNy - 0.085));
     const treeTries = Math.round(14 * map.trees);
     for (let i = 0; i < treeTries; i++) {
       const x = x0 + rng() * CELL_SIZE;
@@ -8301,7 +8430,11 @@ const AlpineTerrain = (() => {
         if (map.lift && z < 10 && Math.abs(x - liftOffsetX()) < 8.5) continue;
       } else {
         if (Math.abs(z + 20) < 34 && distCenter < 18) continue;
-        if (distCenter > 180) continue;
+        if (distCenter > 180 || distCenter > map.valleyHalf + map.valleyW * 1.35) continue;
+        if (map.cliff > 0) {
+          const cRem = ((z % map.cliffPeriod) + map.cliffPeriod) % map.cliffPeriod;
+          if (cRem < 20) continue;
+        }
         if (map.lift && Math.abs(x - (centerX(z) + liftOffsetX())) < 7.5) continue;
         const dP = distToCorridorPiste(x, z);
         // ZÉRO arbre sur la route de neige de la piste ! Forêt dense tout autour et sur les îlots de bifurcation
@@ -8310,14 +8443,24 @@ const AlpineTerrain = (() => {
       }
 
       const s = getSample(x, z);
-      if (s.ny < (map.openMountain ? 0.83 : 0.85)) continue;
-      const h1 = getBaseHeight(x + 1.5, z, 0), h2 = getBaseHeight(x - 1.5, z, 0);
-      const h3 = getBaseHeight(x, z + 1.5, 0), h4 = getBaseHeight(x, z - 1.5, 0);
-      const minFootH = Math.min(s.height, h1, h2, h3, h4);
-      if (s.height - minFootH > 1.35) continue;
+      if (s.ny < minLocalNy || Math.abs(s.nx) > 0.42) continue;
+
+      const epsM = 4.5;
+      const hMacro = getBaseHeight(x, z, 999);
+      const mhx = getBaseHeight(x + epsM, z, 999) - getBaseHeight(x - epsM, z, 999);
+      const mhz = getBaseHeight(x, z + epsM, 999) - getBaseHeight(x, z - epsM, 999);
+      let mnx = -mhx / (2.0 * epsM), mny = 1.0, mnz = -mhz / (2.0 * epsM);
+      const mInv = 1.0 / Math.hypot(mnx, mny, mnz);
+      mnx *= mInv; mny *= mInv;
+      if (mny < minMacroNy || Math.abs(mnx) > 0.42) continue;
+
+      const h1 = getBaseHeight(x + 2.2, z, 999), h2 = getBaseHeight(x - 2.2, z, 999);
+      const h3 = getBaseHeight(x, z + 2.2, 999), h4 = getBaseHeight(x, z - 2.2, 999);
+      const minFootH = Math.min(s.height, hMacro, h1, h2, h3, h4);
+      if (s.height - minFootH > 1.25 || Math.abs(s.height - hMacro) > 1.35) continue;
 
       const scale = 1.05 + rng() * 1.00;
-      const treeY = minFootH - 0.35;
+      const treeY = minFootH - 0.55;
       trees.push(x, treeY, z, scale, rng() * Math.PI * 2, 0, 0, rng());
       colliders.push({ x, y: s.height, z, r: 0.65 * scale, h: 11.5 * scale, type: 'tree' });
       if (onSplitIsland && rng() < 0.28) {
